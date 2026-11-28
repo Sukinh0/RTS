@@ -16,7 +16,7 @@ jogador mostraria.
 - **Tropas:** a sequência das 6 primeiras muda se ele já foi atacado; depois 1 ou 2 escudeiros e cerca de 2 soldados por arqueiro.
 - **Defesa:** 2 torres, barricadas à frente delas e da base, reparo imediato, operários recuam.
 - **Batedor:** percorre as bordas do mapa.
-- **Ataque:** em geral espera o primeiro ataque; sai com 6 ou 7 combatentes pelo centro, deixa um no meio, reforça em ondas ou em conta-gotas conforme a economia, mira primeiro os operários e recua quando vai perder todos.
+- **Ataque:** em geral espera o primeiro ataque; sai com 6 ou 7 combatentes pelo centro, deixa um no meio, reforça em ondas ou em conta-gotas conforme a economia, mira primeiro os operários e recua quando vai perder todos. Nenhum ajuste de treino muda o tamanho mínimo dos grupos: o ataque só sai com 5 ou mais (sem contar o soldado do meio), o reforço só vai de 3 em diante, um ataque reduzido a 1 ou 2 volta para reagrupar, e ele não sai contra um exército visível bem maior.
 - **Variação:** a semente da partida decide os pontos em que ele descreveu mais de uma opção.
 
 ## Limites conhecidos

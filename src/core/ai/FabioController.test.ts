@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Simulation } from '../game/Simulation';
-import { habitsFor } from './FabioController';
+import { DEFAULT_STRATEGY } from './AIStrategy';
+import { FABIO_ORIGINAL, habitsFor, MIN_ATTACK_GROUP, MIN_REINFORCEMENT } from './FabioController';
 
 function run(seed: number, seconds: number) {
   const simulation = new Simulation(seed);
@@ -51,4 +52,33 @@ describe('Fabio opponent', () => {
     };
     expect(snapshot()).toBe(snapshot());
   });
+
+  it('never attacks or reinforces in ones and twos, even if tuned to', () => {
+    const eager = { ...FABIO_ORIGINAL, counterArmy: 1, raidArmy: 1, waveSize: 1, retreatMargin: 7 };
+    const launches: number[] = [];
+    const reinforcements: number[] = [];
+    for (const seed of [100, 101, 102]) {
+      const simulation = new Simulation(seed);
+      const controller = simulation.enableFabio('blue', { tuning: eager });
+      simulation.enableAI('red', DEFAULT_STRATEGY);
+      const internals = controller as unknown as { raid: Set<string>; command: (...args: unknown[]) => void };
+      const command = internals.command.bind(controller);
+      internals.command = (...args) => {
+        const before = new Set(internals.raid);
+        command(...args);
+        const added = [...internals.raid].filter((id) => !before.has(id)).length;
+        if (added > 0) (before.size > 0 ? reinforcements : launches).push(added);
+      };
+      for (let second = 0; second < 900 && !simulation.result; second += 1) {
+        simulation.advance(1000);
+        simulation.movement.drainEvents();
+        simulation.movement.drainFailures();
+        simulation.map.drainDirtyCells();
+        simulation.combat.drainEvents();
+      }
+    }
+    expect(launches.length).toBeGreaterThan(0);
+    expect(Math.min(...launches)).toBeGreaterThanOrEqual(MIN_ATTACK_GROUP);
+    for (const size of reinforcements) expect(size).toBeGreaterThanOrEqual(MIN_REINFORCEMENT);
+  }, 60_000);
 });

@@ -76,6 +76,12 @@ type Goal =
   | { type: 'building'; kind: Extract<BuildingKind, 'house' | 'barracks' | 'tower'> };
 
 const HOME_RADIUS = 30;
+/**
+ * Group sizes no tuning can lower: small groups die one by one against a
+ * waiting army, which self-play never punished.
+ */
+export const MIN_ATTACK_GROUP = 5;
+export const MIN_REINFORCEMENT = 3;
 const WORKER_DANGER = 8;
 
 const distance = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -493,7 +499,9 @@ export class FabioController implements TeamController {
     if (raiders.length > 0) {
       const contact = enemyFighters.filter((e) => raiders.some((u) => distance(u, e) <= 10));
       // "When I see I would lose every troop, I fall back and rebuild."
-      if ((contact.length >= raiders.length + this.tuning.retreatMargin) || (raiders.length <= 2 && contact.length >= raiders.length)) {
+      // An attack worn down below a small group comes back to regroup.
+      const spent = raiders.length < MIN_REINFORCEMENT;
+      if (spent || contact.length >= raiders.length + Math.min(this.tuning.retreatMargin, 3)) {
         this.raid.clear();
         this.retreating = true;
         dispatchGroupMove(this.simulation, this.team, raiders.map((u) => u.id), home);
@@ -519,22 +527,30 @@ export class FabioController implements TeamController {
       || tick >= (this.habits.patienceSeconds + this.tuning.patienceShift) * 30
       || fighters.length >= attackArmy + 2);
     if (this.raid.size === 0) {
-      if (counter || raidChance || (ready && fighters.length >= needed)) {
-        if (this.tuning.holdMiddle) this.holderId ??= (fighters.find((u) => u.kind === 'soldier') ?? fighters[0]).id;
+      // The middle guard stays only when a full group still leaves without it.
+      const hold = this.tuning.holdMiddle === 1 && fighters.length > MIN_ATTACK_GROUP;
+      const leaving = fighters.length - (hold ? 1 : 0);
+      // No marching into a clearly bigger army in sight, unless his own is large.
+      const outmatched = leaving < 8 && enemyFighters.length > leaving * 1.25;
+      if (leaving >= MIN_ATTACK_GROUP && !outmatched
+        && (counter || raidChance || (ready && fighters.length >= needed))) {
+        this.holderId = hold
+          ? this.holderId ?? (fighters.find((u) => u.kind === 'soldier') ?? fighters[0]).id : null;
         for (const unit of fighters) if (unit.id !== this.holderId) this.raid.add(unit.id);
         this.chooseRoute();
       }
     } else {
       // A healthy economy sends fresh waves; a thin one tops up the attack.
       const rich = this.simulation.teams[this.team].coins >= 300 || capacity.militaryCapacity >= 12;
-      if (reserves.length >= (rich ? this.tuning.waveSize : 1)) for (const unit of reserves) this.raid.add(unit.id);
+      const wave = rich ? Math.max(MIN_REINFORCEMENT, this.tuning.waveSize) : MIN_REINFORCEMENT;
+      if (reserves.length >= wave) for (const unit of reserves) this.raid.add(unit.id);
     }
 
     // The final push: the enemy can no longer defend, so everyone goes.
     const enemyBase = enemies.find((e) => e.category === 'building' && e.kind === 'base');
     const finalPush = this.raid.size > 0 && enemyBase !== undefined && fighters.length >= 8
       && enemyFighters.filter((e) => distance(e, enemyBase) <= HOME_RADIUS).length <= 1;
-    if (finalPush) {
+    if (finalPush && fighters.filter((u) => !this.raid.has(u.id)).length >= MIN_REINFORCEMENT) {
       this.holderId = null;
       for (const unit of fighters) this.raid.add(unit.id);
     }
