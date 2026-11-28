@@ -41,13 +41,12 @@ export const WORLD_VISUAL_METRICS = {
   unitSelectionEllipseHeight: 7,
   terrainViewportMarginCells: 4,
   mountainCliffHeightCells: 2,
-  mountainRidgeHeightCells: 2,
-  mountainRidgeStrideCells: 5,
-  hiddenMountainAlpha: 0.34,
-  hiddenWaterAlpha: 0.25,
+  hiddenMountainAlpha: 0.3,
+  hiddenWaterAlpha: 0.3,
 } as const;
 
 export const WORLD_LAYER_DEPTHS = {
+  ground: 0.2,
   fogRelief: 0.4,
   entityOverlays: 3,
   combat: 4,
@@ -147,16 +146,17 @@ export function barricadeTextureKey(mask: number): string {
 
 export const RESOURCE_VISUALS = {
   // Gold Stone 5/6 have broader visible clusters; bottom alpha edge anchors at ~0.78.
-  gold: { width: 36, height: 36, originX: 0.5, originY: 0.78 },
-  stoneDeposit: { width: 15, height: 15, originX: 0.5, originY: 0.828 },
+  gold: { width: 48, height: 48, originX: 0.5, originY: 0.78 },
+  stoneDeposit: { width: 23, height: 23, originX: 0.5, originY: 0.828 },
   decorationStone: { width: 9, height: 8, originX: 0.5, originY: 0.82 },
   waterRock: { width: 11, height: 11, originX: 0.5, originY: 0.82 },
   bush: { width: 14, height: 14, originX: 0.5, originY: 0.617 },
   smallTree: { width: 22, height: 30, originX: 0.5, originY: 0.941 },
   forestTreeA: { width: 30, height: 40, originX: 0.5, originY: 0.941 },
   forestTreeB: { width: 36, height: 36, originX: 0.5, originY: 0.885 },
-  forestTreeSpacingModulo: 5,
-  plainDecorationModulo: 17,
+  forestTreeSpacingModulo: 2,
+  stoneSpacingModulo: 3,
+  plainDecorationModulo: 9,
   mountainBush: { width: 18, height: 18, originX: 0.5, originY: 0.617 },
   waterFoam: { width: 13, height: 6, originX: 0.5, originY: 1 },
 } as const;
