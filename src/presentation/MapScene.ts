@@ -33,10 +33,14 @@ import {
   WORLD_VISUAL_METRICS, ySortedWorldDepth, barricadeTextureKey, builderUnitSheetKey, type UnitVisualState,
 } from './VisualRegistry';
 
+import { meadowNoise, paintGroundCell, paintMeadowCell, plateauFrame } from './TerrainDecor';
+
 const CELL_SIZE = WORLD_VISUAL_METRICS.cellSize;
 const PAN_SPEED = 500;
 const MIN_ZOOM = 0.38;
 const MAX_ZOOM = 2.5;
+/** Opening framing: close enough to read the base and workers. */
+const START_ZOOM = 1.5;
 const UNIT_COLORS: Record<UnitKind, number> = {
   worker: 0xe8bb77, soldier: 0xf27769, archer: 0xa4d96c,
   shieldbearer: 0xb69ce3, scout: 0x69d7d5, builder: 0xdd8833,
@@ -159,7 +163,6 @@ export class MapScene extends Phaser.Scene {
   private readonly spriteVisualCache = new Map<string, { key: string; frame: number; x: number; y: number; size: number; depth?: number }>();
   private readonly terrainDetails: Phaser.GameObjects.Image[] = [];
   private readonly mountainFoliage: Phaser.GameObjects.Image[] = [];
-  private readonly mountainRidges: Phaser.GameObjects.Image[] = [];
   private readonly attackVisualUntil = new Map<string, number>();
   private readonly attackVisualStartedAt = new Map<string, number>();
   /** Presentation-only hit feedback; never affects simulation HP, targeting or fog. */
@@ -176,6 +179,7 @@ export class MapScene extends Phaser.Scene {
   private worldGraphics!: Phaser.GameObjects.Graphics;
   private fogGraphics!: Phaser.GameObjects.Graphics;
   private fogReliefGraphics!: Phaser.GameObjects.Graphics;
+  private groundGraphics!: Phaser.GameObjects.Graphics;
   private placementGhostGraphics!: Phaser.GameObjects.Graphics;
   private formationPreviewGraphics!: Phaser.GameObjects.Graphics;
   private placementMode: { kind: 'house' | 'barracks' | 'barricade' | 'tower'; width: number; height: number } | null = null;
@@ -274,8 +278,8 @@ export class MapScene extends Phaser.Scene {
     this.cameras.main.setBackgroundColor('#47aaa7');
     registerBarricadeTextures(this);
     this.cameras.main.setBounds(0, 0, worldWidth, worldHeight);
-    this.cameras.main.setZoom(this.getMapCoverZoom());
-    this.cameras.main.centerOn((MAP_DEFINITION.teamStarts.blue.base[0] + 10) * CELL_SIZE, (MAP_DEFINITION.teamStarts.blue.base[1] + 2) * CELL_SIZE);
+    this.cameras.main.setZoom(Math.max(START_ZOOM, this.getMapCoverZoom()));
+    this.cameras.main.centerOn((MAP_DEFINITION.teamStarts.blue.base[0] + 6) * CELL_SIZE, (MAP_DEFINITION.teamStarts.blue.base[1] + 2) * CELL_SIZE);
     const handleResize = () => {
       const camera = this.cameras.main;
       const minZoom = this.getMapCoverZoom();
@@ -309,6 +313,7 @@ export class MapScene extends Phaser.Scene {
     this.drawMap();
     this.fogGraphics = this.add.graphics();
     this.drawFog();
+    this.groundGraphics = this.add.graphics().setDepth(WORLD_LAYER_DEPTHS.ground);
     this.fogReliefGraphics = this.add.graphics().setDepth(WORLD_LAYER_DEPTHS.fogRelief);
     this.entityGraphics = this.add.graphics();
     this.entityGraphics.setDepth(WORLD_LAYER_DEPTHS.entityOverlays);
@@ -1158,6 +1163,7 @@ export class MapScene extends Phaser.Scene {
     const revealCheck = document.querySelector<HTMLInputElement>('#sb-reveal-map');
     revealCheck?.addEventListener('change', () => {
       this.visualFog.revealAll = !!revealCheck.checked;
+      this.repaintTerrain();
       this.detailsDirty = true;
       this.lastDetailBounds = '';
       this.drawFog();
@@ -1624,6 +1630,22 @@ export class MapScene extends Phaser.Scene {
     this.flushTerrain();
   }
 
+  /** Rebuilds the painted terrain after the sandbox toggles full-map vision. */
+  private repaintTerrain(): void {
+    if (this.terrainTexture && this.terrainTiles) {
+      this.terrainTiles.setVisible(true);
+      this.terrainTexture.clear().draw(this.terrainTiles);
+      this.terrainTiles.setVisible(false);
+    }
+    for (let y = 0; y < this.map.height; y += 1) {
+      for (let x = 0; x < this.map.width; x += 1) {
+        const terrain = this.visualFog.rawTerrain(x, y);
+        if (terrain) this.renderTerrainCell(x, y, terrain);
+      }
+    }
+    this.flushTerrain();
+  }
+
   private flushTerrain(): void {
     if (!this.terrainTexture) return;
     this.terrainTexture.draw([this.mapGraphics]);
@@ -1634,7 +1656,10 @@ export class MapScene extends Phaser.Scene {
     const px = x * CELL_SIZE;
     const py = y * CELL_SIZE;
     // Tiny Swords already has the full vegetation and rock visual layer.
-    if (this.terrainTiles && terrain !== 'water') return;
+    if (this.terrainTiles && terrain !== 'water') {
+      if (terrain === 'plain' && this.terrainTexture) paintMeadowCell(this.mapGraphics, x, y, CELL_SIZE);
+      return;
+    }
     const hash = ((x * 73856093) ^ (y * 19349663)) >>> 0;
     const green = [0x659653, 0x629152, 0x699a55][hash % 3];
     this.mapGraphics.fillStyle(terrain === 'plain' ? green : COLORS[terrain])
@@ -1918,6 +1943,8 @@ export class MapScene extends Phaser.Scene {
     this.detailsDirty = false;
     this.lastDetailBounds = bounds;
     this.fogReliefGraphics.clear();
+    this.groundGraphics.clear();
+    const knownTerrain = (x: number, y: number): Terrain | null => this.visualFog.rawTerrain(x, y);
     const terrainAt = (x: number, y: number): Terrain | null => this.map.cellAt(x, y)?.terrain ?? null;
     let used = 0;
     let foliageUsed = 0;
@@ -1933,6 +1960,7 @@ export class MapScene extends Phaser.Scene {
             .fillRect(x * CELL_SIZE, y * CELL_SIZE, CELL_SIZE, CELL_SIZE);
           continue;
         }
+        if (!hidden && this.terrainTiles) paintGroundCell(this.groundGraphics, knownTerrain, x, y, CELL_SIZE);
         const hash = visualHash(x, y);
         let key = '';
         let frame: number | string = 0;
@@ -1940,7 +1968,6 @@ export class MapScene extends Phaser.Scene {
         let height = 0;
         let originX = 0.5;
         let originY = 1;
-        let flipMountainY = false;
         if (terrain === 'forest') {
           const variant = hash % 8;
           if (hash % RESOURCE_VISUALS.forestTreeSpacingModulo !== 0) {
@@ -1965,6 +1992,7 @@ export class MapScene extends Phaser.Scene {
           key = ['tiny-gold', 'tiny-gold4', 'tiny-gold5', 'tiny-gold6'][hash % 4];
           ({ width, height, originX, originY } = RESOURCE_VISUALS.gold);
         } else if (terrain === 'stone') {
+          if (hash % RESOURCE_VISUALS.stoneSpacingModulo !== 0) continue;
           key = ['tiny-stone', 'tiny-stone1', 'tiny-stone3', 'tiny-stone4'][hash % 4];
           ({ width, height, originX, originY } = RESOURCE_VISUALS.stoneDeposit);
         } else if (terrain === 'mountain') {
@@ -1978,34 +2006,20 @@ export class MapScene extends Phaser.Scene {
           const eastEdge = east !== 'mountain';
           const northEdge = (north !== null && north !== 'mountain') || y === 0;
           if (southEdge) {
-            // Join the broad front wall pieces along the lower rim of the raised plateau.
+            // Only the lower rim shows a rock wall; the other sides are grassy plateau edges.
             frame = westEdge ? 'cliff-left' : eastEdge ? 'cliff-right' : 'cliff-center';
             height = CELL_SIZE * WORLD_VISUAL_METRICS.mountainCliffHeightCells;
-          } else if (northEdge) {
-            // Mirror the rock face on the upper rim so the plateau reads as a raised tier.
-            frame = westEdge ? 'cliff-left' : eastEdge ? 'cliff-right' : 'cliff-center';
-            height = CELL_SIZE * WORLD_VISUAL_METRICS.mountainCliffHeightCells;
-            flipMountainY = true;
-          } else if (westEdge || eastEdge) {
-            // The narrow atlas column gives the plateau's exposed sides a matching rock face.
-            frame = 'cliff-side'; height = CELL_SIZE * WORLD_VISUAL_METRICS.mountainCliffHeightCells;
           } else {
             height = CELL_SIZE;
-            const northEdge = north !== 'mountain', southEdge = south !== 'mountain';
-            const westEdge = west !== 'mountain', eastEdge = east !== 'mountain';
-            frame = northEdge && westEdge ? 0 : northEdge && eastEdge ? 2
-              : southEdge && westEdge ? 18 : southEdge && eastEdge ? 20
-              : northEdge ? 1 : southEdge ? 19 : westEdge ? 9 : eastEdge ? 11 : 10;
+            frame = plateauFrame(northEdge, false, westEdge, eastEdge);
           }
         } else if (terrain === 'water') {
           const waterEdge = hasDifferentTerrainNeighbor(terrainAt, x, y, 'water');
-          if (waterEdge && hash % 2 === 0) {
-            key = 'tiny-waterFoam'; ({ width, height, originX, originY } = RESOURCE_VISUALS.waterFoam); frame = hash % 16;
-          } else if (!waterEdge && hash % 53 === 0) {
+          if (!waterEdge && hash % 53 === 0) {
             key = hash % 2 ? 'tiny-waterRock' : 'tiny-waterRock2';
             ({ width, height, originX, originY } = RESOURCE_VISUALS.waterRock); frame = hash % 16;
           }
-        } else if (terrain === 'plain' && hash % RESOURCE_VISUALS.plainDecorationModulo === 0) {
+        } else if (terrain === 'plain' && hash % RESOURCE_VISUALS.plainDecorationModulo === 0 && meadowNoise(x, y, 7) > 0.55) {
           if (hash % 11 === 0) {
             key = hash % 2 ? 'tiny-tree1' : 'tiny-tree2'; ({ width, height, originX, originY } = RESOURCE_VISUALS.smallTree); frame = hash % 8;
           } else if (hash % 5 === 0) {
@@ -2026,15 +2040,21 @@ export class MapScene extends Phaser.Scene {
         sprite.setOrigin(originX, originY);
         sprite.setDisplaySize(width, height);
         const mountainCell = terrain === 'mountain';
-        const offsetX = mountainCell ? 0 : ((hash >>> 8) % 7) - 3;
-        const offsetY = 0;
+        // Trees and rocks are jittered and resized so patches do not read as a grid.
+        const natural = terrain === 'forest' || terrain === 'stone';
+        const offsetX = mountainCell || terrain === 'mine' ? 0 : natural ? ((hash >>> 8) % 11) - 5 : ((hash >>> 8) % 7) - 3;
+        const offsetY = natural ? ((hash >>> 12) % 9) - 4 : 0;
+        if (natural) {
+          const scale = 0.82 + ((hash >>> 16) % 9) * 0.045;
+          sprite.setDisplaySize(width * scale, height * scale);
+        }
         const mountainWall = mountainCell && typeof frame === 'string' && frame.startsWith('cliff-');
-        const wallOverhang = mountainWall ? (flipMountainY ? -CELL_SIZE : CELL_SIZE) : 0;
-        sprite.setFlipX(mountainCell && frame === 'cliff-side' && terrainAt(x - 1, y) !== 'mountain');
-        sprite.setFlipY(flipMountainY);
+        const wallOverhang = mountainWall ? CELL_SIZE : 0;
+        sprite.setFlipX(false);
+        sprite.setFlipY(false);
         sprite.setAlpha(hidden ? WORLD_VISUAL_METRICS.hiddenMountainAlpha : 1);
         sprite.setPosition((x + 0.5) * CELL_SIZE + offsetX, (y + 1) * CELL_SIZE + offsetY + wallOverhang);
-        sprite.setDepth(ySortedWorldDepth((y + 1) + wallOverhang / CELL_SIZE));
+        sprite.setDepth(mountainCell && !mountainWall ? WORLD_LAYER_DEPTHS.ground + 0.1 : ySortedWorldDepth((y + 1) + wallOverhang / CELL_SIZE));
         sprite.setVisible(true);
         used += 1;
         if (!hidden && terrain === 'mountain' && typeof frame === 'number' && hash % 19 === 0 && this.textures.exists('tiny-bush3')) {
@@ -2056,32 +2076,6 @@ export class MapScene extends Phaser.Scene {
     }
     for (let i = used; i < this.terrainDetails.length; i += 1) this.terrainDetails[i].setVisible(false);
     for (let i = foliageUsed; i < this.mountainFoliage.length; i += 1) this.mountainFoliage[i].setVisible(false);
-
-    let ridgeUsed = 0;
-    for (let y = minY; y <= maxY; y += 1) {
-      if (y % WORLD_VISUAL_METRICS.mountainRidgeStrideCells !== 0) continue;
-      for (let x = minX; x <= maxX; x += 1) {
-        if (this.visualFog.rawTerrain(x, y) !== 'mountain') continue;
-        const north = this.visualFog.rawTerrain(x, y - 1);
-        const south = this.visualFog.rawTerrain(x, y + 1);
-        if (north !== 'mountain' || south !== 'mountain') continue;
-        const west = this.visualFog.rawTerrain(x - 1, y);
-        const east = this.visualFog.rawTerrain(x + 1, y);
-        const ridgeFrame = west !== 'mountain' ? 'cliff-left' : east !== 'mountain' ? 'cliff-right' : 'cliff-center';
-        let ridge = this.mountainRidges[ridgeUsed];
-        if (!ridge) {
-          ridge = this.add.image(0, 0, 'tiny-terrainHigh').setOrigin(0.5, 1);
-          this.mountainRidges.push(ridge);
-        }
-        if (ridge.frame.name !== ridgeFrame) ridge.setFrame(ridgeFrame);
-        ridge.setDisplaySize(CELL_SIZE, CELL_SIZE * WORLD_VISUAL_METRICS.mountainRidgeHeightCells).setFlipX(false).setFlipY(false);
-        ridge.setPosition((x + 0.5) * CELL_SIZE, (y + 2) * CELL_SIZE);
-        ridge.setDepth(ySortedWorldDepth(y + WORLD_VISUAL_METRICS.mountainRidgeHeightCells));
-        ridge.setVisible(true);
-        ridgeUsed += 1;
-      }
-    }
-    for (let i = ridgeUsed; i < this.mountainRidges.length; i += 1) this.mountainRidges[i].setVisible(false);
   }
 
   private intersectsViewport(x: number, y: number, width: number, height: number): boolean {
@@ -2402,7 +2396,7 @@ export class MapScene extends Phaser.Scene {
         if (state === runState) continue;
         if (runState === 0) {
           // Desaturada e translúcida: a névoa cobre o terreno sem virar um bloco preto.
-          graphics.fillStyle(0x88b8b2, 0.58)
+          graphics.fillStyle(0x24505c, 0.74)
             .fillRect(runStart * CELL_SIZE, y * CELL_SIZE, (x - runStart) * CELL_SIZE, CELL_SIZE);
         }
         runStart = x;
