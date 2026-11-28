@@ -17,6 +17,19 @@ TREINO DA IA DO RTS
    questionario descreveu. Serve para dizer se ele parece com voce.
    Obs.: no lado vermelho o mapa atrasa a descoberta de ouro e madeira.
 
+4. TREINAR_FABIO.bat
+   O Fabio treina contra ele mesmo, contra o original e contra campeas
+   anteriores. Relatorio em resultados-fabio\relatorio.html. A primeira
+   geracao demora alguns minutos. O tempo e conferido entre geracoes, entao
+   pode passar um pouco do escolhido. Para recomecar, apague resultados-fabio.
+   Nota: vitoria sempre vale mais que empate; derrota vale zero. Vitorias e
+   empates valem mais com menos perdas e ataques sofridos, mais economia,
+   construcoes, abates e visao. Velocidade nao conta.
+
+5. JOGAR_CONTRA_FABIO_TREINADO.bat
+   Voce (azul) contra a campea desse treino. O JOGAR_CONTRA_FABIO.bat segue
+   abrindo o original.
+
 COMO O TREINO FUNCIONA
    Cada geracao cria varias versoes da IA, que jogam dos dois lados do mapa.
    Pontos: vitoria 1, empate 0,1, derrota 0.

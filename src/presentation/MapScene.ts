@@ -18,7 +18,7 @@ import { registerBarricadeTextures } from './BarricadeVisuals';
 import { TooltipManager } from './TooltipManager';
 import { resolveMatchSeed } from './matchSeed';
 import { CLICK_SLOP, pickEntity } from './pointerPicking';
-import { readChampion, TRAINED_AI_KEY, wantsFabio, wantsTrainedAI } from './trainedAI';
+import { readChampion, readFabioChampion, TRAINED_AI_KEY, TRAINED_FABIO_KEY, wantsFabio, wantsTrainedAI, wantsTrainedFabio } from './trainedAI';
 import {
   assignFormationSlots,
   getMarchDirection,
@@ -138,9 +138,10 @@ export class MapScene extends Phaser.Scene {
   private readonly domListeners = new AbortController();
   private readonly trainedAI = wantsTrainedAI(window.location.search);
   private readonly fabio = wantsFabio(window.location.search);
+  private readonly trainedFabio = wantsTrainedFabio(window.location.search);
   private readonly simulation = new Simulation(
     resolveMatchSeed(window.location.search),
-    !this.trainedAI && !this.fabio && !new URLSearchParams(window.location.search).has('noai'),
+    !this.trainedAI && !this.fabio && !this.trainedFabio && !new URLSearchParams(window.location.search).has('noai'),
   );
   private readonly map = this.simulation.map;
   private readonly selection = new SelectionModel(this.simulation.entities, 'blue');
@@ -237,6 +238,15 @@ export class MapScene extends Phaser.Scene {
     this.showOpponentBadge('Adversário: "Fabio" (joga como você descreveu)');
   }
 
+  /** `?ia=fabio-treinado`: the champion of the Fabio-against-Fabio training. */
+  private enableTrainedFabio(): void {
+    const champion = readFabioChampion(this.cache.text.get(TRAINED_FABIO_KEY));
+    this.simulation.enableFabio('red', { tuning: champion?.tuning });
+    this.showOpponentBadge(champion
+      ? `Adversário: "Fabio" treinado (versão ${champion.version}, geração ${champion.generation})`
+      : 'Fabio treinado não encontrado: rode o TREINAR_FABIO primeiro. Jogando contra o original.');
+  }
+
   private showOpponentBadge(text: string): void {
     const badge = document.createElement('div');
     badge.id = 'trained-ai-badge';
@@ -249,6 +259,7 @@ export class MapScene extends Phaser.Scene {
 
   preload(): void {
     preloadTinySwords(this);
+    if (this.trainedFabio) this.load.text(TRAINED_FABIO_KEY, `${import.meta.env.BASE_URL}${TRAINED_FABIO_KEY}.json`);
     if (this.trainedAI) this.load.text(TRAINED_AI_KEY, `${import.meta.env.BASE_URL}${TRAINED_AI_KEY}.json`);
   }
 
@@ -256,6 +267,7 @@ export class MapScene extends Phaser.Scene {
     this.events.once('shutdown', () => this.domListeners.abort());
     if (this.trainedAI) this.enableTrainedAI();
     if (this.fabio) this.enableFabio();
+    if (this.trainedFabio) this.enableTrainedFabio();
     if (new URLSearchParams(window.location.search).has('perf')) this.events.once('create', () => this.installDiagnostics());
     const worldWidth = this.map.width * CELL_SIZE;
     const worldHeight = this.map.height * CELL_SIZE;

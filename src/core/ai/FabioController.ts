@@ -37,6 +37,39 @@ export function habitsFor(seed: number, team: Team): FabioHabits {
   };
 }
 
+/** What training may change. FABIO_ORIGINAL plays exactly as the questionnaire described. */
+export interface FabioTuning {
+  /** Added to the army size and to the patience drawn from his habits. */
+  attackArmyShift: number;
+  patienceShift: number;
+  /** After repelling an attack, strikes back at once with this many fighters; 0 turns it off. */
+  counterArmy: number;
+  /** Strikes poorly guarded enemy workers in sight with this many fighters; 0 turns it off. */
+  raidArmy: number;
+  /** 0 middle, 1 north, 2 south, 3 a different way on each attack. */
+  attackRoute: number;
+  /** 1 keeps one soldier in the middle of the map while the rest attack. */
+  holdMiddle: number;
+  /** Reinforcements gathered before a rich economy sends them. */
+  waveSize: number;
+  /** Falls back when the enemies in contact outnumber the attackers by this much. */
+  retreatMargin: number;
+  workersMid: number;
+  workersLate: number;
+  towers: number;
+  maxBarracks: number;
+  barricadeScreen: number;
+  barricadeSpacing: number;
+  shieldShift: number;
+  archerRatio: number;
+}
+
+export const FABIO_ORIGINAL: Readonly<FabioTuning> = {
+  attackArmyShift: 0, patienceShift: 0, counterArmy: 0, raidArmy: 0, attackRoute: 0, holdMiddle: 1,
+  waveSize: 4, retreatMargin: 2, workersMid: 6, workersLate: 8, towers: 2, maxBarracks: 3,
+  barricadeScreen: 3, barricadeSpacing: 2, shieldShift: 0, archerRatio: 0.5,
+};
+
 type Resource = 'mine' | 'wood' | 'stone';
 type Goal =
   | { type: 'unit'; kind: 'worker' | 'builder' }
@@ -44,8 +77,6 @@ type Goal =
 
 const HOME_RADIUS = 30;
 const WORKER_DANGER = 8;
-const TOWERS = 2;
-const SCREEN_SIZE = 3;
 
 const distance = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
 const isFighter = (entity: GameEntity): entity is UnitEntity => entity.category === 'unit' && entity.damage > 0
@@ -62,8 +93,15 @@ export class FabioController implements TeamController {
   private holderId: string | null = null;
   private retreating = false;
   private scoutStep = 0;
+  private lastThreatTick = -Infinity;
+  private attacksStarted = 0;
+  private via: Point | null = null;
 
-  constructor(readonly simulation: Simulation, readonly team: Team, readonly decisionIntervalTicks = 30) {
+  constructor(
+    readonly simulation: Simulation, readonly team: Team,
+    readonly tuning: Readonly<FabioTuning> = FABIO_ORIGINAL,
+    readonly decisionIntervalTicks = 30, private readonly startDelayTicks = 0,
+  ) {
     this.memory = new AIMemory(team);
     this.habits = habitsFor(simulation.seed, team);
   }
@@ -77,6 +115,7 @@ export class FabioController implements TeamController {
 
   update(currentTick: number): void {
     this.memory.update(this.simulation.fog, this.simulation.entities, this.simulation.map, currentTick);
+    if (currentTick < this.startDelayTicks) return;
     if (currentTick - this.lastDecisionTick < this.decisionIntervalTicks) return;
     this.lastDecisionTick = currentTick;
     this.decide(currentTick);
@@ -100,8 +139,10 @@ export class FabioController implements TeamController {
 
     const threats = enemyFighters.filter((enemy) => distance(enemy, base) <= HOME_RADIUS
       || workers.some((worker) => distance(enemy, worker) <= WORKER_DANGER));
-    if (threats.length > 0) this.wasAttacked = true;
-    else if (this.wasAttacked) this.defendedOnce = true;
+    if (threats.length > 0) {
+      this.wasAttacked = true;
+      this.lastThreatTick = tick;
+    } else if (this.wasAttacked) this.defendedOnce = true;
 
     this.protectWorkers(base, workers, enemyFighters);
     this.assignWorkers(workers.filter((w) => !enemyFighters.some((e) => distance(e, w) <= WORKER_DANGER)), buildings);
@@ -237,18 +278,18 @@ export class FabioController implements TeamController {
     if (trained < 3) return null;
 
     // Later: 6 workers mid game and 8 at the end; towers before the second barracks.
-    const target = trained >= 12 || tick >= 600 * 30 ? 8 : 6;
+    const target = trained >= 12 || tick >= 600 * 30 ? this.tuning.workersLate : this.tuning.workersMid;
     if (workers < Math.min(target, 4)) return civilians('worker');
-    if (count('tower') === 0 && (this.defendedOnce || army >= 5)) return { type: 'building', kind: 'tower' };
+    if (count('tower') === 0 && this.tuning.towers > 0 && (this.defendedOnce || army >= 5)) return { type: 'building', kind: 'tower' };
     if (workers < target) return civilians('worker');
     if (count('house') < 3) return { type: 'building', kind: 'house' };
     const militaryFull = capacity.militaryUnits + capacity.militaryQueued >= capacity.militaryCapacity;
     const stoneForTower = this.simulation.teams[this.team].stone >= (BALANCE.buildings.tower as { stone?: number }).stone!;
     // A second tower short of stone must not hold back a bigger army.
-    if (count('tower') > 0 && count('tower') < TOWERS && (stoneForTower || !militaryFull)) {
+    if (count('tower') > 0 && count('tower') < this.tuning.towers && (stoneForTower || !militaryFull)) {
       return { type: 'building', kind: 'tower' };
     }
-    if (militaryFull && count('barracks') < 3) return { type: 'building', kind: 'barracks' };
+    if (militaryFull && count('barracks') < this.tuning.maxBarracks) return { type: 'building', kind: 'barracks' };
     return null;
   }
 
@@ -319,9 +360,9 @@ export class FabioController implements TeamController {
       : ['soldier', 'soldier', 'scout', 'shieldbearer', 'soldier', 'soldier'];
     if (trained < opening.length) return opening[trained];
     const alive = (kind: UnitKind) => units.filter((u) => u.kind === kind).length + this.queued(buildings, kind);
-    if (alive('shieldbearer') < this.habits.shieldbearers) return 'shieldbearer';
+    if (alive('shieldbearer') < this.habits.shieldbearers + this.tuning.shieldShift) return 'shieldbearer';
     if (alive('scout') === 0 && alive('soldier') >= 3) return 'scout';
-    return alive('archer') * 2 < alive('soldier') ? 'archer' : 'soldier';
+    return alive('archer') < alive('soldier') * this.tuning.archerRatio ? 'archer' : 'soldier';
   }
 
   // ---- Construction and repair -----------------------------------------
@@ -382,16 +423,17 @@ export class FabioController implements TeamController {
     const config = BALANCE.buildings.barricade;
     const tower = BALANCE.buildings.tower;
     // Barricades come after a tower and never eat the stone of the next one.
-    const stoneKept = buildings.filter((b) => b.kind === 'tower').length < TOWERS ? (tower.stone ?? 0) : 0;
+    const stoneKept = buildings.filter((b) => b.kind === 'tower').length < this.tuning.towers ? (tower.stone ?? 0) : 0;
     if (towers.length === 0 || stock.wood < config.wood + 50 || stock.stone < config.stone + stoneKept) return;
     const fronts: Array<[number, number]> = [
       ...towers.map((t): [number, number] => [this.direction === 1 ? t.x + t.width + 2 : t.x - 3, t.y]),
       [this.direction === 1 ? base.x + base.width + 6 : base.x - 7, base.y + 1],
     ];
+    const gap = this.tuning.barricadeSpacing;
     for (const [x, y] of fronts) {
-      const near = buildings.filter((b) => b.kind === 'barricade' && Math.abs(b.x - x) <= 2 && Math.abs(b.y - y) <= 5);
-      if (near.length >= SCREEN_SIZE) continue;
-      for (const dy of [0, 2, -2, 4, -4]) {
+      const near = buildings.filter((b) => b.kind === 'barricade' && Math.abs(b.x - x) <= 2 && Math.abs(b.y - y) <= gap * 3);
+      if (near.length >= this.tuning.barricadeScreen) continue;
+      for (const dy of [0, gap, -gap, gap * 2, -gap * 2, gap * 3, -gap * 3]) {
         if (this.canPlace(x, y + dy, 1, 1) && this.simulation.issueCommand({
           type: 'build', team: this.team, builderId: builder.id, buildingKind: 'barricade', position: [x, y + dy],
         }).accepted) {
@@ -451,7 +493,7 @@ export class FabioController implements TeamController {
     if (raiders.length > 0) {
       const contact = enemyFighters.filter((e) => raiders.some((u) => distance(u, e) <= 10));
       // "When I see I would lose every troop, I fall back and rebuild."
-      if ((contact.length >= raiders.length + 2) || (raiders.length <= 2 && contact.length >= raiders.length)) {
+      if ((contact.length >= raiders.length + this.tuning.retreatMargin) || (raiders.length <= 2 && contact.length >= raiders.length)) {
         this.raid.clear();
         this.retreating = true;
         dispatchGroupMove(this.simulation, this.team, raiders.map((u) => u.id), home);
@@ -459,24 +501,33 @@ export class FabioController implements TeamController {
         return;
       }
     }
-    if (this.retreating && fighters.length >= this.habits.attackArmy) this.retreating = false;
+    const attackArmy = Math.max(3, this.habits.attackArmy + this.tuning.attackArmyShift);
+    // Chances he can take sooner than usual: a counterattack or exposed workers.
+    const counter = this.tuning.counterArmy > 0 && this.defendedOnce && tick - this.lastThreatTick <= 60 * 30
+      && fighters.length >= this.tuning.counterArmy;
+    const raidChance = this.tuning.raidArmy > 0 && fighters.length >= this.tuning.raidArmy
+      && enemies.some((e) => e.kind === 'worker'
+        && enemyFighters.filter((f) => distance(f, e) <= 12).length <= fighters.length - 2);
+    if (this.retreating && (fighters.length >= attackArmy || counter || raidChance)) this.retreating = false;
 
     // A full army smaller than usual (a scout takes a slot) is still an army.
     const capacity = this.simulation.production.getCapacity(this.team);
     const needed = capacity.militaryUnits >= capacity.militaryCapacity && capacity.militaryCapacity > 0
-      ? Math.min(this.habits.attackArmy, Math.max(5, capacity.militaryCapacity - 1)) : this.habits.attackArmy;
+      ? Math.min(attackArmy, Math.max(5, capacity.militaryCapacity - 1)) : attackArmy;
     const reserves = fighters.filter((u) => !this.raid.has(u.id) && u.id !== this.holderId);
-    const ready = !this.retreating && (this.defendedOnce || tick >= this.habits.patienceSeconds * 30
-      || fighters.length >= this.habits.attackArmy + 2);
+    const ready = !this.retreating && (this.defendedOnce
+      || tick >= (this.habits.patienceSeconds + this.tuning.patienceShift) * 30
+      || fighters.length >= attackArmy + 2);
     if (this.raid.size === 0) {
-      if (ready && fighters.length >= needed) {
-        this.holderId ??= (fighters.find((u) => u.kind === 'soldier') ?? fighters[0]).id;
+      if (counter || raidChance || (ready && fighters.length >= needed)) {
+        if (this.tuning.holdMiddle) this.holderId ??= (fighters.find((u) => u.kind === 'soldier') ?? fighters[0]).id;
         for (const unit of fighters) if (unit.id !== this.holderId) this.raid.add(unit.id);
+        this.chooseRoute();
       }
     } else {
       // A healthy economy sends fresh waves; a thin one tops up the attack.
       const rich = this.simulation.teams[this.team].coins >= 300 || capacity.militaryCapacity >= 12;
-      if (reserves.length >= (rich ? 4 : 1)) for (const unit of reserves) this.raid.add(unit.id);
+      if (reserves.length >= (rich ? this.tuning.waveSize : 1)) for (const unit of reserves) this.raid.add(unit.id);
     }
 
     // The final push: the enemy can no longer defend, so everyone goes.
@@ -496,6 +547,14 @@ export class FabioController implements TeamController {
     this.attack([...this.raid], fighters.filter((u) => this.raid.has(u.id)), enemies, enemyFighters);
   }
 
+  /** The middle needs no waypoint; a flank goes through the top or the bottom of the map first. */
+  private chooseRoute(): void {
+    const route = this.tuning.attackRoute === 3
+      ? (this.attacksStarted + this.simulation.seed) % 3 : this.tuning.attackRoute;
+    this.attacksStarted += 1;
+    this.via = route === 1 ? [100, 62] : route === 2 ? [100, 138] : null;
+  }
+
   /** Targets in his order: fighters in the way, workers, troops and barracks, then the base. */
   private attack(ids: string[], raiders: UnitEntity[], enemies: GameEntity[], enemyFighters: UnitEntity[]): void {
     const nearest = (list: GameEntity[], reach: number) => list
@@ -512,7 +571,15 @@ export class FabioController implements TeamController {
       dispatchGroupAttack(this.simulation, this.team, ids, target.id);
       return;
     }
-    // Straight through the middle of the map towards the enemy base.
+    if (this.via) {
+      const there = raiders.filter((u) => Math.hypot(u.x - this.via![0], u.y - this.via![1]) <= 18).length;
+      if (there * 2 < raiders.length) {
+        this.march(ids, this.via);
+        return;
+      }
+      this.via = null;
+    }
+    // Then on towards the enemy base.
     this.march(ids, this.memory.enemyBaseLocation ?? (this.team === 'blue' ? [175, 100] : [24, 100]));
   }
 }

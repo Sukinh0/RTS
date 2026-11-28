@@ -15,3 +15,4 @@ reports/performance/*v*-*.cpuprofile
 # AI training output (local only)
 treino-resultados/
 public/ia-treinada.json
+public/fabio-treinado.json

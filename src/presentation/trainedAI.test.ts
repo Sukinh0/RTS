@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readChampion, wantsFabio, wantsTrainedAI } from './trainedAI';
+import { readChampion, readFabioChampion, wantsFabio, wantsTrainedAI, wantsTrainedFabio } from './trainedAI';
 
 describe('trained AI option', () => {
   it('is only used when asked for', () => {
@@ -12,6 +12,14 @@ describe('trained AI option', () => {
     expect(wantsFabio('?ia=fabio')).toBe(true);
     expect(wantsFabio('?ia=fabio&noai')).toBe(false);
     expect(wantsFabio('?ia=treinada')).toBe(false);
+  });
+
+  it('loads the trained Fabio only from a readable file', () => {
+    expect(wantsTrainedFabio('?ia=fabio-treinado')).toBe(true);
+    expect(wantsFabio('?ia=fabio-treinado')).toBe(false);
+    expect(readFabioChampion('<!doctype html>')).toBeNull();
+    expect(readFabioChampion(JSON.stringify({ version: 3, tuning: { waveSize: 6, towers: 40 } })))
+      .toMatchObject({ version: 3, tuning: { waveSize: 6, towers: 2 } });
   });
 
   it('rejects a missing or broken champion file and sanitizes a loaded one', () => {

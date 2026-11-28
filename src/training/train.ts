@@ -3,21 +3,25 @@ import { availableParallelism } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { isMainThread, parentPort, Worker } from 'node:worker_threads';
 import { BALANCE } from '../config/balance';
-import { createState, runGeneration, type RunMatches, type TrainingConfig, type TrainingState } from './evolution';
+import { createState, runGeneration, type TrainingConfig, type TrainingState } from './evolution';
 import { GENES } from './genome';
 import { playMatch, type MatchJob, type MatchOutcome } from './match';
 import { renderReport } from './report';
+import { runFabioCli } from './fabio/cli';
+import { playFabioMatch, type FabioJob } from './fabio/match';
 
 if (!isMainThread) {
-  parentPort!.on('message', ({ id, job }: { id: number; job: MatchJob }) => {
-    parentPort!.postMessage({ id, outcome: playMatch(job) });
+  parentPort!.on('message', ({ id, job }: { id: number; job: MatchJob | FabioJob }) => {
+    // A Fabio job carries tunings; the other training carries AI strategies.
+    const outcome = 'attackArmyShift' in job.challenger ? playFabioMatch(job as FabioJob) : playMatch(job as MatchJob);
+    parentPort!.postMessage({ id, outcome });
   });
 }
 
-function createPool(script: string, size: number, onProgress: (done: number, total: number) => void) {
+export function createPool<Job, Outcome>(script: string, size: number, onProgress: (done: number, total: number) => void) {
   const workers = Array.from({ length: size }, () => new Worker(script));
-  const run: RunMatches = (jobs) => new Promise((resolveAll, reject) => {
-    const outcomes: MatchOutcome[] = new Array(jobs.length);
+  const run = (jobs: Job[]) => new Promise<Outcome[]>((resolveAll, reject) => {
+    const outcomes: Outcome[] = new Array(jobs.length);
     let next = 0;
     let done = 0;
     if (jobs.length === 0) resolveAll(outcomes);
@@ -30,7 +34,7 @@ function createPool(script: string, size: number, onProgress: (done: number, tot
     for (const worker of workers) {
       worker.removeAllListeners();
       worker.on('error', reject);
-      worker.on('message', ({ id, outcome }: { id: number; outcome: MatchOutcome }) => {
+      worker.on('message', ({ id, outcome }: { id: number; outcome: Outcome }) => {
         outcomes[id] = outcome;
         done += 1;
         onProgress(done, jobs.length);
@@ -44,7 +48,7 @@ function createPool(script: string, size: number, onProgress: (done: number, tot
 }
 
 /** Writes through a temporary file so stopping the training never leaves half a file. */
-async function save(path: string, content: string): Promise<void> {
+export async function save(path: string, content: string): Promise<void> {
   await mkdir(dirname(path), { recursive: true });
   await writeFile(`${path}.tmp`, content, 'utf8');
   for (let attempt = 1; ; attempt += 1) {
@@ -60,13 +64,14 @@ async function save(path: string, content: string): Promise<void> {
 }
 
 /** A report open in Excel must not end hours of training; only the saved state is essential. */
-async function saveOptional(path: string, content: string): Promise<void> {
+export async function saveOptional(path: string, content: string): Promise<void> {
   await save(path, content).catch(() => console.warn(`\nNão consegui atualizar ${path} (arquivo aberto em outro programa?). Tento de novo na próxima geração.`));
 }
 
 interface SavedTraining { balanceVersion: string; genes: string[]; config: TrainingConfig; state: TrainingState }
 
 export async function runCli(args: string[], workerScript: string): Promise<void> {
+  if (args.includes('--fabio')) return runFabioCli(args.filter((arg) => arg !== '--fabio'), workerScript);
   const options = new Map(args.map((arg) => {
     const match = /^--(hours|generations|out|workers|population|seeds|promotion-seeds|benchmark-seeds|max-seconds|seed|game-copy)=(.+)$/.exec(arg);
     if (!match) throw new Error(`Unknown argument: ${arg}`);
@@ -112,7 +117,7 @@ export async function runCli(args: string[], workerScript: string): Promise<void
   const started = Date.now();
   const elapsed = () => (Date.now() - started) / 1000;
   let lastPrint = 0;
-  const pool = createPool(workerScript, workers, (done, total) => {
+  const pool = createPool<MatchJob, MatchOutcome>(workerScript, workers, (done, total) => {
     if (done === total || Date.now() - lastPrint > 5000) {
       lastPrint = Date.now();
       process.stdout.write(`\r  partidas deste lote: ${done}/${total}   `);

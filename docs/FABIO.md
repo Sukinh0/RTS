@@ -23,3 +23,13 @@ jogador mostraria.
 
 - A microgestão é mais simples que a de uma pessoa: o posicionamento usa a formação em bloco do jogo, sem ajustes durante a luta, e o recuo é de uma vez, não gradual.
 - No lado vermelho o mapa atrasa a descoberta de ouro e madeira, e ele rende bem menos que no azul.
+
+## Treino do Fabio contra ele mesmo
+
+`npm run train -- --fabio` (`tools/treino/TREINAR_FABIO.bat`). Só os valores de `FabioTuning` mudam; `FABIO_ORIGINAL` é o comportamento descrito acima e serve de régua. Além dos ajustes de números, o treino pode ligar o contra-ataque logo após uma defesa, o ataque a operários expostos, rotas pelo norte ou sul e mudar o espaçamento das barricadas.
+
+Cada candidato joga contra a campeã, o original e uma campeã anterior. Uma nova campeã precisa vencer a atual em partidas novas sem piorar contra o original e as anteriores.
+
+**Nota** (`src/training/fabio/score.ts`): derrota 0; empate de 0,05 a 0,30; vitória de 0,60 a 1,00. Dentro de cada faixa pesam: não sofrer ataques a operários e construções (30%), perder poucas tropas e não deixar recursos parados (20%), coletar mais que o adversário (20%), construções, com teto e sem contar barricadas (15%), abates (10%) e visão do mapa (5%). A duração não conta. Os pesos são uma tradução das respostas do questionário e podem ser ajustados.
+
+Limite: treinando contra si mesmo, o Fabio pode aprender coisas que só funcionam contra o próprio estilo. Jogar contra a campeã continua sendo o teste que vale.

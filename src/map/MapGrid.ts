@@ -116,6 +116,11 @@ export class MapGrid {
     };
   }
 
+  /** Row-major terrain lookup without allocating a cell, for whole-map passes. */
+  terrainAtIndex(index: number): Terrain {
+    return TERRAINS[this.terrain[index]];
+  }
+
   isPassable(x: number, y: number): boolean {
     if (!this.contains(x, y)) return false;
     const index = this.index(x, y);

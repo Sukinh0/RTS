@@ -17,7 +17,7 @@ import { MarchEngagementSystem, findBlockingEnemyStructure } from '../systems/Ma
 import { FormationController } from '../formations/FormationController';
 import { DEFAULT_STRATEGY, type AIStrategy } from '../ai/AIStrategy';
 import { AIController, type TeamController } from '../ai/AIController';
-import { FabioController } from '../ai/FabioController';
+import { FabioController, type FabioTuning } from '../ai/FabioController';
 import type { Team } from '../../map/MapGrid';
 import { MatchStats, type MatchStatsSnapshot } from './MatchStats';
 
@@ -126,8 +126,12 @@ export class Simulation {
   }
 
   /** The scripted opponent that plays like Fabio. */
-  enableFabio(team: Team = 'red', intervalTicks?: number): FabioController {
-    const controller = new FabioController(this, team, intervalTicks);
+  enableFabio(
+    team: Team = 'red',
+    { tuning, intervalTicks, startDelayTicks }:
+    { tuning?: Readonly<FabioTuning>; intervalTicks?: number; startDelayTicks?: number } = {},
+  ): FabioController {
+    const controller = new FabioController(this, team, tuning, intervalTicks, startDelayTicks);
     this.aiControllers.set(team, controller);
     if (this.diagnostics.enabled) this.diagnostics.watch(controller, 'update', 'ai');
     return controller;
