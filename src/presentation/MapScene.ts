@@ -98,6 +98,28 @@ function resourceCost(coins: number, wood: number, stone: number): string {
     .filter(Boolean).join(' · ');
 }
 
+/** Botão de ação: imagem do pacote (com símbolo de reserva) e nome legível. */
+function actionLabel(art: string, glyph: string, name: string): string {
+  return `<span class="act-art" aria-hidden="true" data-glyph="${glyph}" style="--art: var(--art-${art})"></span><span class="act-name">${name}</span>`;
+}
+
+function costBadges(coins: number, wood: number, stone: number): HTMLElement {
+  const wrap = document.createElement('span');
+  wrap.className = 'button-cost';
+  for (const [resource, glyph, amount] of [['gold', '✦', coins], ['wood', '▰', wood], ['stone', '◆', stone]] as const) {
+    if (amount <= 0) continue;
+    const badge = document.createElement('span');
+    badge.className = 'cost';
+    badge.dataset.res = resource;
+    badge.dataset.amount = String(amount);
+    badge.dataset.glyph = glyph;
+    badge.style.setProperty('--art', `var(--art-${resource})`);
+    badge.textContent = String(amount);
+    wrap.append(badge);
+  }
+  return wrap;
+}
+
 function formatMatchTime(ticks: number): string {
   const seconds = Math.floor(ticks / TICKS_PER_SECOND);
   return `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
@@ -2577,6 +2599,8 @@ export class MapScene extends Phaser.Scene {
       } else details.textContent = 'Selecione uma unidade ou estrutura para ver seus detalhes.';
     }
 
+    this.refreshPortrait(first);
+
     const status = document.querySelector('#selection-status');
     if (status) {
       status.replaceChildren();
@@ -2645,11 +2669,11 @@ export class MapScene extends Phaser.Scene {
           actionBar.removeAttribute('hidden');
           actionBar.innerHTML = `
             <div class="action-bar-header">Construir</div>
-            <button id="btn-build-house" type="button">⌂ Casa</button>
-            <button id="btn-build-barracks" type="button">⚔ Quartel</button>
-            ${isBuilder ? '<button id="btn-build-barricade" type="button">▰ Barricada</button>' : ''}
-            ${isBuilder ? '<button id="btn-build-tower" type="button">♜ Torre</button>' : ''}
-            <button id="btn-attack-move" type="button" class="btn-attack-move ${this.attackMoveMode ? 'active' : ''}">⚔ Atacar e mover</button>
+            <button id="btn-build-house" type="button">${actionLabel('blue-house', '⌂', 'Casa')}</button>
+            <button id="btn-build-barracks" type="button">${actionLabel('blue-barracks', '⚔', 'Quartel')}</button>
+            ${isBuilder ? `<button id="btn-build-barricade" type="button">${actionLabel('blue-barricade', '▰', 'Barricada')}</button>` : ''}
+            ${isBuilder ? `<button id="btn-build-tower" type="button">${actionLabel('blue-tower', '♜', 'Torre')}</button>` : ''}
+            <button id="btn-attack-move" type="button" class="btn-attack-move ${this.attackMoveMode ? 'active' : ''}">${actionLabel('sword', '⚔', 'Atacar e mover')}</button>
           `;
           document.querySelector('#btn-attack-move')?.addEventListener('click', () => {
             this.soundSystem.play('click');
@@ -2687,15 +2711,15 @@ export class MapScene extends Phaser.Scene {
           if (actionPanel) actionPanel.hidden = false;
           actionBar.removeAttribute('hidden');
           actionBar.innerHTML = `
-            <button id="btn-attack-move" type="button" class="btn-attack-move ${this.attackMoveMode ? 'active' : ''}">⚔ Atacar e mover</button>
+            <button id="btn-attack-move" type="button" class="btn-attack-move ${this.attackMoveMode ? 'active' : ''}">${actionLabel('sword', '⚔', 'Atacar e mover')}</button>
             ${militaryCount >= 2 ? `
               <div class="action-bar-header">Formação</div>
               <div class="formation-buttons">
-                <button id="btn-formation-none" type="button" class="btn-formation btn-formation-none ${currentFmt === null ? 'active' : ''}">Livre</button>
-                <button id="btn-formation-line" type="button" class="btn-formation ${currentFmt === 'line' ? 'active' : ''}">Linha</button>
-                <button id="btn-formation-wedge" type="button" class="btn-formation ${currentFmt === 'wedge' ? 'active' : ''}">Cunha</button>
-                <button id="btn-formation-block" type="button" class="btn-formation ${currentFmt === 'block' ? 'active' : ''}">Bloco</button>
-                <button id="btn-formation-double-rank" type="button" class="btn-formation ${currentFmt === 'double-rank' ? 'active' : ''}">2 fileiras</button>
+                <button id="btn-formation-none" type="button" class="btn-formation btn-formation-none ${currentFmt === null ? 'active' : ''}"><span class="fmt-art fmt-none" aria-hidden="true"></span><span class="act-name">Livre</span></button>
+                <button id="btn-formation-line" type="button" class="btn-formation ${currentFmt === 'line' ? 'active' : ''}"><span class="fmt-art fmt-line" aria-hidden="true"></span><span class="act-name">Linha</span></button>
+                <button id="btn-formation-wedge" type="button" class="btn-formation ${currentFmt === 'wedge' ? 'active' : ''}"><span class="fmt-art fmt-wedge" aria-hidden="true"></span><span class="act-name">Cunha</span></button>
+                <button id="btn-formation-block" type="button" class="btn-formation ${currentFmt === 'block' ? 'active' : ''}"><span class="fmt-art fmt-block" aria-hidden="true"></span><span class="act-name">Bloco</span></button>
+                <button id="btn-formation-double-rank" type="button" class="btn-formation ${currentFmt === 'double-rank' ? 'active' : ''}"><span class="fmt-art fmt-double-rank" aria-hidden="true"></span><span class="act-name">2 fileiras</span></button>
               </div>
             ` : ''}
           `;
@@ -2741,11 +2765,11 @@ export class MapScene extends Phaser.Scene {
           } else {
             actionBar.innerHTML = `
               <div class="action-bar-header">Treinar</div>
-              <button id="btn-produce-worker" type="button">⛏ Operário</button>
-              <button id="btn-produce-builder" type="button">⚒ Construtor</button>
+              <button id="btn-produce-worker" type="button">${actionLabel('blue-worker', '⛏', 'Operário')}</button>
+              <button id="btn-produce-builder" type="button">${actionLabel('blue-builder', '⚒', 'Construtor')}</button>
               <div class="secondary-actions">
-                <button id="btn-set-rally" type="button" aria-label="Definir ponto de reunião" class="btn-set-rally ${this.rallyPlacementMode && this.rallyBuildingId === house.id ? 'active' : ''}">⚑</button>
-                ${house.rallyPoint ? '<button id="btn-clear-rally" type="button" aria-label="Remover ponto de reunião" class="btn-clear-rally">×</button>' : ''}
+                <button id="btn-set-rally" type="button" aria-label="Definir ponto de reunião" class="btn-set-rally ${this.rallyPlacementMode && this.rallyBuildingId === house.id ? 'active' : ''}">${actionLabel('rally', '⚑', 'Reunião')}</button>
+                ${house.rallyPoint ? `<button id="btn-clear-rally" type="button" aria-label="Remover ponto de reunião" class="btn-clear-rally">${actionLabel('clear', '×', 'Remover')}</button>` : ''}
               </div>
               <div id="queue-info-label" class="queue-info"></div>
             `;
@@ -2786,13 +2810,13 @@ export class MapScene extends Phaser.Scene {
           } else {
             actionBar.innerHTML = `
               <div class="action-bar-header">Treinar</div>
-              <button id="btn-produce-soldier" type="button">⚔ Soldado</button>
-              <button id="btn-produce-archer" type="button">➶ Arqueiro</button>
-              <button id="btn-produce-shieldbearer" type="button">🛡 Escudeiro</button>
-              <button id="btn-produce-scout" type="button">◉ Batedor</button>
+              <button id="btn-produce-soldier" type="button">${actionLabel('blue-soldier', '⚔', 'Soldado')}</button>
+              <button id="btn-produce-archer" type="button">${actionLabel('blue-archer', '➶', 'Arqueiro')}</button>
+              <button id="btn-produce-shieldbearer" type="button">${actionLabel('blue-shieldbearer', '🛡', 'Escudeiro')}</button>
+              <button id="btn-produce-scout" type="button">${actionLabel('blue-scout', '◉', 'Batedor')}</button>
               <div class="secondary-actions">
-                <button id="btn-set-rally" type="button" aria-label="Definir ponto de reunião" class="btn-set-rally ${this.rallyPlacementMode && this.rallyBuildingId === barracks.id ? 'active' : ''}">⚑</button>
-                ${barracks.rallyPoint ? '<button id="btn-clear-rally" type="button" aria-label="Remover ponto de reunião" class="btn-clear-rally">×</button>' : ''}
+                <button id="btn-set-rally" type="button" aria-label="Definir ponto de reunião" class="btn-set-rally ${this.rallyPlacementMode && this.rallyBuildingId === barracks.id ? 'active' : ''}">${actionLabel('rally', '⚑', 'Reunião')}</button>
+                ${barracks.rallyPoint ? `<button id="btn-clear-rally" type="button" aria-label="Remover ponto de reunião" class="btn-clear-rally">${actionLabel('clear', '×', 'Remover')}</button>` : ''}
               </div>
               <div id="queue-info-label" class="queue-info"></div>
             `;
@@ -2833,6 +2857,7 @@ export class MapScene extends Phaser.Scene {
           }
         }
         this.decorateActionBar(actionBar);
+        this.refreshAffordability();
       }
 
       if (actionPanel) actionPanel.hidden = false;
@@ -2848,14 +2873,14 @@ export class MapScene extends Phaser.Scene {
         }
       }
 
-      if (targetMode.endsWith(':building')) {
+      if (targetMode.includes(':building:')) {
         const building = (selected.find((e): e is BuildingEntity => e.category === 'building' && e.team === 'blue') ?? selected[0]) as BuildingEntity;
         if (building) {
           const rem = Math.ceil((building.buildTotalTicks - building.buildProgressTicks) / TICKS_PER_SECOND);
           const label = document.querySelector('#build-progress-label');
           if (label) label.textContent = `${LABELS[building.kind]} em construção... (${rem}s restantes)`;
         }
-      } else if (targetMode.endsWith(':ready') && !targetMode.startsWith('base:')) {
+      } else if (targetMode.includes(':ready:') && !targetMode.startsWith('base:')) {
         const building = (selected.find((e): e is BuildingEntity => e.category === 'building' && e.team === 'blue') ?? selected[0]) as BuildingEntity;
         if (building) {
           const queue = this.simulation.production.queueFor(building.id);
@@ -2867,6 +2892,31 @@ export class MapScene extends Phaser.Scene {
         }
       }
     }
+  }
+
+  private refreshPortrait(first: GameEntity | undefined): void {
+    const portrait = document.querySelector<HTMLElement>('#selection-portrait');
+    if (!portrait) return;
+    portrait.hidden = !first;
+    if (!first) return;
+    if (portrait.dataset.art !== `${first.team}-${first.kind}`) {
+      portrait.dataset.art = `${first.team}-${first.kind}`;
+      portrait.dataset.glyph = LABELS[first.kind].charAt(0);
+      portrait.dataset.team = first.team;
+      portrait.style.setProperty('--art', `var(--art-${first.team}-${first.kind})`);
+    }
+    const ratio = Math.max(0, Math.min(1, first.hp / first.maxHp));
+    portrait.style.setProperty('--hp', `${Math.round(ratio * 100)}%`);
+    portrait.dataset.hp = ratio > 0.6 ? 'high' : ratio > 0.3 ? 'mid' : 'low';
+  }
+
+  /** Marca em vermelho o preço que a equipe ainda não consegue pagar. */
+  private refreshAffordability(): void {
+    const team = this.simulation.teams.blue;
+    const owned: Record<string, number> = { gold: team.coins, wood: team.wood, stone: team.stone };
+    document.querySelectorAll<HTMLElement>('#action-bar .cost').forEach((badge) => {
+      badge.classList.toggle('short', owned[badge.dataset.res ?? ''] < Number(badge.dataset.amount));
+    });
   }
 
   private refreshSelection(): void {
@@ -2895,9 +2945,11 @@ export class MapScene extends Phaser.Scene {
       const stats = BALANCE.units[item.kind];
       button.dataset.tooltipTitle = LABELS[item.kind];
       button.dataset.tooltipDescription = `${item.description} Vida ${stats.hp}; dano ${stats.damage}; alcance ${stats.range}; movimento ${stats.movement}; visão ${stats.vision}. Custa ${stats.coins} ouro; treino ${stats.productionSeconds}s.`;
-      const cost = document.createElement('small');
-      cost.className = 'button-cost';
-      cost.textContent = `${resourceCost(stats.coins, stats.wood, 0)} · ${stats.productionSeconds}s`;
+      const cost = costBadges(stats.coins, stats.wood, 0);
+      const time = document.createElement('span');
+      time.className = 'cost-time';
+      time.textContent = `${stats.productionSeconds}s`;
+      cost.append(time);
       button.append(cost);
     }
     for (const [id, item] of Object.entries(buildingDetails)) {
@@ -2906,10 +2958,7 @@ export class MapScene extends Phaser.Scene {
       const stats = BALANCE.buildings[item.kind];
       button.dataset.tooltipTitle = LABELS[item.kind];
       button.dataset.tooltipDescription = `${item.description} Custa ${resourceCost(stats.coins, stats.wood, stats.stone)}; construção ${stats.buildSeconds}s.`;
-      const cost = document.createElement('small');
-      cost.className = 'button-cost';
-      cost.textContent = `${resourceCost(stats.coins, stats.wood, stats.stone)} · ${stats.buildSeconds}s`;
-      button.append(cost);
+      button.append(costBadges(stats.coins, stats.wood, stats.stone));
     }
     const tips: Record<string, [string, string]> = {
       'btn-attack-move': ['Avançar e atacar', 'Move até o destino e engaja inimigos encontrados pelo caminho.'],
@@ -2966,6 +3015,7 @@ export class MapScene extends Phaser.Scene {
     setValue('#wood-value', Math.floor(team.wood).toLocaleString('pt-BR'));
     setValue('#stone-value', Math.floor(team.stone).toLocaleString('pt-BR'));
     setValue('#population-value', `${cap.totalUnits} / ${cap.maxTotalUnits}`);
+    this.refreshAffordability();
     for (const [selector, label, value] of [
       ['#gold-value', 'Ouro', Math.floor(team.coins).toLocaleString('pt-BR')],
       ['#wood-value', 'Madeira', Math.floor(team.wood).toLocaleString('pt-BR')],
