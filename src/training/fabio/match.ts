@@ -1,3 +1,4 @@
+import { DEFAULT_STRATEGY } from '../../core/ai/AIStrategy';
 import type { FabioTuning } from '../../core/ai/FabioController';
 import { SeededRng } from '../../core/game/SeededRng';
 import { Simulation } from '../../core/game/Simulation';
@@ -10,6 +11,8 @@ export interface FabioJob {
   seed: number;
   side: Team;
   maxSeconds: number;
+  /** Play against the game's older AI instead of `opponent`: an outside yardstick. */
+  externalAI?: boolean;
 }
 
 export interface FabioOutcome {
@@ -21,14 +24,15 @@ export interface FabioOutcome {
 }
 
 /** One headless match between two Fabios, seen from the challenger. */
-export function playFabioMatch({ challenger, opponent, seed, side, maxSeconds }: FabioJob): FabioOutcome {
+export function playFabioMatch({ challenger, opponent, seed, side, maxSeconds, externalAI }: FabioJob): FabioOutcome {
   const simulation = new Simulation(seed);
   // Small timing differences, tied to the colour, so seeds give different matches.
   const timing = new SeededRng((seed ^ 0x5ca1ab1e) >>> 0);
   for (const team of ['blue', 'red'] as const) {
     const startDelayTicks = Math.floor(timing.next() * 151);
     const intervalTicks = 24 + Math.floor(timing.next() * 13);
-    simulation.enableFabio(team, { tuning: team === side ? challenger : opponent, startDelayTicks, intervalTicks });
+    if (externalAI && team !== side) simulation.enableAI(team, DEFAULT_STRATEGY);
+    else simulation.enableFabio(team, { tuning: team === side ? challenger : opponent, startDelayTicks, intervalTicks });
   }
   const standing = new Set<string>();
   const lost = { blue: 0, red: 0 };

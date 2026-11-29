@@ -72,13 +72,13 @@ export function tallyFabio(outcomes: readonly FabioOutcome[]): FabioTally {
   };
 }
 
-function jobsFor(
+export function jobsFor(
   challenger: Readonly<FabioTuning>, opponent: Readonly<FabioTuning>, seeds: readonly number[], maxSeconds: number,
 ): FabioJob[] {
   return seeds.flatMap((seed) => SIDES.map((side) => ({ challenger, opponent, seed, side, maxSeconds })));
 }
 
-async function runGroups(run: RunFabioMatches, groups: FabioJob[][]): Promise<FabioOutcome[][]> {
+export async function runGroups(run: RunFabioMatches, groups: FabioJob[][]): Promise<FabioOutcome[][]> {
   const outcomes = await run(groups.flat());
   let offset = 0;
   return groups.map((group) => outcomes.slice(offset, offset += group.length));

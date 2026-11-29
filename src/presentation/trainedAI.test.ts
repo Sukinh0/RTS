@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readChampion, readFabioChampion, wantsFabio, wantsTrainedAI, wantsTrainedFabio } from './trainedAI';
+import { readChampion, readFabioChampion, readLeagueOpponent, wantedProfile, wantsFabio, wantsTrainedAI, wantsTrainedFabio } from './trainedAI';
 
 describe('trained AI option', () => {
   it('is only used when asked for', () => {
@@ -28,5 +28,24 @@ describe('trained AI option', () => {
     expect(readChampion('{"version":1}')).toBeNull();
     expect(readChampion(JSON.stringify({ version: 2, generation: 9, strategy: { waveSize: 6, maxTowers: 50 } })))
       .toMatchObject({ version: 2, generation: 9, strategy: { waveSize: 6, maxTowers: 2 } });
+  });
+});
+
+describe('league opponents', () => {
+  it('reads the leader or a named profile, falling back to the starting points', () => {
+    expect(wantedProfile('?ia=lider')).toBe('lider');
+    expect(wantedProfile('?ia=muralha')).toBe('muralha');
+    expect(wantedProfile('?ia=fabio')).toBeNull();
+    expect(wantedProfile('?ia=liga-fabio')).toBe('fabio');
+    expect(wantedProfile('?ia=lider&noai')).toBeNull();
+    const file = JSON.stringify({ generation: 7, leader: 'cacador', profiles: { cacador: { raidArmy: 6, attackRoute: 0 } } });
+    const leader = readLeagueOpponent('lider', file);
+    expect(leader.profile.id).toBe('cacador');
+    expect(leader.generation).toBe(7);
+    // The signature limits also apply to a hand-edited file.
+    expect(leader.tuning).toMatchObject({ raidArmy: 6, attackRoute: 1 });
+    const fresh = readLeagueOpponent('muralha', '<!doctype html>');
+    expect(fresh.generation).toBeNull();
+    expect(fresh.tuning).toEqual(fresh.profile.start);
   });
 });

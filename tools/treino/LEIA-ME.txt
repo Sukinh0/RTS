@@ -30,6 +30,17 @@ TREINO DA IA DO RTS
    Voce (azul) contra a campea desse treino. O JOGAR_CONTRA_FABIO.bat segue
    abrindo o original.
 
+6. TREINAR_LIGA.bat
+   Quatro perfis disputam a lideranca: Fabio, Economista, Muralha e Cacador.
+   O Fabio comeca como lider. Um desafiante por vez tem ate 5 geracoes para
+   tomar a lideranca; se nao conseguir, vem o proximo, e a rodada recomeca.
+   Quem toma a lideranca passa a enfrentar os outros tres. O lider nao muda
+   enquanto lidera. Relatorio em resultados-liga\relatorio.html.
+   Para recomecar, apague resultados-liga.
+
+7. JOGAR_CONTRA_LIDER.bat  e  JOGAR_CONTRA_PERFIL.bat
+   Voce (azul) contra o lider atual da liga, ou contra um perfil escolhido.
+
 COMO O TREINO FUNCIONA
    Cada geracao cria varias versoes da IA, que jogam dos dois lados do mapa.
    Pontos: vitoria 1, empate 0,1, derrota 0.

@@ -8,6 +8,7 @@ import { GENES } from './genome';
 import { playMatch, type MatchJob, type MatchOutcome } from './match';
 import { renderReport } from './report';
 import { runFabioCli } from './fabio/cli';
+import { runLeagueCli } from './fabio/leagueCli';
 import { playFabioMatch, type FabioJob } from './fabio/match';
 
 if (!isMainThread) {
@@ -71,6 +72,7 @@ export async function saveOptional(path: string, content: string): Promise<void>
 interface SavedTraining { balanceVersion: string; genes: string[]; config: TrainingConfig; state: TrainingState }
 
 export async function runCli(args: string[], workerScript: string): Promise<void> {
+  if (args.includes('--liga')) return runLeagueCli(args.filter((arg) => arg !== '--liga'), workerScript);
   if (args.includes('--fabio')) return runFabioCli(args.filter((arg) => arg !== '--fabio'), workerScript);
   const options = new Map(args.map((arg) => {
     const match = /^--(hours|generations|out|workers|population|seeds|promotion-seeds|benchmark-seeds|max-seconds|seed|game-copy)=(.+)$/.exec(arg);

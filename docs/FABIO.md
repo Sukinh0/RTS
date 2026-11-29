@@ -33,3 +33,17 @@ Cada candidato joga contra a campeã, o original e uma campeã anterior. Uma nov
 **Nota** (`src/training/fabio/score.ts`): derrota 0; empate de 0,05 a 0,30; vitória de 0,60 a 1,00. Dentro de cada faixa pesam: não sofrer ataques a operários e construções (30%), perder poucas tropas e não deixar recursos parados (20%), coletar mais que o adversário (20%), construções, com teto e sem contar barricadas (15%), abates (10%) e visão do mapa (5%). A duração não conta. Os pesos são uma tradução das respostas do questionário e podem ser ajustados.
 
 Limite: treinando contra si mesmo, o Fabio pode aprender coisas que só funcionam contra o próprio estilo. Jogar contra a campeã continua sendo o teste que vale.
+
+## Liga dos perfis
+
+`npm run train -- --liga` (`tools/treino/TREINAR_LIGA.bat`). Quatro pontos de partida (`src/training/fabio/profiles.ts`): Fabio, Economista, Muralha e Caçador. Os três novos foram escritos a partir das respostas e das partidas do jogador; não são estilos aprendidos de partidas reais.
+
+- **Rodízio** (`league.ts`): o Fabio começa líder. O desafiante tem até 5 gerações para evoluir contra o líder (peso 2) e um dos outros. Se falhar, o líder venceu e vem o próximo; depois dos três, a rodada recomeça.
+- **Troca de liderança:** quem vence o confronto direto em partidas novas (vitórias acima de 1,15 vez as derrotas) assume. O novo líder passa a enfrentar os três. Isso permite ciclos (A vence B, que vence C, que vence A); a prova de fora mostra se houve progresso de verdade.
+- O líder não muda enquanto lidera. Cada desafiante mantém o que aprendeu para a vez seguinte.
+- **Assinatura:** cada perfil novo tem limites em alguns valores, para os quatro não virarem o mesmo jogador. O Fabio é livre.
+- **Prova de fora:** a cada novo líder, partidas fixas contra a IA antiga, que não participa do treino.
+- As regras de grupo mínimo (5 no ataque, 3 no reforço) valem para todos.
+
+No jogo: `?ia=lider`, `?ia=liga-fabio`, `?ia=economista`, `?ia=muralha`, `?ia=cacador`.
+
