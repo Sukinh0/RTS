@@ -314,7 +314,7 @@ export class MapScene extends Phaser.Scene {
     }
     // Needs the Tiny Swords ground; the procedural fallback keeps flat square cells.
     this.contour = this.textures.exists('tiny-terrain')
-      ? ContourLayer.create(this, this.map.width, this.map.height, CELL_SIZE, WORLD_LAYER_DEPTHS.contour) : null;
+      ? new ContourLayer(this, this.map.width, this.map.height, CELL_SIZE, WORLD_LAYER_DEPTHS.contour) : null;
     this.drawMap();
     this.fogGraphics = this.add.graphics();
     this.drawFog();
@@ -2002,8 +2002,6 @@ export class MapScene extends Phaser.Scene {
           if (hash % RESOURCE_VISUALS.stoneSpacingModulo !== 0) continue;
           key = ['tiny-stone', 'tiny-stone1', 'tiny-stone3', 'tiny-stone4'][hash % 4];
           ({ width, height, originX, originY } = RESOURCE_VISUALS.stoneDeposit);
-        } else if (terrain === 'mountain' && !hidden && this.contour && hash % 19 === 0 && terrainAt(x, y + 1) === 'mountain') {
-          key = 'tiny-bush3'; ({ width, height, originX, originY } = RESOURCE_VISUALS.mountainBush); frame = hash % 8;
         } else if (terrain === 'mountain') {
           const north = terrainAt(x, y - 1);
           const south = terrainAt(x, y + 1);
@@ -2050,7 +2048,7 @@ export class MapScene extends Phaser.Scene {
         if (sprite.frame.name !== String(frame)) sprite.setFrame(frame);
         sprite.setOrigin(originX, originY);
         sprite.setDisplaySize(width, height);
-        const mountainCell = terrain === 'mountain' && key === 'tiny-terrainHigh';
+        const mountainCell = terrain === 'mountain';
         // Trees and rocks are jittered and resized so patches do not read as a grid.
         const natural = terrain === 'forest' || terrain === 'stone';
         const offsetX = mountainCell || terrain === 'mine' ? 0 : natural ? ((hash >>> 8) % 11) - 5 : ((hash >>> 8) % 7) - 3;
