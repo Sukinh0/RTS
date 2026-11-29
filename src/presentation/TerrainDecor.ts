@@ -62,11 +62,10 @@ export function paintGroundCell(
   }
 
   if (terrain === 'mine') {
-    // A mine is a single logical cell: a wide halo keeps it findable when zoomed out.
-    const cx = px + size / 2, cy = py;
-    graphics.fillStyle(0x8a6a2e, 0.35).fillEllipse(cx, cy + 2, size * 5, size * 3.4);
-    graphics.fillStyle(0x9a7a3c, 0.75).fillEllipse(cx, cy + 2, size * 3.6, size * 2.4);
-    graphics.lineStyle(1.5, 0xffe27a, 0.9).strokeEllipse(cx, cy + 2, size * 4.2, size * 2.9);
+    // A faint patch of bare earth grounds the deposit without outlining it.
+    const cx = px + size / 2, cy = py + size / 2;
+    graphics.fillStyle(0x6f6238, 0.22).fillEllipse(cx, cy, size * 2.8, size * 1.5);
+    graphics.fillStyle(0x6f6238, 0.28).fillEllipse(cx, cy, size * 1.8, size);
   }
 
   if (terrain === 'mountain') {
