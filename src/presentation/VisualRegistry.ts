@@ -46,6 +46,7 @@ export const WORLD_VISUAL_METRICS = {
 } as const;
 
 export const WORLD_LAYER_DEPTHS = {
+  contour: 0.15,
   ground: 0.2,
   fogRelief: 0.4,
   entityOverlays: 3,

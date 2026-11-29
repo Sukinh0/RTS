@@ -33,7 +33,8 @@ import {
   WORLD_VISUAL_METRICS, ySortedWorldDepth, barricadeTextureKey, builderUnitSheetKey, type UnitVisualState,
 } from './VisualRegistry';
 
-import { meadowNoise, paintGroundCell, paintMeadowCell, plateauFrame } from './TerrainDecor';
+import { meadowNoise, paintMeadowCell, paintMineGround, plateauFrame } from './TerrainDecor';
+import { ContourLayer } from './TerrainContour';
 
 const CELL_SIZE = WORLD_VISUAL_METRICS.cellSize;
 const PAN_SPEED = 500;
@@ -180,6 +181,7 @@ export class MapScene extends Phaser.Scene {
   private fogGraphics!: Phaser.GameObjects.Graphics;
   private fogReliefGraphics!: Phaser.GameObjects.Graphics;
   private groundGraphics!: Phaser.GameObjects.Graphics;
+  private contour: ContourLayer | null = null;
   private placementGhostGraphics!: Phaser.GameObjects.Graphics;
   private formationPreviewGraphics!: Phaser.GameObjects.Graphics;
   private placementMode: { kind: 'house' | 'barracks' | 'barricade' | 'tower'; width: number; height: number } | null = null;
@@ -310,6 +312,9 @@ export class MapScene extends Phaser.Scene {
       if (!terrainHigh.has('cliff-right')) terrainHigh.add('cliff-right', 0, 448, 256, 64, 128);
       if (!terrainHigh.has('cliff-side')) terrainHigh.add('cliff-side', 0, 512, 256, 64, 128);
     }
+    // Needs the Tiny Swords ground; the procedural fallback keeps flat square cells.
+    this.contour = this.textures.exists('tiny-terrain')
+      ? ContourLayer.create(this, this.map.width, this.map.height, CELL_SIZE, WORLD_LAYER_DEPTHS.contour) : null;
     this.drawMap();
     this.fogGraphics = this.add.graphics();
     this.drawFog();
@@ -1632,6 +1637,7 @@ export class MapScene extends Phaser.Scene {
 
   /** Rebuilds the painted terrain after the sandbox toggles full-map vision. */
   private repaintTerrain(): void {
+    this.contour?.clear();
     if (this.terrainTexture && this.terrainTiles) {
       this.terrainTiles.setVisible(true);
       this.terrainTexture.clear().draw(this.terrainTiles);
@@ -1647,6 +1653,7 @@ export class MapScene extends Phaser.Scene {
   }
 
   private flushTerrain(): void {
+    this.contour?.flush((x, y) => this.visualFog.rawTerrain(x, y));
     if (!this.terrainTexture) return;
     this.terrainTexture.draw([this.mapGraphics]);
     this.mapGraphics.clear();
@@ -1656,8 +1663,9 @@ export class MapScene extends Phaser.Scene {
     const px = x * CELL_SIZE;
     const py = y * CELL_SIZE;
     // Tiny Swords already has the full vegetation and rock visual layer.
-    if (this.terrainTiles && terrain !== 'water') {
-      if (terrain === 'plain' && this.terrainTexture) paintMeadowCell(this.mapGraphics, x, y, CELL_SIZE);
+    this.contour?.markDirty(x, y);
+    if (this.terrainTiles && (terrain !== 'water' || this.contour)) {
+      if ((terrain === 'plain' || terrain === 'water') && this.terrainTexture) paintMeadowCell(this.mapGraphics, x, y, CELL_SIZE);
       return;
     }
     const hash = ((x * 73856093) ^ (y * 19349663)) >>> 0;
@@ -1944,7 +1952,6 @@ export class MapScene extends Phaser.Scene {
     this.lastDetailBounds = bounds;
     this.fogReliefGraphics.clear();
     this.groundGraphics.clear();
-    const knownTerrain = (x: number, y: number): Terrain | null => this.visualFog.rawTerrain(x, y);
     const terrainAt = (x: number, y: number): Terrain | null => this.map.cellAt(x, y)?.terrain ?? null;
     let used = 0;
     let foliageUsed = 0;
@@ -1960,7 +1967,7 @@ export class MapScene extends Phaser.Scene {
             .fillRect(x * CELL_SIZE, y * CELL_SIZE, CELL_SIZE, CELL_SIZE);
           continue;
         }
-        if (!hidden && this.terrainTiles) paintGroundCell(this.groundGraphics, knownTerrain, x, y, CELL_SIZE);
+        if (!hidden && terrain === 'mine' && this.terrainTiles) paintMineGround(this.groundGraphics, x, y, CELL_SIZE);
         const hash = visualHash(x, y);
         let key = '';
         let frame: number | string = 0;
@@ -1995,6 +2002,8 @@ export class MapScene extends Phaser.Scene {
           if (hash % RESOURCE_VISUALS.stoneSpacingModulo !== 0) continue;
           key = ['tiny-stone', 'tiny-stone1', 'tiny-stone3', 'tiny-stone4'][hash % 4];
           ({ width, height, originX, originY } = RESOURCE_VISUALS.stoneDeposit);
+        } else if (terrain === 'mountain' && !hidden && this.contour && hash % 19 === 0 && terrainAt(x, y + 1) === 'mountain') {
+          key = 'tiny-bush3'; ({ width, height, originX, originY } = RESOURCE_VISUALS.mountainBush); frame = hash % 8;
         } else if (terrain === 'mountain') {
           const north = terrainAt(x, y - 1);
           const south = terrainAt(x, y + 1);
@@ -2010,6 +2019,8 @@ export class MapScene extends Phaser.Scene {
             frame = westEdge ? 'cliff-left' : eastEdge ? 'cliff-right' : 'cliff-center';
             height = CELL_SIZE * WORLD_VISUAL_METRICS.mountainCliffHeightCells;
           } else {
+            // The contour layer already paints the rounded plateau top.
+            if (!hidden && this.contour) continue;
             height = CELL_SIZE;
             frame = plateauFrame(northEdge, false, westEdge, eastEdge);
           }
@@ -2039,7 +2050,7 @@ export class MapScene extends Phaser.Scene {
         if (sprite.frame.name !== String(frame)) sprite.setFrame(frame);
         sprite.setOrigin(originX, originY);
         sprite.setDisplaySize(width, height);
-        const mountainCell = terrain === 'mountain';
+        const mountainCell = terrain === 'mountain' && key === 'tiny-terrainHigh';
         // Trees and rocks are jittered and resized so patches do not read as a grid.
         const natural = terrain === 'forest' || terrain === 'stone';
         const offsetX = mountainCell || terrain === 'mine' ? 0 : natural ? ((hash >>> 8) % 11) - 5 : ((hash >>> 8) % 7) - 3;
