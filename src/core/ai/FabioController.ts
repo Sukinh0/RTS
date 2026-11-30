@@ -12,6 +12,7 @@ import { SeededRng } from '../game/SeededRng';
 import type { Simulation } from '../game/Simulation';
 import type { AIDebugState, TeamController } from './AIController';
 import { AIMemory } from './AIMemory';
+import { answerTowers, EnemyTowers, stepBack, UnseenFire } from './towerTactics';
 
 /** The parts of his answers that vary from match to match. */
 export interface FabioHabits {
@@ -85,6 +86,10 @@ export const MIN_REINFORCEMENT = 5;
 /** An attack worn down below this comes back to regroup. */
 const SPENT_GROUP = 3;
 const WORKER_DANGER = 8;
+/** Enemies this close to one of his towers call its archer inside. */
+const TOWER_ALERT = 16;
+/** Fighters he has before spending on an archer for a tower: forcing it earlier cost matches. */
+const ARCHER_FOR_TOWER_ARMY = 3;
 
 const distance = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
 const isFighter = (entity: GameEntity): entity is UnitEntity => entity.category === 'unit' && entity.damage > 0
@@ -104,6 +109,10 @@ export class FabioController implements TeamController {
   private lastThreatTick = -Infinity;
   private attacksStarted = 0;
   private via: Point | null = null;
+  private readonly enemyTowers = new EnemyTowers();
+  private readonly unseenFire = new UnseenFire();
+  /** Off only to compare how much its own archer towers are worth. */
+  usesTowers = true;
 
   constructor(
     readonly simulation: Simulation, readonly team: Team,
@@ -152,12 +161,74 @@ export class FabioController implements TeamController {
       this.lastThreatTick = tick;
     } else if (this.wasAttacked) this.defendedOnce = true;
 
+    this.enemyTowers.update(enemies, (x, y) => this.simulation.fog.stateAt(this.team, x, y) === 'visible');
+    const walking = this.manTowers(buildings, fighters, enemyFighters);
     this.protectWorkers(base, workers, enemyFighters);
-    this.assignWorkers(workers.filter((w) => !enemyFighters.some((e) => distance(e, w) <= WORKER_DANGER)), buildings);
+    this.assignWorkers(workers.filter((w) => !enemyFighters.some((e) => distance(e, w) <= WORKER_DANGER)
+      && !this.enemyTowers.covers(w)), buildings);
     this.runBuilder(tick, base, units.filter((u) => u.kind === 'builder'), buildings, enemyFighters);
     this.spend(tick, base, units, buildings, fighters.length, threats.length > 0);
     this.runScout(army.find((u) => u.kind === 'scout'), threats.length > 0);
-    this.command(tick, base, fighters, enemies, enemyFighters, threats);
+    // An archer on its way into a tower takes no other order.
+    this.command(tick, base, fighters.filter((u) => !walking.has(u.id)), enemies, enemyFighters, threats);
+  }
+
+  // ---- Towers ----------------------------------------------------------
+
+  private emptyTowers(buildings: BuildingEntity[]): BuildingEntity[] {
+    return buildings.filter((b) => b.kind === 'tower' && !b.underConstruction && !b.garrison);
+  }
+
+  /** Sends one free archer to each empty tower and returns the archers on their way. */
+  private manTowers(buildings: BuildingEntity[], fighters: UnitEntity[], enemyFighters: UnitEntity[]): Set<string> {
+    const garrisons = this.simulation.garrisons;
+    const walking = new Set(fighters.filter((u) => garrisons.isHeadingTo(u.id)).map((u) => u.id));
+    if (!this.usesTowers) return walking;
+    this.releaseGuards(buildings, fighters.length - walking.size, enemyFighters);
+    const claimed = new Set([...walking].map((id) => garrisons.isHeadingTo(id)));
+    let guards = buildings.filter((b) => b.garrison).length + walking.size;
+    const capacity = this.simulation.production.getCapacity(this.team).militaryCapacity;
+    for (const tower of this.emptyTowers(buildings)) {
+      // The barracks must still hold a full attack group besides the tower guards.
+      if (claimed.has(tower.id) || capacity - guards - 1 < MIN_ATTACK_GROUP) continue;
+      // With troops to spare, or with the enemy coming: otherwise the archer is worth more outside.
+      const surplus = fighters.length - walking.size - 1 >= MIN_ATTACK_GROUP;
+      const coming = enemyFighters.some((e) => distance(e, tower) <= TOWER_ALERT);
+      if (!coming && !surplus) continue;
+      const archer = fighters
+        .filter((u) => u.kind === 'archer' && !walking.has(u.id) && !this.raid.has(u.id)
+          && !enemyFighters.some((e) => distance(e, u) <= 3))
+        .sort((a, b) => distance(a, tower) - distance(b, tower))[0];
+      if (archer && this.simulation.issueCommand({
+        type: 'garrison', team: this.team, unitId: archer.id, buildingId: tower.id,
+      }).accepted) {
+        walking.add(archer.id);
+        guards += 1;
+      }
+    }
+    return walking;
+  }
+
+  /** In a calm spell, guards come out when only they are missing from an attack group. */
+  private releaseGuards(buildings: BuildingEntity[], field: number, enemyFighters: UnitEntity[]): void {
+    const manned = buildings.filter((b) => b.garrison);
+    if (manned.length === 0 || this.raid.size > 0 || field >= MIN_ATTACK_GROUP
+      || field + manned.length < MIN_ATTACK_GROUP) return;
+    if (manned.some((tower) => enemyFighters.some((e) => distance(e, tower) <= TOWER_ALERT))) return;
+    for (const tower of manned) {
+      this.simulation.issueCommand({ type: 'ungarrison', team: this.team, buildingId: tower.id });
+    }
+  }
+
+  /** An empty tower asks for an archer even when his army mix would not train one. */
+  private towerWantsArcher(units: UnitEntity[], buildings: BuildingEntity[]): boolean {
+    if (!this.usesTowers || this.emptyTowers(buildings).length === 0) return false;
+    // An archer costs nearly two soldiers: bought for a tower only on top of a formed army.
+    const army = units.filter((u) => isFighter(u)).length;
+    if (army < ARCHER_FOR_TOWER_ARMY) return false;
+    const guards = buildings.filter((b) => b.garrison).length;
+    if (this.simulation.production.getCapacity(this.team).militaryCapacity - guards - 1 < MIN_ATTACK_GROUP) return false;
+    return !units.some((u) => u.kind === 'archer' && !this.raid.has(u.id)) && this.queued(buildings, 'archer') === 0;
   }
 
   // ---- Economy ---------------------------------------------------------
@@ -165,7 +236,8 @@ export class FabioController implements TeamController {
   /** "Recuo os operários" when enemy fighters get close to them. */
   private protectWorkers(base: BuildingEntity, workers: UnitEntity[], enemyFighters: UnitEntity[]): void {
     const shelter: Point = [this.direction === 1 ? base.x - 3 : base.x + base.width + 2, base.y + 1];
-    const fleeing = workers.filter((worker) => enemyFighters.some((e) => distance(e, worker) <= WORKER_DANGER)
+    const fleeing = workers.filter((worker) => (enemyFighters.some((e) => distance(e, worker) <= WORKER_DANGER)
+      || this.enemyTowers.covers(worker))
       && distance(worker, base) > 6
       // A miner on its way to the mine still has to drop everything and run.
       && (!worker.moveTarget || this.simulation.economy.taskFor(worker.id) !== null)).map((w) => w.id);
@@ -228,7 +300,7 @@ export class FabioController implements TeamController {
   private work(worker: UnitEntity, role: Resource): void {
     const sites = role === 'mine' ? this.memory.discoveredMines
       : role === 'wood' ? this.memory.discoveredForests : this.memory.discoveredStones;
-    const nearest = [...sites].sort((a, b) => Math.hypot(a[0] - worker.x, a[1] - worker.y)
+    const nearest = sites.filter(([x, y]) => !this.enemyTowers.covers({ x, y })).sort((a, b) => Math.hypot(a[0] - worker.x, a[1] - worker.y)
       - Math.hypot(b[0] - worker.x, b[1] - worker.y));
     // A full or unreachable site is skipped for the next closest one.
     for (const target of nearest.slice(0, 40)) {
@@ -367,6 +439,7 @@ export class FabioController implements TeamController {
       ? ['soldier', 'soldier', 'shieldbearer', 'soldier', 'soldier', 'archer']
       : ['soldier', 'soldier', 'scout', 'shieldbearer', 'soldier', 'soldier'];
     if (trained < opening.length) return opening[trained];
+    if (this.towerWantsArcher(units, buildings)) return 'archer';
     const alive = (kind: UnitKind) => units.filter((u) => u.kind === kind).length + this.queued(buildings, kind);
     if (alive('shieldbearer') < this.habits.shieldbearers + this.tuning.shieldShift) return 'shieldbearer';
     if (alive('scout') === 0 && alive('soldier') >= 3) return 'scout';
@@ -485,6 +558,8 @@ export class FabioController implements TeamController {
     for (const id of this.raid) if (!alive.has(id)) this.raid.delete(id);
     if (this.holderId && !alive.has(this.holderId)) this.holderId = null;
     const home: Point = [this.direction === 1 ? base.x + base.width + 3 : base.x - 4, base.y + 2];
+    const busy = this.respondToTowers(fighters, enemies, enemyFighters, home);
+    if (busy.size > 0) fighters = fighters.filter((u) => !busy.has(u.id));
 
     if (threats.length > 0) {
       const target = [...threats].sort((a, b) => distance(a, base) - distance(b, base))[0];
@@ -523,7 +598,7 @@ export class FabioController implements TeamController {
     // A full army smaller than usual (a scout takes a slot) is still an army.
     const capacity = this.simulation.production.getCapacity(this.team);
     const needed = capacity.militaryUnits >= capacity.militaryCapacity && capacity.militaryCapacity > 0
-      ? Math.min(attackArmy, Math.max(5, capacity.militaryCapacity - 1)) : attackArmy;
+      ? Math.min(attackArmy, Math.max(5, capacity.militaryCapacity - this.guards() - 1)) : attackArmy;
     const reserves = fighters.filter((u) => !this.raid.has(u.id) && u.id !== this.holderId);
     const ready = !this.retreating && (this.defendedOnce
       || tick >= (this.habits.patienceSeconds + this.tuning.patienceShift) * 30
@@ -565,6 +640,39 @@ export class FabioController implements TeamController {
     this.attack([...this.raid], fighters.filter((u) => this.raid.has(u.id)), enemies, enemyFighters);
   }
 
+  /**
+   * Nobody stands under a manned tower: a big enough group takes it down, a small one
+   * gets out. Returns the units already given an order.
+   */
+  private respondToTowers(
+    fighters: UnitEntity[], enemies: GameEntity[], enemyFighters: UnitEntity[], home: Point,
+  ): Set<string> {
+    const { assaults, withdraw } = answerTowers(
+      this.enemyTowers.all(), new Set(enemies.map((e) => e.id)), fighters, enemyFighters);
+    const busy = new Set<string>();
+    for (const { tower, ids } of assaults) {
+      dispatchGroupAttack(this.simulation, this.team, ids, tower.id);
+      for (const id of ids) busy.add(id);
+      this.decision = 'Derrubando torre';
+    }
+    const struck = this.unseenFire.hit(fighters, enemies)
+      .filter((id) => !busy.has(id));
+    for (const id of new Set([...withdraw, ...struck])) {
+      const unit = fighters.find((u) => u.id === id)!;
+      busy.add(id);
+      this.raid.delete(id);
+      this.retreating = true;
+      dispatchGroupMove(this.simulation, this.team, [id], stepBack(unit, home));
+      this.decision = 'Saindo do alcance da torre';
+    }
+    return busy;
+  }
+
+  private guards(): number {
+    return this.simulation.entities.all()
+      .filter((e) => e.team === this.team && e.category === 'building' && e.garrison).length;
+  }
+
   /** The middle needs no waypoint; a flank goes through the top or the bottom of the map first. */
   private chooseRoute(): void {
     const route = this.tuning.attackRoute === 3
@@ -579,11 +687,7 @@ export class FabioController implements TeamController {
       .map((e) => ({ e, d: Math.min(...raiders.map((u) => distance(u, e))) }))
       .filter((item) => item.d <= reach).sort((a, b) => a.d - b.d)[0]?.e;
     const kind = (...kinds: string[]) => enemies.filter((e) => kinds.includes(e.kind));
-    // A manned tower within reach is taken down unless soldiers are already on top of them.
-    const mannedTower = nearest(enemies.filter((e) => e.category === 'building' && Boolean(e.garrison)), 8);
-    const target = nearest(enemyFighters, 3)
-      ?? mannedTower
-      ?? nearest(enemyFighters, 8)
+    const target = nearest(enemyFighters, 8)
       ?? nearest(kind('worker', 'builder'), 25)
       ?? nearest(enemyFighters, 18)
       ?? nearest(kind('barracks', 'tower'), 25)

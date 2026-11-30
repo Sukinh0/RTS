@@ -48,3 +48,12 @@ Limite: treinando contra si mesmo, o Fabio pode aprender coisas que só funciona
 
 No jogo: `?ia=lider`, `?ia=liga-fabio`, `?ia=economista`, `?ia=muralha`, `?ia=cacador`.
 
+
+## Torres com arqueiro
+
+- Guarnece a torre quando sobra tropa para um grupo de ataque ou quando há inimigo a até 16 casas dela.
+- Com tudo calmo, tira o arqueiro se só falta ele para formar o grupo mínimo.
+- Compra um arqueiro para torre vazia só depois de ter 3 combatentes (forçar antes custava partidas).
+- Contra torre inimiga ocupada: com 4 ou mais (mais 1 por soldado guardando), derruba; com menos, sai do alcance.
+- Tropa que perde vida sem ver quem atira recua. Operários evitam coletar ao alcance de torre conhecida.
+- A IA antiga (`?ia=treinada` e o modo padrão) não guarnece torres.
