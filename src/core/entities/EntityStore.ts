@@ -39,6 +39,8 @@ export interface BuildingEntity extends EntityBase {
   buildProgressTicks: number;
   buildTotalTicks: number;
   rallyPoint: Point | null;
+  /** The archer inside a tower; it is off the map while there. */
+  garrison?: UnitEntity | null;
 }
 
 export type GameEntity = UnitEntity | BuildingEntity;
@@ -139,6 +141,11 @@ export class EntityStore {
     this.map.occupyStructure(x, y, config.width, config.height, team);
     this.add(building);
     return building;
+  }
+
+  /** Puts back a unit that had left the map, keeping its id and state. */
+  restoreUnit(unit: UnitEntity): void {
+    this.add(unit);
   }
 
   isAreaFreeForBuilding(x: number, y: number, width: number, height: number): boolean {

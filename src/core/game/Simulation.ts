@@ -13,6 +13,7 @@ import { EconomySystem, type TeamStock } from '../systems/EconomySystem';
 import { ConstructionSystem } from '../systems/ConstructionSystem';
 import { ProductionSystem } from '../systems/ProductionSystem';
 import { CombatSystem } from '../systems/CombatSystem';
+import { GarrisonSystem } from '../systems/GarrisonSystem';
 import { MarchEngagementSystem, findBlockingEnemyStructure } from '../systems/MarchEngagementSystem';
 import { FormationController } from '../formations/FormationController';
 import { DEFAULT_STRATEGY, type AIStrategy } from '../ai/AIStrategy';
@@ -63,6 +64,15 @@ export class Simulation {
   readonly production = new ProductionSystem(this.entities, this.teams, this.fog);
   readonly combat: CombatSystem;
   readonly engagements = new MarchEngagementSystem(this);
+  readonly garrisons = new GarrisonSystem(this.entities, this.movement, (unit) => {
+    this.movement.cancel(unit.id);
+    this.formations.removeUnit(unit.id);
+    this.engagements.cancel(unit.id);
+    this.combat.cancel(unit.id);
+    for (const ai of this.aiControllers.values()) {
+      if (this.fog.isEntityVisible(ai.team, unit)) ai.memory.lastSeenEnemies.delete(unit.id);
+    }
+  });
   readonly aiControllers = new Map<Team, TeamController>();
   readonly stats = new MatchStats();
   result: GameResult | null = null;
@@ -81,6 +91,12 @@ export class Simulation {
         this.formations.handleUnitDeath(entity.id);
       }
       this.movement.cancel(entity.id);
+      this.garrisons.cancel(entity.id);
+      // The archer inside falls with the tower.
+      if (entity.category === 'building' && entity.garrison) {
+        this.stats.killed(entity.team, entity.garrison.kind);
+        entity.garrison = null;
+      }
       this.economy.cancel(entity.id);
       this.construction.cancel(entity.id);
       this.production.cancel(entity.id);
@@ -206,6 +222,22 @@ export class Simulation {
 
   issueCommand(command: GameCommand): CommandResult {
     if (this.result) return { accepted: false, reason: 'game-over' };
+    if (command.type === 'ungarrison') {
+      const result = this.garrisons.leave(command);
+      if (result.accepted) this.fog.update();
+      return result;
+    }
+    if (command.type === 'garrison') {
+      const result = this.garrisons.issue(command, this.clock.ticks);
+      if (result.accepted) {
+        const unit = this.entities.get(command.unitId);
+        if (unit && unit.category === 'unit') unit.attackMoveTarget = null;
+        this.formations.removeUnit(command.unitId);
+        this.engagements.cancel(command.unitId);
+        this.combat.cancel(command.unitId);
+      }
+      return result;
+    }
     if (command.type === 'attack-move' || (command.type === 'move' && command.attackMove)) {
       return this.issueAttackMove(command);
     }
@@ -225,6 +257,7 @@ export class Simulation {
         if (entity && entity.category === 'unit') {
           entity.attackMoveTarget = null;
         }
+        this.garrisons.cancel(command.unitId);
         this.engagements.cancel(command.unitId);
         this.combat.cancel(command.unitId);
         this.economy.cancel(command.unitId);
@@ -240,6 +273,7 @@ export class Simulation {
         if (entity && entity.category === 'unit') {
           entity.attackMoveTarget = null;
         }
+        this.garrisons.cancel(command.unitId);
         this.engagements.cancel(command.unitId);
         this.combat.cancel(command.unitId);
         this.construction.cancel(command.unitId);
@@ -309,6 +343,7 @@ export class Simulation {
         if (entity && entity.category === 'unit') {
           entity.attackMoveTarget = null;
         }
+        this.garrisons.cancel(command.unitId);
         this.engagements.cancel(command.unitId);
         this.movement.cancel(command.unitId);
         this.economy.cancel(command.unitId);
@@ -352,6 +387,7 @@ export class Simulation {
 
     if (moveRes.accepted) {
       unit.attackMoveTarget = [x, y];
+      this.garrisons.cancel(command.unitId);
       this.engagements.cancel(command.unitId);
       this.combat.cancel(command.unitId);
       this.economy.cancel(command.unitId);
@@ -363,6 +399,7 @@ export class Simulation {
       const blocking = findBlockingEnemyStructure(this, unit, [x, y]);
       if (blocking) {
         unit.attackMoveTarget = [x, y];
+        this.garrisons.cancel(command.unitId);
         this.engagements.cancel(command.unitId);
         this.combat.cancel(command.unitId);
         this.economy.cancel(command.unitId);
@@ -395,6 +432,7 @@ export class Simulation {
       }
     }
     this.production.update();
+    if (this.garrisons.update(this.clock.ticks)) this.fog.update();
     this.engagements.update(this.clock.ticks);
     this.formations.update(this.clock.ticks);
     this.combat.update(this.clock.ticks);

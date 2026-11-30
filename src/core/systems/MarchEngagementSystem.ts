@@ -3,6 +3,8 @@ import type { Point } from '../../map/MapGrid';
 import { findReachableAttackCell } from '../commands/dispatchGroupAttack';
 import type { BuildingEntity, GameEntity, UnitEntity } from '../entities/EntityStore';
 import type { Simulation } from '../game/Simulation';
+import { towerDistance } from './CombatSystem';
+import { TOWER_GARRISON } from './GarrisonSystem';
 
 interface Engagement {
   destination: Point;
@@ -85,7 +87,7 @@ export class MarchEngagementSystem {
         continue;
       }
       const target = this.simulation.entities.get(state.targetId);
-      const targetValid = target && target.hp > 0 && target.team !== unit.team && this.seenByUnit(unit, target);
+      const targetValid = target && target.hp > 0 && target.team !== unit.team && this.noticed(unit, target);
 
       if (!targetValid) {
         this.simulation.combat.cancel(unitId);
@@ -175,9 +177,10 @@ export class MarchEngagementSystem {
 
   private pickTarget(unit: UnitEntity): GameEntity | null {
     if (unit.damage <= 0) return null;
-    const candidates = this.simulation.entities.nearby(unit.x, unit.y, unit.vision).filter((target) => {
+    const reach = Math.max(unit.vision, TOWER_GARRISON.range);
+    const candidates = this.simulation.entities.nearby(unit.x, unit.y, reach).filter((target) => {
       if (target.team === unit.team || target.hp <= 0) return false;
-      if (!this.seenByUnit(unit, target)) return false;
+      if (!this.noticed(unit, target)) return false;
       // Barricades are only attacked automatically when blocking the path, not without context
       if (target.category === 'building' && target.kind === 'barricade') {
         return false;
@@ -187,14 +190,24 @@ export class MarchEngagementSystem {
     if (candidates.length === 0) return null;
 
     candidates.sort((a, b) => {
-      // Prioritize mobile units over buildings
-      const aIsUnit = a.category === 'unit' ? 0 : 1;
-      const bIsUnit = b.category === 'unit' ? 0 : 1;
-      if (aIsUnit !== bIsUnit) return aIsUnit - bIsUnit;
+      // Mobile units first, then a tower that is shooting, then other buildings.
+      const rank = (e: GameEntity) => e.category === 'unit' ? 0 : this.shootsAt(e, unit) ? 1 : 2;
+      if (rank(a) !== rank(b)) return rank(a) - rank(b);
       return this.simulation.combat.distance(unit, a) - this.simulation.combat.distance(unit, b)
         || a.hp - b.hp || a.id.localeCompare(b.id);
     });
     return candidates[0] ?? null;
+  }
+
+  private shootsAt(target: GameEntity, unit: UnitEntity): boolean {
+    return target.category === 'building' && Boolean(target.garrison)
+      && towerDistance(target, unit) <= TOWER_GARRISON.range;
+  }
+
+  /** In the unit's own sight, or a tower the team sees that is able to hit it. */
+  private noticed(unit: UnitEntity, target: GameEntity): boolean {
+    return this.seenByUnit(unit, target)
+      || (this.shootsAt(target, unit) && this.simulation.fog.isEntityVisible(unit.team, target));
   }
 
   private seenByUnit(unit: UnitEntity, target: GameEntity): boolean {

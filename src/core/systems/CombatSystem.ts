@@ -1,7 +1,8 @@
+import { TOWER_GARRISON } from './GarrisonSystem';
 import { BALANCE } from '../../config/balance';
 import { TICKS_PER_SECOND } from '../../config/runtime';
 import type { AttackCommand, CommandResult } from '../commands/MoveCommand';
-import { EntityStore, type BuildingKind, type GameEntity, type UnitEntity, type UnitKind } from '../entities/EntityStore';
+import { EntityStore, type BuildingKind, type GameEntity, type UnitEntity, type UnitKind, type BuildingEntity } from '../entities/EntityStore';
 import { FogOfWar } from './FogOfWar';
 import type { Team } from '../../map/MapGrid';
 
@@ -25,6 +26,13 @@ export interface CombatEvent {
   reflectedDamage: number;
   attackerHpAfter: number;
   attackerDied: boolean;
+}
+
+/** From the nearest cell of the tower to a unit. */
+export function towerDistance(tower: BuildingEntity, unit: { x: number; y: number }): number {
+  const x = Math.max(tower.x, Math.min(unit.x, tower.x + tower.width - 1));
+  const y = Math.max(tower.y, Math.min(unit.y, tower.y + tower.height - 1));
+  return Math.hypot(unit.x - x, unit.y - y);
 }
 
 /** Handles manual attack orders, auto-targeting, deterministic damage, range, and reflection. */
@@ -118,11 +126,39 @@ export class CombatSystem {
       }
     }
 
+    for (const shot of this.towerShots(currentTick)) planned.push(shot);
+
     for (const { attacker, target } of planned) this.executeAttack(attacker, target, currentTick, true);
     for (const entity of this.entities.all()) {
       if (entity.hp <= 0) this.killEntity(entity);
     }
     return planned.length;
+  }
+
+  /** Each garrisoned tower shoots the closest enemy unit in range, one at a time. */
+  private towerShots(currentTick: number): Array<{ attacker: UnitEntity; target: GameEntity }> {
+    const shots: Array<{ attacker: UnitEntity; target: GameEntity }> = [];
+    for (const tower of this.entities.all()) {
+      if (tower.category !== 'building' || !tower.garrison || tower.hp <= 0) continue;
+      const archer = tower.garrison;
+      if (currentTick < archer.cooldownUntilTick) continue;
+      const target = this.entities.nearby(tower.x, tower.y, TOWER_GARRISON.range + Math.max(tower.width, tower.height))
+        .filter((entity): entity is UnitEntity => entity.category === 'unit' && entity.team !== tower.team
+          && entity.hp > 0 && towerDistance(tower, entity) <= TOWER_GARRISON.range
+          && this.fog.isEntityVisible(tower.team, entity))
+        .sort((a, b) => towerDistance(tower, a) - towerDistance(tower, b) || a.hp - b.hp || a.id.localeCompare(b.id))[0];
+      if (!target) continue;
+      // The shot leaves the middle of the tower. The cooldown stays with the archer.
+      shots.push({
+        attacker: {
+          ...archer, x: tower.x + (tower.width - 1) / 2, y: tower.y + (tower.height - 1) / 2,
+          damage: TOWER_GARRISON.damage, range: TOWER_GARRISON.range,
+        },
+        target,
+      });
+      archer.cooldownUntilTick = currentTick + Math.round(archer.cooldownSeconds * TICKS_PER_SECOND);
+    }
+    return shots;
   }
 
   distance(attacker: UnitEntity, target: GameEntity): number {

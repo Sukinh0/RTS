@@ -31,7 +31,7 @@ export function recordMatch(simulation: Simulation, player: Team, { write, info 
 
   const brief = (entity: GameEntity) => entity.category === 'unit'
     ? [entity.id, entity.kind, entity.x, entity.y, entity.hp]
-    : [entity.id, entity.kind, entity.x, entity.y, entity.hp, entity.underConstruction ? 1 : 0];
+    : [entity.id, entity.kind, entity.x, entity.y, entity.hp, entity.underConstruction ? 1 : 0, entity.garrison ? 1 : 0];
 
   const side = (team: Team) => {
     const own = simulation.entities.all().filter((entity) => entity.team === team);

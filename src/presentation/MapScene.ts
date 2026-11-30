@@ -18,6 +18,7 @@ import { registerBarricadeTextures } from './BarricadeVisuals';
 import { TooltipManager } from './TooltipManager';
 import { resolveMatchSeed } from './matchSeed';
 import { CLICK_SLOP, pickEntity } from './pointerPicking';
+import { TOWER_GARRISON } from '../core/systems/GarrisonSystem';
 import { recordMatch } from '../recording/MatchRecorder';
 import { createBrowserSink, recordingId } from '../recording/browserSink';
 import { LEAGUE_KEY, readChampion, readFabioChampion, readLeagueOpponent, wantedProfile, TRAINED_AI_KEY, TRAINED_FABIO_KEY, wantsFabio, wantsTrainedAI, wantsTrainedFabio } from './trainedAI';
@@ -71,6 +72,7 @@ const LABELS: Record<string, string> = {
   tower: 'Torre de Vigilância',
 };
 const REJECTION_REASONS: Record<string, string> = {
+  'not-archer': 'só arqueiros entram na torre', 'tower-occupied': 'a torre já tem um arqueiro', 'tower-empty': 'a torre está vazia',
   cooldown: 'aguarde a próxima ação',
   'no-path': 'não há caminho livre',
   'invalid-destination': 'destino bloqueado ou ocupado',
@@ -868,10 +870,13 @@ export class MapScene extends Phaser.Scene {
         // Only an enemy or a repair target reacts to its drawn body; other clicks stay ground orders.
         const canRepair = this.selection.selectedEntities.some((e) => e.kind === 'builder');
         const canResume = canRepair || this.selection.selectedEntities.some((e) => e.kind === 'worker');
+        const archers = this.selection.selectedEntities.filter(
+          (e): e is UnitEntity => e.category === 'unit' && e.kind === 'archer' && e.team === 'blue');
         const clickedEntity = this.simulation.entities.atCell(destination[0], destination[1])
           ?? this.pickAt(world.x, world.y, (e) => (e.team !== 'blue' && this.visualFog.isEntityVisible(e))
             || (e.category === 'building' && e.team === 'blue'
-              && ((canRepair && e.hp < e.maxHp) || (canResume && e.underConstruction))));
+              && ((canRepair && e.hp < e.maxHp) || (canResume && e.underConstruction)
+                || (archers.length > 0 && e.kind === 'tower'))));
         const isEnemyVisible = clickedEntity && clickedEntity.team !== 'blue' && this.visualFog.isEntityVisible(clickedEntity);
         if (isEnemyVisible && clickedEntity) {
           const results = dispatchGroupAttack(this.simulation, 'blue', this.selection.selectedIds, clickedEntity.id,
@@ -901,6 +906,27 @@ export class MapScene extends Phaser.Scene {
         const selectedUnits = this.selection.selectedIds
           .map((id) => this.simulation.entities.get(id))
           .filter((e): e is UnitEntity => e?.category === 'unit' && e.team === 'blue');
+        // Right-click on an own finished tower with an archer selected: the nearest one goes in.
+        if (clickedEntity && clickedEntity.team === 'blue' && clickedEntity.category === 'building'
+          && clickedEntity.kind === 'tower' && !clickedEntity.underConstruction && archers.length > 0
+          // A builder in the selection keeps the right-click on a damaged tower as a repair.
+          && !(canRepair && clickedEntity.hp < clickedEntity.maxHp)) {
+          const nearest = [...archers].sort((a, b) => Math.hypot(a.x - clickedEntity.x, a.y - clickedEntity.y)
+            - Math.hypot(b.x - clickedEntity.x, b.y - clickedEntity.y))[0];
+          const result = this.simulation.issueCommand({
+            type: 'garrison', team: 'blue', unitId: nearest.id, buildingId: clickedEntity.id,
+          });
+          if (result.accepted) this.soundSystem.play('order');
+          const feedback = document.querySelector('#command-feedback');
+          if (feedback) feedback.textContent = result.accepted
+            ? 'Arqueiro indo para a torre.' : `Não foi possível guarnecer a torre: ${rejection(result.reason)}.`;
+          this.refreshSelection();
+          this.dragStart = null;
+          this.lastPointer = null;
+          this.dragMode = null;
+          this.selectionBoxGraphics.clear();
+          return;
+        }
         const builders = selectedUnits.filter((u) => u.kind === 'builder');
         // Right-click on an unfinished building: one selected unit takes the work up again.
         if (clickedEntity && clickedEntity.team === 'blue' && clickedEntity.category === 'building'
@@ -1383,12 +1409,11 @@ export class MapScene extends Phaser.Scene {
     const combatEvents = this.simulation.combat.drainEvents();
     for (const event of combatEvents) {
       const target = this.simulation.entities.get(event.targetId);
-      const attacker = this.simulation.entities.get(event.attackerId);
       if (event.targetId === 'blue-base') {
         this.soundSystem.play('baseUnderAttack');
       } else if (target?.category === 'building') {
         this.soundSystem.play('buildingAttack');
-      } else if (attacker?.category === 'unit' && attacker.kind === 'archer') {
+      } else if (event.attackerKind === 'archer') {
         this.soundSystem.play('rangedAttack');
       } else {
         this.soundSystem.play('meleeAttack');
@@ -1830,6 +1855,7 @@ export class MapScene extends Phaser.Scene {
       } else {
         const sprite = this.updateBuildingSprite(entity);
         if (sprite) this.visibleSpriteIds.add(entity.id);
+        if (entity.garrison) this.drawGarrison(entity, entity.garrison);
         if (sprite && !entity.underConstruction) {
           graphics.lineStyle(1, entity.team === 'blue' ? 0x3a9f67 : 0xa84b4c, 0.8);
           graphics.strokeRect(entity.x * CELL_SIZE, entity.y * CELL_SIZE,
@@ -1992,6 +2018,23 @@ export class MapScene extends Phaser.Scene {
     this.applyDamageFlash(sprite, unit.id);
     this.spriteVisualCache.set(unit.id, { key, frame, x: px, y: py, size, depth });
     return sprite;
+  }
+
+  /** The archer standing on top of a manned tower; a marker when the art is not installed. */
+  private drawGarrison(tower: BuildingEntity, archer: UnitEntity): void {
+    const x = tower.x + (tower.width - 1) / 2;
+    const y = tower.y + tower.height - 1;
+    const sprite = this.updateUnitSprite(archer, x, y);
+    const top = (tower.y + tower.height) * CELL_SIZE - BUILDING_VISUALS.tower.visibleHeight * 0.68;
+    if (sprite) {
+      this.visibleSpriteIds.add(archer.id);
+      sprite.setPosition((x + 0.5) * CELL_SIZE, top).setDepth(ySortedWorldDepth(y + 1, 2));
+      // The cached position no longer matches, so the next frame places it again.
+      this.spriteVisualCache.delete(archer.id);
+    } else {
+      this.entityGraphics.fillStyle(0x160f12, 0.95).fillCircle((x + 0.5) * CELL_SIZE, tower.y * CELL_SIZE, 5);
+      this.entityGraphics.fillStyle(UNIT_COLORS.archer, 1).fillCircle((x + 0.5) * CELL_SIZE, tower.y * CELL_SIZE, 3.5);
+    }
   }
 
   /** Tint is visual-only and is cleared immediately when the short flash expires. */
@@ -2594,6 +2637,11 @@ export class MapScene extends Phaser.Scene {
             targetPxX, targetPxY - 6,
           );
         }
+        if (entity.category === 'building' && entity.garrison && entity.team === 'blue') {
+          this.selectionGraphics.lineStyle(1.5, 0xfacc15, 0.55);
+          this.selectionGraphics.strokeCircle((entity.x + entity.width / 2) * CELL_SIZE,
+            (entity.y + entity.height / 2) * CELL_SIZE, (TOWER_GARRISON.range + 0.5) * CELL_SIZE);
+        }
       } else if (entity.category === 'unit') {
         const radius = entity.vision;
         const centerX = (position.x + 0.5) * CELL_SIZE;
@@ -2658,7 +2706,8 @@ export class MapScene extends Phaser.Scene {
           const buildTask = this.simulation.construction.taskFor(first.id);
           const target = this.simulation.combat.manualTargetFor(first.id);
           const engagement = this.simulation.engagements.statusFor(first.id);
-          const state = engagement || target ? 'Em combate'
+          const state = this.simulation.garrisons.isHeadingTo(first.id) ? 'Indo para a torre'
+            : engagement || target ? 'Em combate'
             : buildTask ? 'Construindo'
               : task ? task.kind === 'mine' ? 'Minerando ouro' : `Coletando ${task.resourceKind === 'stone' ? 'pedra' : 'madeira'}`
                 : first.moveTarget ? 'Movendo' : 'Parado';
@@ -2667,7 +2716,11 @@ export class MapScene extends Phaser.Scene {
           const build = first.underConstruction
             ? ` · ${Math.round(first.buildProgressTicks / Math.max(1, first.buildTotalTicks) * 100)}% concluída`
             : '';
-          details.textContent = `${health}${build}`;
+          const garrison = first.kind !== 'tower' || first.underConstruction || first.team !== 'blue' ? ''
+            : first.garrison
+              ? ` · Arqueiro na torre (alcance ${TOWER_GARRISON.range}, dano ${TOWER_GARRISON.damage})`
+              : ' · Sem arqueiro: selecione um e clique na torre com o botão direito';
+          details.textContent = `${health}${build}${garrison}`;
         }
       } else details.textContent = 'Selecione uma unidade ou estrutura para ver seus detalhes.';
     }
@@ -2710,7 +2763,8 @@ export class MapScene extends Phaser.Scene {
         const building = blueBuildings[0];
         const rallyKey = building.rallyPoint ? `${building.rallyPoint[0]},${building.rallyPoint[1]}` : 'none';
         const rallyModeKey = this.rallyPlacementMode && this.rallyBuildingId === building.id ? 'active' : 'idle';
-        targetMode = `${building.kind}:${building.id}:${building.underConstruction ? 'building' : 'ready'}:${rallyKey}:${rallyModeKey}`;
+        const garrisonKey = building.garrison ? ':manned' : '';
+        targetMode = `${building.kind}:${building.id}:${building.underConstruction ? 'building' : 'ready'}:${rallyKey}:${rallyModeKey}${garrisonKey}`;
       } else if (blueUnits.some((u) => isMilitaryKind(u.kind))) {
         const militaryCount = blueUnits.filter((u) => isMilitaryKind(u.kind)).length;
         targetMode = `units:${blueUnits.length}:${militaryCount}:${this.attackMoveMode ? 'on' : 'off'}:${this.selection.formation ?? 'none'}`;
@@ -2921,12 +2975,22 @@ export class MapScene extends Phaser.Scene {
           }
         } else if (targetMode.startsWith('tower:')) {
           const tower = (selected.find((e): e is BuildingEntity => e.category === 'building' && e.kind === 'tower' && e.team === 'blue') ?? selected[0]) as BuildingEntity;
-          if (tower.underConstruction) {
+          if (tower.underConstruction || !tower.garrison) {
             actionBar.setAttribute('hidden', '');
             actionBar.innerHTML = '';
           } else {
-            actionBar.setAttribute('hidden', '');
-            actionBar.innerHTML = '';
+            actionBar.removeAttribute('hidden');
+            actionBar.innerHTML = `
+              <div class="action-bar-header">Guarnição</div>
+              <button id="btn-ungarrison" type="button">${actionLabel('blue-archer', '➶', 'Retirar arqueiro')}</button>
+            `;
+            document.querySelector('#btn-ungarrison')?.addEventListener('click', () => {
+              const res = this.simulation.issueCommand({ type: 'ungarrison', team: 'blue', buildingId: tower.id });
+              if (res.accepted) this.soundSystem.play('order');
+              const fb = document.querySelector('#command-feedback');
+              if (fb) fb.textContent = res.accepted ? 'Arqueiro saiu da torre.' : `Não foi possível retirar: ${rejection(res.reason)}.`;
+              this.refreshSelection();
+            }, { signal: this.domListeners.signal });
           }
         }
         this.decorateActionBar(actionBar);

@@ -67,6 +67,20 @@ export interface SetRallyPointCommand {
   point: Point | null;
 }
 
+/** Sends an archer into a tower. */
+export interface GarrisonCommand {
+  type: 'garrison';
+  team: Team;
+  unitId: string;
+  buildingId: string;
+}
+
+export interface UngarrisonCommand {
+  type: 'ungarrison';
+  team: Team;
+  buildingId: string;
+}
+
 export type GameCommand =
   | MoveCommand
   | AttackMoveCommand
@@ -76,7 +90,9 @@ export type GameCommand =
   | ProduceCommand
   | AttackCommand
   | RepairCommand
-  | SetRallyPointCommand;
+  | SetRallyPointCommand
+  | GarrisonCommand
+  | UngarrisonCommand;
 
 export type CommandFailureReason =
   | 'game-over'
@@ -92,6 +108,9 @@ export type CommandFailureReason =
   | 'wrong-terrain'
   | 'mine-full'
   | 'unknown-building'
+  | 'not-archer'
+  | 'tower-occupied'
+  | 'tower-empty'
   | 'under-construction'
   | 'invalid-unit-kind'
   | 'unit-cap-reached'

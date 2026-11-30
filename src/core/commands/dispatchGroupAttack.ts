@@ -62,6 +62,7 @@ export function findReachableAttackCell(
 function interrupt(simulation: Simulation, unit: UnitEntity): void {
   unit.attackMoveTarget = null;
   simulation.formations.removeUnit(unit.id);
+  simulation.garrisons.cancel(unit.id);
   simulation.engagements.cancel(unit.id);
   simulation.economy.cancel(unit.id);
   simulation.construction.cancel(unit.id);

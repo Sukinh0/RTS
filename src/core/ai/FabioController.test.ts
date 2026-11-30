@@ -81,4 +81,21 @@ describe('Fabio opponent', () => {
     expect(Math.min(...launches)).toBeGreaterThanOrEqual(MIN_ATTACK_GROUP);
     for (const size of reinforcements) expect(size).toBeGreaterThanOrEqual(MIN_REINFORCEMENT);
   }, 60_000);
+
+  it('turns on a manned tower that is shooting at the attack', () => {
+    const simulation = new Simulation(1);
+    const controller = simulation.enableFabio('red');
+    const tower = simulation.entities.createBuilding('blue', 'tower', 40, 98);
+    const raiders = [0, 1, 2, 3, 4].map((i) => simulation.entities.spawnUnit('red', 'soldier', 45, 96 + i));
+    const bystander = simulation.entities.spawnUnit('blue', 'soldier', 45, 91);
+    tower.garrison = simulation.entities.spawnUnit('blue', 'archer', 30, 80);
+    simulation.entities.remove(tower.garrison.id);
+    simulation.fog.update();
+    const internals = controller as unknown as {
+      attack: (ids: string[], raiders: unknown[], enemies: unknown[], fighters: unknown[]) => void;
+    };
+    internals.attack(raiders.map((u) => u.id), raiders, [tower, bystander], [bystander]);
+    const aimed = raiders.filter((u) => simulation.combat.manualTargetFor(u.id) === tower.id);
+    expect(aimed.length).toBeGreaterThanOrEqual(3);
+  });
 });

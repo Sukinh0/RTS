@@ -579,7 +579,11 @@ export class FabioController implements TeamController {
       .map((e) => ({ e, d: Math.min(...raiders.map((u) => distance(u, e))) }))
       .filter((item) => item.d <= reach).sort((a, b) => a.d - b.d)[0]?.e;
     const kind = (...kinds: string[]) => enemies.filter((e) => kinds.includes(e.kind));
-    const target = nearest(enemyFighters, 8)
+    // A manned tower within reach is taken down unless soldiers are already on top of them.
+    const mannedTower = nearest(enemies.filter((e) => e.category === 'building' && Boolean(e.garrison)), 8);
+    const target = nearest(enemyFighters, 3)
+      ?? mannedTower
+      ?? nearest(enemyFighters, 8)
       ?? nearest(kind('worker', 'builder'), 25)
       ?? nearest(enemyFighters, 18)
       ?? nearest(kind('barracks', 'tower'), 25)

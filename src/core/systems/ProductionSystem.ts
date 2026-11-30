@@ -107,6 +107,7 @@ export class ProductionSystem {
           militaryUnits += 1;
         }
       } else if (entity.category === 'building') {
+        if (entity.garrison) militaryUnits += 1;
         if (!entity.underConstruction && entity.hp > 0) {
           const config = BALANCE.buildings[entity.kind];
           civilianCapacity += config.civilianCapacity ?? 0;
