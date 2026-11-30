@@ -10,6 +10,8 @@ if not exist node_modules\esbuild (
   if errorlevel 1 goto fim
 )
 echo O jogo abre no navegador. Feche esta janela para encerrar.
+set RTS_GRAVAR=1
+echo Suas partidas ficam gravadas na pasta gravacoes, so neste computador.
 call npm run dev -- --open "/?ia=fabio"
 goto fim
 :sem_projeto

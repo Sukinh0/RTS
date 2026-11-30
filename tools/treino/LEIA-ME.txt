@@ -43,6 +43,13 @@ TREINO DA IA DO RTS
 7. JOGAR_CONTRA_LIDER.bat  e  JOGAR_CONTRA_PERFIL.bat
    Voce (azul) contra o lider atual da liga, ou contra um perfil escolhido.
 
+GRAVACAO DAS PARTIDAS
+   Todo JOGAR_*.bat grava suas partidas na pasta gravacoes, um arquivo por
+   partida (partida-DATA-HORA-xxxx.jsonl): suas ordens, a cada 5 segundos a
+   situacao dos dois lados e o que voce enxergava, e o resultado. A gravacao
+   comeca na sua primeira ordem. Fica so no seu computador; apagar e seguro.
+   Na tela aparece "Gravando partida".
+
 COMO O TREINO FUNCIONA
    Cada geracao cria varias versoes da IA, que jogam dos dois lados do mapa.
    Pontos: vitoria 1, empate 0,1, derrota 0.

@@ -11,6 +11,8 @@ if not exist node_modules\esbuild (
 )
 if not exist public\ia-treinada.json echo Ainda nao existe campea. Rode o TREINAR.bat primeiro.
 echo O jogo abre no navegador. Feche esta janela para encerrar.
+set RTS_GRAVAR=1
+echo Suas partidas ficam gravadas na pasta gravacoes, so neste computador.
 call npm run dev -- --open "/?ia=treinada"
 goto fim
 :sem_projeto

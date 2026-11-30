@@ -18,6 +18,8 @@ import { registerBarricadeTextures } from './BarricadeVisuals';
 import { TooltipManager } from './TooltipManager';
 import { resolveMatchSeed } from './matchSeed';
 import { CLICK_SLOP, pickEntity } from './pointerPicking';
+import { recordMatch } from '../recording/MatchRecorder';
+import { createBrowserSink, recordingId } from '../recording/browserSink';
 import { LEAGUE_KEY, readChampion, readFabioChampion, readLeagueOpponent, wantedProfile, TRAINED_AI_KEY, TRAINED_FABIO_KEY, wantsFabio, wantsTrainedAI, wantsTrainedFabio } from './trainedAI';
 import {
   assignFormationSlots,
@@ -159,6 +161,8 @@ interface WorldEffect {
   sizeScale: number;
 }
 
+declare const __RTS_RECORD__: boolean;
+
 /** Map rendering and camera input; logical terrain remains in MapGrid. */
 export class MapScene extends Phaser.Scene {
   // All DOM controls are scoped to this scene instance and removed on shutdown.
@@ -286,6 +290,29 @@ export class MapScene extends Phaser.Scene {
       : `Adversário: ${who} (liga, geração ${generation})`);
   }
 
+  /** Saves this match to disk when the game was opened by one of the JOGAR_*.bat files. */
+  private startRecording(): void {
+    const badge = document.createElement('div');
+    badge.id = 'recording-badge';
+    badge.style.cssText = 'position:fixed;left:50%;top:92px;transform:translateX(-50%);z-index:50;pointer-events:none;'
+      + 'padding:2px 8px;border-radius:4px;background:#000b;color:#fff;font:11px sans-serif';
+    badge.textContent = '● Gravação ligada';
+    document.body.append(badge);
+    this.events.once('shutdown', () => badge.remove());
+    const startedAt = new Date();
+    const write = createBrowserSink(recordingId(startedAt), (ok) => {
+      badge.textContent = ok ? '● Gravando partida' : '⚠ A gravação não está sendo salva';
+    }, this.domListeners.signal);
+    recordMatch(this.simulation, 'blue', {
+      write,
+      info: { data: startedAt.toISOString(), adversario: window.location.search },
+      view: () => {
+        const view = this.cameras.main.worldView;
+        return [view.x, view.y, view.width, view.height].map((value) => Math.round(value / CELL_SIZE));
+      },
+    });
+  }
+
   private showOpponentBadge(text: string): void {
     const badge = document.createElement('div');
     badge.id = 'trained-ai-badge';
@@ -309,6 +336,7 @@ export class MapScene extends Phaser.Scene {
     if (this.fabio) this.enableFabio();
     if (this.trainedFabio) this.enableTrainedFabio();
     if (this.leagueProfile) this.enableLeagueOpponent(this.leagueProfile);
+    if (__RTS_RECORD__) this.startRecording();
     if (new URLSearchParams(window.location.search).has('perf')) this.events.once('create', () => this.installDiagnostics());
     const worldWidth = this.map.width * CELL_SIZE;
     const worldHeight = this.map.height * CELL_SIZE;
