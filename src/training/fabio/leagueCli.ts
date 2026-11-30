@@ -14,13 +14,18 @@ interface SavedLeague { balanceVersion: string; genes: string[]; config: LeagueC
 /** `npm run train -- --liga`: four profiles fight for the crown. */
 export async function runLeagueCli(args: string[], workerScript: string): Promise<void> {
   const options = new Map(args.map((arg) => {
-    const match = /^--(hours|generations|out|workers|population|seeds|title-seeds|benchmark-seeds|attempts|max-seconds|seed|game-copy)=(.+)$/.exec(arg);
+    const match = /^--(hours|generations|out|workers|population|seeds|title-seeds|benchmark-seeds|attempts|red-weight|max-seconds|seed|game-copy)=(.+)$/.exec(arg);
     if (!match) throw new Error(`Unknown argument: ${arg}`);
     return [match[1], match[2]];
   }));
   const positive = (name: string, fallback: number) => {
     const value = Number(options.get(name) ?? fallback);
     if (!Number.isFinite(value) || value <= 0) throw new RangeError(`--${name} must be a positive number`);
+    return value;
+  };
+  const redWeight = (previous?: number) => {
+    const value = positive('red-weight', previous ?? 0.6);
+    if (value >= 1) throw new RangeError('--red-weight must be below 1');
     return value;
   };
   const hours = positive('hours', 2);
@@ -40,6 +45,8 @@ export async function runLeagueCli(args: string[], workerScript: string): Promis
       throw new Error('A liga salva é de outra versão do jogo. Escolha outra pasta com --out ou apague estado.json.');
     }
     console.log(`Continuando da geração ${saved.state.generation} (${saved.state.totalMatches} partidas).`);
+    // The weight may change between sessions; everything learned is kept.
+    saved.config.redWeight = redWeight(saved.config.redWeight);
   } else {
     saved = {
       balanceVersion: BALANCE.version, genes,
@@ -49,6 +56,7 @@ export async function runLeagueCli(args: string[], workerScript: string): Promis
         titleSeeds: Math.floor(positive('title-seeds', 30)),
         benchmarkSeeds: Math.floor(positive('benchmark-seeds', 20)),
         attempts: Math.floor(positive('attempts', 5)),
+        redWeight: redWeight(),
         maxSeconds: Math.floor(positive('max-seconds', 1500)),
       },
       state: createLeagueState(Math.floor(Number(options.get('seed') ?? Date.now() % 4_294_967_296))),
@@ -66,13 +74,14 @@ export async function runLeagueCli(args: string[], workerScript: string): Promis
     }
   });
   console.log(`${workers} partidas em paralelo. Tempo previsto: ${hours} h. Pode fechar quando quiser: o progresso é salvo a cada geração.`);
+  console.log(`Peso das partidas no lado vermelho: ${Math.round(saved.config.redWeight * 100)}%.`);
   console.log(`Relatório: ${join(out, 'relatorio.html')}\n`);
 
   const nameOf = (id: string) => profileById(id)!.name;
   const persist = async (running: boolean) => {
     const { state } = saved;
     await save(statePath, JSON.stringify(saved));
-    await saveOptional(join(out, 'relatorio.html'), renderLeagueReport(state, elapsed(), running));
+    await saveOptional(join(out, 'relatorio.html'), renderLeagueReport(state, elapsed(), running, saved.config.redWeight));
     // The game reads every profile from here, plus who holds the crown.
     const game = JSON.stringify({
       generation: state.generation, leader: state.leader,

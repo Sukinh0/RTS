@@ -7,7 +7,7 @@ const nameOf = (id: string) => profileById(id)!.name;
 const score = (t: FabioTally) => `${t.wins} / ${t.losses} / ${t.draws}`;
 const sides = (t: FabioTally) => `${t.winsBlue} / ${t.winsRed}`;
 
-export function renderLeagueReport(state: LeagueState, elapsedSeconds: number, running: boolean): string {
+export function renderLeagueReport(state: LeagueState, elapsedSeconds: number, running: boolean, redWeight = 0.5): string {
   const standings = PROFILES.map((profile) => {
     const c = state.contenders[profile.id];
     return `<tr${profile.id === state.leader ? ' class="leader"' : ''}><td>${profile.name}${profile.id === state.leader ? ' (líder)' : ''}</td><td>${profile.idea}</td><td>${c.reigns}</td><td>${c.failedChallenges}</td></tr>`;
@@ -18,7 +18,7 @@ export function renderLeagueReport(state: LeagueState, elapsedSeconds: number, r
   const genes = FABIO_GENES.map((gene) => `<tr><td>${gene.label}</td>${PROFILES.map((p) => `<td>${state.contenders[p.id].tuning[gene.key]}</td>`).join('')}</tr>`).join('');
   return `<!doctype html><html lang="pt-BR"><meta charset="utf-8">${running ? '<meta http-equiv="refresh" content="20">' : ''}
 <title>Liga dos perfis</title><style>body{font:15px system-ui,sans-serif;max-width:900px;margin:24px auto;padding:0 12px}table{border-collapse:collapse;width:100%;margin:8px 0 24px}td,th{border:1px solid #ddd;padding:5px 8px;text-align:left}.leader{background:#fff7e6}</style>
-<h1>Liga dos perfis</h1><p>${running ? 'Treinando (a página se atualiza sozinha).' : 'Treino parado.'} Geração <b>${state.generation}</b> · <b>${state.totalMatches}</b> partidas · <b>${state.crownChanges}</b> troca(s) de liderança · <b>${state.defendedRounds}</b> rodada(s) completa(s) sem troca · ${Math.round(elapsedSeconds / 60)} min nesta sessão.</p>
+<h1>Liga dos perfis</h1><p>${running ? 'Treinando (a página se atualiza sozinha).' : 'Treino parado.'} Geração <b>${state.generation}</b> · <b>${state.totalMatches}</b> partidas · <b>${state.crownChanges}</b> troca(s) de liderança · <b>${state.defendedRounds}</b> rodada(s) completa(s) sem troca · ${Math.round(elapsedSeconds / 60)} min nesta sessão. Peso do lado vermelho nesta sessão: <b>${Math.round(redWeight * 100)}%</b>.</p>
 <h2>Líder: ${nameOf(state.leader)}</h2>
 <table><tr><th>Perfil</th><th>Ideia</th><th>Vezes líder</th><th>Desafios perdidos</th></tr>${standings}</table>
 <h2>O líder fora da liga</h2><p>Sempre nas mesmas partidas, que o treino nunca usa. A IA antiga não participa do treino: é a prova de fora. Valores em vitórias / derrotas / empates.</p>

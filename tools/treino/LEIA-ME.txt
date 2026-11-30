@@ -36,6 +36,8 @@ TREINO DA IA DO RTS
    tomar a lideranca; se nao conseguir, vem o proximo, e a rodada recomeca.
    Quem toma a lideranca passa a enfrentar os outros tres. O lider nao muda
    enquanto lidera. Relatorio em resultados-liga\relatorio.html.
+   As partidas no lado vermelho valem 60% (o azul 40%). Abrir de novo
+   continua de onde parou.
    Para recomecar, apague resultados-liga.
 
 7. JOGAR_CONTRA_LIDER.bat  e  JOGAR_CONTRA_PERFIL.bat

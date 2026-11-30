@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { FabioJob, FabioOutcome } from './match';
-import { createLeagueState, runLeagueGeneration, type LeagueConfig } from './league';
+import { tallyFabio } from './evolution';
+import { createLeagueState, runLeagueGeneration, winsTitle, type LeagueConfig } from './league';
 import { renderLeagueReport } from './leagueReport';
 import { PROFILES, withinProfile } from './profiles';
 import { points } from './score';
 import { sanitizeFabio } from './genome';
 
 const config: LeagueConfig = {
-  population: 8, seedsPerOpponent: 2, titleSeeds: 4, benchmarkSeeds: 2, attempts: 2, maxSeconds: 1500,
+  population: 8, seedsPerOpponent: 2, titleSeeds: 4, benchmarkSeeds: 2, attempts: 2, redWeight: 0.6, maxSeconds: 1500,
 };
 const game = (decide: (job: FabioJob) => FabioOutcome['result']) => async (jobs: FabioJob[]): Promise<FabioOutcome[]> =>
   jobs.map((job) => {
@@ -57,5 +58,17 @@ describe('profile league', () => {
     const restored = JSON.parse(JSON.stringify(state)) as typeof state;
     expect(await runLeagueGeneration(restored, config, workersWin))
       .toEqual(await runLeagueGeneration(state, config, workersWin));
+  });
+
+  it('lets red matches count for more, in the score and in the title match', () => {
+    const play = (side: 'blue' | 'red', result: 'win' | 'loss', count: number): FabioOutcome[] => Array.from(
+      { length: count }, () => ({ side, result, seconds: 1, quality: 1, points: points(result, 1) }));
+    const asRed = [...play('red', 'win', 18), ...play('red', 'loss', 12), ...play('blue', 'win', 14), ...play('blue', 'loss', 16)];
+    const asBlue = [...play('blue', 'win', 18), ...play('blue', 'loss', 12), ...play('red', 'win', 14), ...play('red', 'loss', 16)];
+    // The same 32 wins in 60: only the version that won them as red takes the title.
+    expect(winsTitle(asRed, 0.6)).toBe(true);
+    expect(winsTitle(asBlue, 0.6)).toBe(false);
+    expect(tallyFabio(asRed, 0.6).score).toBeGreaterThan(tallyFabio(asBlue, 0.6).score);
+    expect(tallyFabio(asRed, 0.5).score).toBeCloseTo(tallyFabio(asRed).score);
   });
 });

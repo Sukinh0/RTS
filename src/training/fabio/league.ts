@@ -7,6 +7,7 @@
 import type { FabioTuning } from '../../core/ai/FabioController';
 import { SeededRng } from '../../core/game/SeededRng';
 import { BENCHMARK_SEED, jobsFor, runGroups, tallyFabio, type FabioTally, type RunFabioMatches } from './evolution';
+import type { FabioOutcome } from './match';
 import { decodeFabio, encodeFabio, FABIO_GENES } from './genome';
 import { profileById, PROFILES, withinProfile, type ProfileId } from './profiles';
 
@@ -18,6 +19,8 @@ export interface LeagueConfig {
   benchmarkSeeds: number;
   /** Generations a challenger gets before the leader is declared the winner. */
   attempts: number;
+  /** How much the red matches count, from 0 to 1; 0.5 treats both colours alike. */
+  redWeight: number;
   maxSeconds: number;
 }
 
@@ -55,6 +58,14 @@ export interface LeagueState {
   yardstick: Yardstick | null;
   initialYardstick: Yardstick | null;
   history: LeagueRecord[];
+}
+
+/** Whether the challenger won the title match, with each colour counting by its weight. */
+export function winsTitle(outcomes: readonly FabioOutcome[], redWeight: number): boolean {
+  const total = (result: FabioOutcome['result']) => outcomes.filter((o) => o.result === result)
+    .reduce((sum, o) => sum + (o.side === 'red' ? redWeight : 1 - redWeight), 0);
+  // The tolerance keeps float noise from deciding an exact boundary.
+  return total('win') > total('loss') * 1.15 + 1e-9;
 }
 
 const challengersOf = (leader: ProfileId) => PROFILES.map((p) => p.id).filter((id) => id !== leader);
@@ -118,7 +129,7 @@ export async function runLeagueGeneration(
   const groups = await runGroups(run, entrants.map((tuning) => training.flatMap(
     (opponent, i) => jobsFor(tuning, opponent, seeds[i], config.maxSeconds))));
   matches += groups.reduce((sum, group) => sum + group.length, 0);
-  const scores = groups.map((group) => tallyFabio(group).score);
+  const scores = groups.map((group) => tallyFabio(group, config.redWeight).score);
 
   const ranked = candidates.map((vector, i) => ({ vector, score: scores[i + 1] })).sort((a, b) => b.score - a.score);
   const elites = ranked.slice(0, Math.max(2, Math.round(config.population / 4)));
@@ -138,7 +149,7 @@ export async function runLeagueGeneration(
   const title = await run(jobsFor(challenger.tuning, leader, proof, config.maxSeconds));
   matches += title.length;
   const duel = tallyFabio(title);
-  const crowned = duel.wins > duel.losses * 1.15;
+  const crowned = winsTitle(title, config.redWeight);
 
   state.attempt += 1;
   const attempt = state.attempt;

@@ -39,7 +39,8 @@ Limite: treinando contra si mesmo, o Fabio pode aprender coisas que só funciona
 `npm run train -- --liga` (`tools/treino/TREINAR_LIGA.bat`). Quatro pontos de partida (`src/training/fabio/profiles.ts`): Fabio, Economista, Muralha e Caçador. Os três novos foram escritos a partir das respostas e das partidas do jogador; não são estilos aprendidos de partidas reais.
 
 - **Rodízio** (`league.ts`): o Fabio começa líder. O desafiante tem até 5 gerações para evoluir contra o líder (peso 2) e um dos outros. Se falhar, o líder venceu e vem o próximo; depois dos três, a rodada recomeça.
-- **Troca de liderança:** quem vence o confronto direto em partidas novas (vitórias acima de 1,15 vez as derrotas) assume. O novo líder passa a enfrentar os três. Isso permite ciclos (A vence B, que vence C, que vence A); a prova de fora mostra se houve progresso de verdade.
+- **Troca de liderança:** quem vence o confronto direto em partidas novas (vitórias acima de 1,15 vez as derrotas, já com o peso de cada lado) assume. O novo líder passa a enfrentar os três. Isso permite ciclos (A vence B, que vence C, que vence A); a prova de fora mostra se houve progresso de verdade.
+- **Lado vermelho:** é o lado fraco e o que a IA usa contra o jogador. As partidas nele valem 60% (azul 40%) na nota de treino e na disputa decisiva. Ajustável com `--red-weight`; mudar o peso não apaga a liga salva.
 - O líder não muda enquanto lidera. Cada desafiante mantém o que aprendeu para a vez seguinte.
 - **Assinatura:** cada perfil novo tem limites em alguns valores, para os quatro não virarem o mesmo jogador. O Fabio é livre.
 - **Prova de fora:** a cada novo líder, partidas fixas contra a IA antiga, que não participa do treino.

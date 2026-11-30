@@ -56,18 +56,22 @@ export function createFabioState(seed: number): FabioState {
   };
 }
 
-export function tallyFabio(outcomes: readonly FabioOutcome[]): FabioTally {
+/** `redWeight` (0 to 1) also sets how much the red matches count in the average. */
+export function tallyFabio(outcomes: readonly FabioOutcome[], redWeight?: number): FabioTally {
   const average = (list: readonly number[]) => (list.length ? list.reduce((a, b) => a + b, 0) / list.length : 0);
   const wins = outcomes.filter((o) => o.result === 'win');
   const draws = outcomes.filter((o) => o.result === 'draw').length;
   const sides = SIDES.map((side) => outcomes.filter((o) => o.side === side).map((o) => o.points))
     .filter((list) => list.length > 0);
+  const overall = redWeight === undefined || sides.length < 2
+    ? average(outcomes.map((o) => o.points))
+    : average(sides[0]) * (1 - redWeight) + average(sides[1]) * redWeight;
   return {
     games: outcomes.length, wins: wins.length, draws, losses: outcomes.length - wins.length - draws,
     winsBlue: wins.filter((o) => o.side === 'blue').length,
     winsRed: wins.filter((o) => o.side === 'red').length,
     winQuality: average(wins.map((o) => o.quality)),
-    score: average(outcomes.map((o) => o.points)) * (1 - WEAK_SIDE_WEIGHT)
+    score: overall * (1 - WEAK_SIDE_WEIGHT)
       + (sides.length ? Math.min(...sides.map(average)) : 0) * WEAK_SIDE_WEIGHT,
   };
 }
