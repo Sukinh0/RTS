@@ -81,7 +81,9 @@ const HOME_RADIUS = 30;
  * waiting army, which self-play never punished.
  */
 export const MIN_ATTACK_GROUP = 5;
-export const MIN_REINFORCEMENT = 3;
+export const MIN_REINFORCEMENT = 5;
+/** An attack worn down below this comes back to regroup. */
+const SPENT_GROUP = 3;
 const WORKER_DANGER = 8;
 
 const distance = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -500,7 +502,7 @@ export class FabioController implements TeamController {
       const contact = enemyFighters.filter((e) => raiders.some((u) => distance(u, e) <= 10));
       // "When I see I would lose every troop, I fall back and rebuild."
       // An attack worn down below a small group comes back to regroup.
-      const spent = raiders.length < MIN_REINFORCEMENT;
+      const spent = raiders.length < SPENT_GROUP;
       if (spent || contact.length >= raiders.length + Math.min(this.tuning.retreatMargin, 3)) {
         this.raid.clear();
         this.retreating = true;

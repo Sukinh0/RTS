@@ -16,7 +16,7 @@ jogador mostraria.
 - **Tropas:** a sequência das 6 primeiras muda se ele já foi atacado; depois 1 ou 2 escudeiros e cerca de 2 soldados por arqueiro.
 - **Defesa:** 2 torres, barricadas à frente delas e da base, reparo imediato, operários recuam.
 - **Batedor:** percorre as bordas do mapa.
-- **Ataque:** em geral espera o primeiro ataque; sai com 6 ou 7 combatentes pelo centro, deixa um no meio, reforça em ondas ou em conta-gotas conforme a economia, mira primeiro os operários e recua quando vai perder todos. Nenhum ajuste de treino muda o tamanho mínimo dos grupos: o ataque só sai com 5 ou mais (sem contar o soldado do meio), o reforço só vai de 3 em diante, um ataque reduzido a 1 ou 2 volta para reagrupar, e ele não sai contra um exército visível bem maior.
+- **Ataque:** em geral espera o primeiro ataque; sai com 6 ou 7 combatentes pelo centro, deixa um no meio, reforça em ondas ou em conta-gotas conforme a economia, mira primeiro os operários e recua quando vai perder todos. Nenhum ajuste de treino muda o tamanho mínimo dos grupos: o ataque só sai com 5 ou mais (sem contar o soldado do meio), o reforço só vai de 5 em diante, um ataque reduzido a 1 ou 2 volta para reagrupar, e ele não sai contra um exército visível bem maior.
 - **Variação:** a semente da partida decide os pontos em que ele descreveu mais de uma opção.
 
 ## Limites conhecidos
@@ -44,7 +44,7 @@ Limite: treinando contra si mesmo, o Fabio pode aprender coisas que só funciona
 - O líder não muda enquanto lidera. Cada desafiante mantém o que aprendeu para a vez seguinte.
 - **Assinatura:** cada perfil novo tem limites em alguns valores, para os quatro não virarem o mesmo jogador. O Fabio é livre.
 - **Prova de fora:** a cada novo líder, partidas fixas contra a IA antiga, que não participa do treino.
-- As regras de grupo mínimo (5 no ataque, 3 no reforço) valem para todos.
+- As regras de grupo mínimo (5 no ataque, 5 no reforço) valem para todos.
 
 No jogo: `?ia=lider`, `?ia=liga-fabio`, `?ia=economista`, `?ia=muralha`, `?ia=cacador`.
 

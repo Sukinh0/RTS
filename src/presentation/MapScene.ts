@@ -839,9 +839,11 @@ export class MapScene extends Phaser.Scene {
         const destination: [number, number] = [Math.floor(world.x / CELL_SIZE), Math.floor(world.y / CELL_SIZE)];
         // Only an enemy or a repair target reacts to its drawn body; other clicks stay ground orders.
         const canRepair = this.selection.selectedEntities.some((e) => e.kind === 'builder');
+        const canResume = canRepair || this.selection.selectedEntities.some((e) => e.kind === 'worker');
         const clickedEntity = this.simulation.entities.atCell(destination[0], destination[1])
           ?? this.pickAt(world.x, world.y, (e) => (e.team !== 'blue' && this.visualFog.isEntityVisible(e))
-            || (canRepair && e.category === 'building' && e.team === 'blue' && e.hp < e.maxHp));
+            || (e.category === 'building' && e.team === 'blue'
+              && ((canRepair && e.hp < e.maxHp) || (canResume && e.underConstruction))));
         const isEnemyVisible = clickedEntity && clickedEntity.team !== 'blue' && this.visualFog.isEntityVisible(clickedEntity);
         if (isEnemyVisible && clickedEntity) {
           const results = dispatchGroupAttack(this.simulation, 'blue', this.selection.selectedIds, clickedEntity.id,
@@ -872,8 +874,38 @@ export class MapScene extends Phaser.Scene {
           .map((id) => this.simulation.entities.get(id))
           .filter((e): e is UnitEntity => e?.category === 'unit' && e.team === 'blue');
         const builders = selectedUnits.filter((u) => u.kind === 'builder');
+        // Right-click on an unfinished building: one selected unit takes the work up again.
+        if (clickedEntity && clickedEntity.team === 'blue' && clickedEntity.category === 'building'
+          && clickedEntity.underConstruction) {
+          const advanced = clickedEntity.kind === 'barricade' || clickedEntity.kind === 'tower';
+          const candidates = [...builders, ...(advanced ? [] : selectedUnits.filter((u) => u.kind === 'worker'))]
+            .sort((a, b) => Math.hypot(a.x - clickedEntity.x, a.y - clickedEntity.y)
+              - Math.hypot(b.x - clickedEntity.x, b.y - clickedEntity.y));
+          if (candidates.length > 0) {
+            let result: CommandResult = { accepted: false, reason: 'cooldown' };
+            for (const unit of candidates) {
+              result = this.simulation.issueCommand({
+                type: 'repair', team: 'blue', builderId: unit.id, buildingId: clickedEntity.id,
+              });
+              if (result.accepted) break;
+            }
+            if (result.accepted) this.soundSystem.play('order');
+            const feedback = document.querySelector('#command-feedback');
+            if (feedback) feedback.textContent = result.accepted
+              ? `Obra retomada: ${LABELS[clickedEntity.kind]}.`
+              : result.reason === 'under-construction' ? 'Outra unidade já está nesta obra.'
+                : `Não foi possível retomar a obra: ${rejection(result.reason)}.`;
+            this.refreshSelection();
+            this.refreshTeamStatus();
+            this.dragStart = null;
+            this.lastPointer = null;
+            this.dragMode = null;
+            this.selectionBoxGraphics.clear();
+            return;
+          }
+        }
         if (clickedEntity && clickedEntity.team === 'blue' && clickedEntity.category === 'building' && builders.length > 0) {
-          if (clickedEntity.hp < clickedEntity.maxHp && !clickedEntity.underConstruction) {
+          if (clickedEntity.hp < clickedEntity.maxHp) {
             let acceptedCount = 0;
             let lastFailure: CommandResult = { accepted: true };
             for (const b of builders) {

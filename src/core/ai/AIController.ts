@@ -1112,6 +1112,14 @@ export class AIController implements TeamController {
       if (task?.kind !== 'gather' || this.simulation.construction.taskFor(worker.id)) continue;
       const surplus = task.resourceKind === 'stone' ? stoneIdle : woodIdle;
       if (!surplus) continue;
+      // Spare wood hands cover missing stone first; with everyone mining, nobody would ever fetch it.
+      if (task.resourceKind !== 'stone' && miners >= 1 && stone < this.desiredStone && !this.hasStoneGatherer(workers)) {
+        const quarry = this.findClosestPoint(worker, this.memory.discoveredStones);
+        if (quarry) {
+          this.simulation.issueCommand({ type: 'gather', team: this.team, unitId: worker.id, target: quarry });
+          continue;
+        }
+      }
       // Keep one wood gatherer while wood is low; stone surplus never takes the last forest hand.
       const wantsWood = task.resourceKind === 'stone' && wood < 150;
       if (!wantsWood && miners >= Math.max(minerTarget, 2)) continue;
@@ -1122,6 +1130,13 @@ export class AIController implements TeamController {
         type: wantsWood ? 'gather' : 'mine', team: this.team, unitId: worker.id, target,
       }).accepted && !wantsWood) miners += 1;
     }
+  }
+
+  private hasStoneGatherer(workers: UnitEntity[]): boolean {
+    return workers.some((worker) => {
+      const task = this.simulation.economy.taskFor(worker.id);
+      return task?.kind === 'gather' && task.resourceKind === 'stone';
+    });
   }
 
   private findWorkerExplorationTarget(): Point | null {

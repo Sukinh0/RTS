@@ -298,4 +298,43 @@ describe('Fase 5 — Reparos', () => {
       expect(Number.isInteger(simulation.teams.red.stone)).toBe(true);
     }
   });
+
+  it('retoma uma obra abandonada sem cobrar de novo e mantém o progresso', () => {
+    const simulation = new Simulation(1);
+    Object.assign(simulation.teams.blue, { coins: 900, wood: 900, stone: 900 });
+    const builder = simulation.entities.spawnUnit('blue', 'builder', 24, 94);
+    const barracks = simulation.entities.createBuilding('blue', 'barracks', 24, 95, true);
+    const order = { type: 'repair' as const, team: 'blue' as const, builderId: builder.id, buildingId: barracks.id };
+    expect(simulation.issueCommand(order)).toEqual({ accepted: true });
+    advanceSeconds(simulation, 8);
+    const progress = barracks.buildProgressTicks;
+    expect(progress).toBeGreaterThan(0);
+
+    // A move order interrupts the work.
+    expect(simulation.issueCommand({ type: 'move', team: 'blue', unitId: builder.id, destination: [20, 90] }).accepted).toBe(true);
+    advanceSeconds(simulation, 5);
+    expect(barracks.buildProgressTicks).toBe(progress);
+
+    const before = { ...simulation.teams.blue };
+    expect(simulation.issueCommand(order)).toEqual({ accepted: true });
+    expect(simulation.teams.blue.wood).toBe(before.wood);
+    expect(simulation.teams.blue.coins).toBe(before.coins);
+    // A second unit cannot double the speed.
+    const helper = simulation.entities.spawnUnit('blue', 'builder', 23, 95);
+    expect(simulation.issueCommand({ ...order, builderId: helper.id }))
+      .toEqual({ accepted: false, reason: 'under-construction' });
+    advanceSeconds(simulation, 60);
+    expect(barracks.underConstruction).toBe(false);
+    expect(barracks.hp).toBe(barracks.maxHp);
+  });
+
+  it('operário retoma casa e quartel, mas não torre', () => {
+    const simulation = new Simulation(1);
+    const tower = simulation.entities.createBuilding('blue', 'tower', 24, 95, true);
+    expect(simulation.issueCommand({ type: 'repair', team: 'blue', builderId: 'blue-worker-1', buildingId: tower.id }))
+      .toEqual({ accepted: false, reason: 'not-builder' });
+    const house = simulation.entities.createBuilding('blue', 'house', 24, 105, true);
+    expect(simulation.issueCommand({ type: 'repair', team: 'blue', builderId: 'blue-worker-1', buildingId: house.id }))
+      .toEqual({ accepted: true });
+  });
 });
