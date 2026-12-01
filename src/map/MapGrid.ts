@@ -25,6 +25,10 @@ export interface MapDefinition {
     seed?: number;
     roughness?: number;
   }>;
+  /** Ground turned plain around a rectangle (a starting base), after the terrain patches. */
+  clearings?: Array<{ x: number; y: number; width: number; height: number; radius: number }>;
+  /** Patches added for one match; they only cover plain ground. */
+  startPatches?: MapDefinition['terrainPatches'];
 }
 
 export interface MapCell {
@@ -95,6 +99,11 @@ export class MapGrid {
       }
       this.paintPatch(patch, code);
       if (patch.mirrorX) this.paintPatch({ ...patch, x: this.width - patch.x - patch.width }, code);
+    }
+
+    for (const clearing of definition.clearings ?? []) this.clearGround(clearing);
+    for (const patch of definition.startPatches ?? []) {
+      this.paintPatch(patch, TERRAINS.indexOf(patch.terrain), true);
     }
 
     for (const team of ['blue', 'red'] as const) {
@@ -183,7 +192,7 @@ export class MapGrid {
     return y * this.width + x;
   }
 
-  private paintPatch(patch: MapDefinition['terrainPatches'][number], code: number): void {
+  private paintPatch(patch: MapDefinition['terrainPatches'][number], code: number, plainOnly = false): void {
     const { x, y, width, height } = patch;
     const isBlob = patch.shape === 'blob';
     const roughness = patch.roughness ?? 0.2;
@@ -208,7 +217,18 @@ export class MapGrid {
           const edge = 1 + roughness * wave;
           if (nx * nx + ny * ny > edge * edge) continue;
         }
+        if (plainOnly && this.terrain[this.index(col, row)] !== 0) continue;
         this.terrain[this.index(col, row)] = code;
+      }
+    }
+  }
+
+  private clearGround({ x, y, width, height, radius }: NonNullable<MapDefinition['clearings']>[number]): void {
+    for (let row = Math.max(0, y - radius); row <= Math.min(this.height - 1, y + height - 1 + radius); row += 1) {
+      for (let col = Math.max(0, x - radius); col <= Math.min(this.width - 1, x + width - 1 + radius); col += 1) {
+        const dx = Math.max(0, x - col, col - (x + width - 1));
+        const dy = Math.max(0, y - row, row - (y + height - 1));
+        if (dx * dx + dy * dy <= radius * radius) this.terrain[this.index(col, row)] = 0;
       }
     }
   }
