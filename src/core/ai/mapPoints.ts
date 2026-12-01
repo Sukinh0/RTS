@@ -21,7 +21,20 @@ export function enemySearchPoints(simulation: Simulation, team: Team): Point[] {
   const { width, height } = simulation.map;
   const columns = team === 'blue' ? [width - 12, width - 30] : [12, 30];
   const rows = [0.5, 0.3, 0.7, 0.15, 0.85].map((share) => Math.round(height * share));
-  return rows.flatMap((y) => columns.map((x): Point => [x, y]));
+  return rows.flatMap((y) => columns.map((x): Point => landNear(simulation, x, y)));
+}
+
+/** Water takes a good share of the map: a search point on it is moved to the closest ground. */
+export function landNear(simulation: Simulation, x: number, y: number): Point {
+  if (simulation.map.isPassable(x, y)) return [x, y];
+  for (let radius = 1; radius <= 12; radius += 1) {
+    for (let dy = -radius; dy <= radius; dy += 1) {
+      for (let dx = -radius; dx <= radius; dx += 1) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) === radius && simulation.map.isPassable(x + dx, y + dy)) return [x + dx, y + dy];
+      }
+    }
+  }
+  return [x, y];
 }
 
 export function nextEnemySearch(simulation: Simulation, team: Team, from: Point): Point {
