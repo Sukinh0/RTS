@@ -3,6 +3,8 @@ import type { PerformanceMonitor } from '../core/game/PerformanceMonitor';
 
 export type Terrain = 'plain' | 'water' | 'mountain' | 'forest' | 'mine' | 'stone';
 export type Team = 'blue' | 'red';
+/** Villages belong to nobody until a side takes them. */
+export type Owner = Team | 'neutral';
 export type Point = readonly [number, number];
 
 export interface MapDefinition {
@@ -10,6 +12,8 @@ export interface MapDefinition {
   width: number;
   height: number;
   teamStarts: Record<Team, { base: Point; workers: Point[] }>;
+  /** Neutral villages; `tier` decides their strength and what they give. */
+  villages?: Array<{ id: string; x: number; y: number; tier: 'near' | 'center'; near?: Team }>;
   terrainPatches: Array<{
     terrain: Exclude<Terrain, 'plain'>;
     x: number;
@@ -26,7 +30,7 @@ export interface MapDefinition {
 export interface MapCell {
   terrain: Terrain;
   blocked: boolean;
-  structureTeam: Team | null;
+  structureTeam: Owner | null;
 }
 
 const TERRAINS: Terrain[] = ['plain', 'water', 'mountain', 'forest', 'mine', 'stone'];
@@ -112,8 +116,13 @@ export class MapGrid {
     return {
       terrain,
       blocked: terrain === 'water' || terrain === 'mountain' || structure !== 0,
-      structureTeam: structure === 1 ? 'blue' : structure === 2 ? 'red' : null,
+      structureTeam: structure === 1 ? 'blue' : structure === 2 ? 'red' : structure === 3 ? 'neutral' : null,
     };
+  }
+
+  /** Row-major terrain lookup without allocating a cell, for whole-map passes. */
+  terrainAtIndex(index: number): Terrain {
+    return TERRAINS[this.terrain[index]];
   }
 
   isPassable(x: number, y: number): boolean {
@@ -134,9 +143,9 @@ export class MapGrid {
     return true;
   }
 
-  occupyStructure(x: number, y: number, width: number, height: number, team: Team): boolean {
+  occupyStructure(x: number, y: number, width: number, height: number, team: Owner): boolean {
     if (!this.contains(x, y) || !this.contains(x + width - 1, y + height - 1)) return false;
-    const code = team === 'blue' ? 1 : 2;
+    const code = team === 'blue' ? 1 : team === 'red' ? 2 : 3;
     for (let row = y; row < y + height; row += 1) {
       for (let col = x; col < x + width; col += 1) {
         const index = this.index(col, row);

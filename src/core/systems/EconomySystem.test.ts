@@ -147,6 +147,11 @@ describe('Fase 5 economy', () => {
 
     advanceSeconds(simulation, 40);
     expect(simulation.teams.blue.stone).toBeGreaterThanOrEqual(20);
+    // Look at the moment it is heading to or working a cell, not hauling.
+    for (let second = 0; second < 60 && simulation.economy.taskFor('blue-worker-1')?.kind === 'gather'
+      && (simulation.economy.taskFor('blue-worker-1') as { phase: string }).phase === 'toBase'; second += 1) {
+      advanceSeconds(simulation, 1);
+    }
     const task = simulation.economy.taskFor('blue-worker-1');
     expect(task?.kind).toBe('gather');
     expect(simulation.map.cellAt(task!.workCell[0], task!.workCell[1])?.terrain).toBe('stone');
@@ -164,5 +169,30 @@ describe('Fase 5 economy', () => {
       expect(Number.isInteger(simulation.teams.red.wood)).toBe(true);
       expect(Number.isInteger(simulation.teams.red.stone)).toBe(true);
     }
+  });
+
+  it('eats the ordered forest from the side nearest the base', () => {
+    const simulation = new Simulation(1);
+    const base = simulation.entities.get('blue-base')!;
+    const reach = ([x, y]: readonly [number, number]) => Math.hypot(x - base.x, y - base.y);
+    // A clean patch: a strip of forest running away from the base.
+    const strip: (readonly [number, number])[] = [40, 41, 42, 43, 44, 45].map((x) => [x, 96]);
+    for (let y = 80; y <= 112; y += 1) for (let x = 24; x <= 62; x += 1) simulation.map.setTerrain(x, y, 'plain');
+    for (const [x, y] of strip) simulation.map.setTerrain(x, y, 'forest');
+    expect(simulation.entities.moveUnit('blue-worker-1', 39, 96)).toBe(true);
+    simulation.fog.update();
+    // Ordered at the middle of the strip: that tree first, then back to the near edge.
+    expect(simulation.issueCommand({ type: 'gather', team: 'blue', unitId: 'blue-worker-1', target: strip[2] }).accepted).toBe(true);
+    const visited: (readonly [number, number])[] = [];
+    for (let second = 0; second < 240; second += 1) {
+      advanceSeconds(simulation, 1);
+      const task = simulation.economy.taskFor('blue-worker-1');
+      if (task && String(visited.at(-1)) !== String(task.workCell)) visited.push(task.workCell);
+    }
+    expect(visited[0]).toEqual(strip[2]);
+    const later = visited.slice(1, 5).map(reach);
+    expect(later.length).toBeGreaterThanOrEqual(3);
+    expect(visited[1]).toEqual(strip[0]);
+    expect(later).toEqual([...later].sort((a, b) => a - b));
   });
 });

@@ -1,0 +1,62 @@
+TREINO DA IA DO RTS
+
+1. TREINAR.bat
+   Dois cliques, escolha quantas horas e deixe rodando. O relatorio abre sozinho
+   e se atualiza (se nao abrir: resultados\relatorio.html).
+   - Deixe o computador ligado, sem suspender.
+   - Pode fechar quando quiser. O progresso e salvo a cada geracao; so a
+     geracao em andamento se perde. Abrir de novo continua de onde parou.
+   - Para recomecar do zero, apague a pasta resultados.
+   - O treino usa quase todos os nucleos do processador.
+
+2. JOGAR_CONTRA_CAMPEA.bat
+   Abre o jogo com voce (azul) contra a campea do treino (vermelho).
+
+3. JOGAR_CONTRA_FABIO.bat
+   Voce (azul) contra o "Fabio" (vermelho), um adversario que joga como o
+   questionario descreveu. Serve para dizer se ele parece com voce.
+   Obs.: no lado vermelho o mapa atrasa a descoberta de ouro e madeira.
+
+4. TREINAR_FABIO.bat
+   O Fabio treina contra ele mesmo, contra o original e contra campeas
+   anteriores. Relatorio em resultados-fabio\relatorio.html. A primeira
+   geracao demora alguns minutos. O tempo e conferido entre geracoes, entao
+   pode passar um pouco do escolhido. Para recomecar, apague resultados-fabio.
+   Nota: vitoria sempre vale mais que empate; derrota vale zero. Vitorias e
+   empates valem mais com menos perdas e ataques sofridos, mais economia,
+   construcoes, abates e visao. Velocidade nao conta.
+
+5. JOGAR_CONTRA_FABIO_TREINADO.bat
+   Voce (azul) contra a campea desse treino. O JOGAR_CONTRA_FABIO.bat segue
+   abrindo o original.
+
+6. TREINAR_LIGA.bat
+   Quatro perfis disputam a lideranca: Fabio, Economista, Muralha e Cacador.
+   O Fabio comeca como lider. Um desafiante por vez tem ate 5 geracoes para
+   tomar a lideranca; se nao conseguir, vem o proximo, e a rodada recomeca.
+   Quem toma a lideranca passa a enfrentar os outros tres. O lider nao muda
+   enquanto lidera. Relatorio em resultados-liga\relatorio.html.
+   As partidas no lado vermelho valem 60% (o azul 40%). Abrir de novo
+   continua de onde parou.
+   Para recomecar, apague resultados-liga.
+
+7. JOGAR_CONTRA_LIDER.bat  e  JOGAR_CONTRA_PERFIL.bat
+   Voce (azul) contra o lider atual da liga, ou contra um perfil escolhido.
+
+GRAVACAO DAS PARTIDAS
+   Todo JOGAR_*.bat grava suas partidas na pasta gravacoes, um arquivo por
+   partida (partida-DATA-HORA-xxxx.jsonl): suas ordens, a cada 5 segundos a
+   situacao dos dois lados e o que voce enxergava, e o resultado. A gravacao
+   comeca na sua primeira ordem. Fica so no seu computador; apagar e seguro.
+   Na tela aparece "Gravando partida".
+
+COMO O TREINO FUNCIONA
+   Cada geracao cria varias versoes da IA, que jogam dos dois lados do mapa.
+   Pontos: vitoria 1, empate 0,1, derrota 0.
+   30% da nota vem do lado (azul ou vermelho) em que ela se sai pior. As melhores geram a proxima.
+   Uma versao so vira campea se vencer a campea anterior em partidas novas
+   sem piorar contra as IAs fixas.
+
+O QUE OLHAR NO RELATORIO
+   O grafico mede a campea sempre nas mesmas partidas, que o treino nunca usa.
+   Linha subindo = evolucao de verdade.

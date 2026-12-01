@@ -536,12 +536,13 @@ export class ConstructionSystem {
     const builder = this.entities.get(command.builderId);
     if (!builder || builder.category !== 'unit') return { accepted: false, reason: 'unknown-unit' };
     if (builder.team !== command.team) return { accepted: false, reason: 'wrong-owner' };
-    if (builder.kind !== 'builder') return { accepted: false, reason: 'not-builder' };
 
     const building = this.entities.get(command.buildingId);
     if (!building || building.category !== 'building') return { accepted: false, reason: 'unknown-building' };
     if (building.team !== command.team) return { accepted: false, reason: 'wrong-owner' };
-    if (building.underConstruction) return { accepted: false, reason: 'under-construction' };
+    // The same order on an unfinished building takes the work up again.
+    if (building.underConstruction) return this.resume(builder, building, currentTick);
+    if (builder.kind !== 'builder') return { accepted: false, reason: 'not-builder' };
     if (building.hp >= building.maxHp) return { accepted: false, reason: 'building-at-max-hp' };
 
     if (currentTick < builder.cooldownUntilTick) return { accepted: false, reason: 'cooldown' };
@@ -605,6 +606,38 @@ export class ConstructionSystem {
       coinsAcc: 0,
     });
     return { accepted: true };
+  }
+
+  /** Continues an abandoned building: nothing is charged again and progress is kept. */
+  private resume(builder: UnitEntity, building: BuildingEntity, currentTick: number): CommandResult {
+    const advanced = building.kind === 'barricade' || building.kind === 'tower';
+    if (builder.kind !== 'builder' && (advanced || builder.kind !== 'worker')) {
+      return { accepted: false, reason: advanced ? 'not-builder' : 'not-worker' };
+    }
+    // Only one unit works on a foundation, as when it was started.
+    if ([...this.tasks.values()].some((task) => task.buildingId === building.id)) {
+      return { accepted: false, reason: 'under-construction' };
+    }
+    if (currentTick < builder.cooldownUntilTick) return { accepted: false, reason: 'cooldown' };
+    this.cancelLinePlan(builder.id, 'new-order');
+
+    if (this.isAdjacent(builder, building)) {
+      builder.moveTarget = null;
+      builder.cooldownUntilTick = currentTick + Math.round(builder.cooldownSeconds * TICKS_PER_SECOND);
+      this.tasks.set(builder.id, {
+        buildingId: building.id, builderId: builder.id, phase: 'building', targetCell: [builder.x, builder.y],
+      });
+      return { accepted: true };
+    }
+    const cells = this.perimeterFor(building.x, building.y, building.width, building.height)
+      .filter(([x, y]) => this.entities.isFreeForUnit(x, y, builder.id))
+      .sort((a, b) => this.distanceSquared(builder, a) - this.distanceSquared(builder, b));
+    for (const cell of cells) {
+      if (!this.movement.issue({ type: 'move', team: builder.team, unitId: builder.id, destination: cell }, currentTick).accepted) continue;
+      this.tasks.set(builder.id, { buildingId: building.id, builderId: builder.id, phase: 'travel', targetCell: cell });
+      return { accepted: true };
+    }
+    return { accepted: false, reason: 'no-path' };
   }
 
   isBeingRepaired(buildingId: string): boolean {
@@ -686,7 +719,7 @@ export class ConstructionSystem {
         const repairRate = (config as { repairRateHpPerSecond?: number }).repairRateHpPerSecond ?? 4;
         const hpPerTick = repairRate / TICKS_PER_SECOND;
         const costConfig = (config as { repairCostPerSecond?: { wood?: number; stone?: number; coins?: number } }).repairCostPerSecond;
-        const stock = this.stocks[building.team];
+        const stock = this.stocks[building.team as Team];
         const woodRate = costConfig?.wood ?? 0;
         const stoneRate = costConfig?.stone ?? 0;
         const coinsRate = costConfig?.coins ?? 0;

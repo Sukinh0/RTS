@@ -1,0 +1,115 @@
+import { describe, expect, it } from 'vitest';
+import { Simulation } from '../game/Simulation';
+import { DEFAULT_STRATEGY } from './AIStrategy';
+import { FABIO_ORIGINAL, habitsFor, ECONOMY_FIRST, MIN_ATTACK_GROUP, MIN_REINFORCEMENT } from './FabioController';
+
+function run(seed: number, seconds: number) {
+  const simulation = new Simulation(seed);
+  simulation.enableFabio('blue');
+  const order: string[] = [];
+  const seen = new Set<string>();
+  for (let second = 0; second < seconds; second += 1) {
+    simulation.advance(1000);
+    simulation.movement.drainEvents();
+    simulation.movement.drainFailures();
+    simulation.map.drainDirtyCells();
+    simulation.combat.drainEvents();
+    for (const entity of simulation.entities.all()) {
+      if (entity.team !== 'blue' || seen.has(entity.id)
+        || (entity.category === 'building' && entity.underConstruction)) continue;
+      seen.add(entity.id);
+      order.push(entity.kind);
+    }
+  }
+  return { simulation, order };
+}
+
+describe('Fabio opponent', () => {
+  it('follows the opening from the questionnaire', () => {
+    const { order } = run(100, 720);
+    const first = (kind: string) => order.indexOf(kind);
+    const workers = order.map((kind, index) => (kind === 'worker' ? index : -1)).filter((index) => index >= 0);
+    // The two starting workers, then: house, third worker, barracks, a soldier.
+    expect(first('house')).toBeLessThan(workers[2]);
+    expect(workers[2]).toBeLessThan(first('barracks'));
+    expect(first('barracks')).toBeLessThan(first('soldier'));
+    // Then, with nobody coming, he grows to six workers before the builder.
+    expect(workers[ECONOMY_FIRST - 1]).toBeLessThan(first('builder'));
+  });
+
+  it('varies its habits by seed within what he described, and repeats for the same seed', () => {
+    const all = Array.from({ length: 40 }, (_, seed) => habitsFor(seed, 'red'));
+    expect(new Set(all.map((habits) => habits.soldiersBeforeBuilder))).toEqual(new Set([0, 1]));
+    expect(new Set(all.map((habits) => habits.attackArmy))).toEqual(new Set([6, 7]));
+    expect(habitsFor(7, 'red')).toEqual(habitsFor(7, 'red'));
+  });
+
+  it('plays only through accepted commands and is deterministic', () => {
+    const snapshot = () => {
+      const { simulation } = run(102, 420);
+      return JSON.stringify([simulation.stats.snapshot(), simulation.teams.blue]);
+    };
+    expect(snapshot()).toBe(snapshot());
+  });
+
+  it('never attacks or reinforces in ones and twos, even if tuned to', () => {
+    const eager = { ...FABIO_ORIGINAL, counterArmy: 1, raidArmy: 1, waveSize: 1, retreatMargin: 7 };
+    const launches: number[] = [];
+    const reinforcements: number[] = [];
+    for (const seed of [100, 101, 102]) {
+      const simulation = new Simulation(seed);
+      const controller = simulation.enableFabio('blue', { tuning: eager });
+      simulation.enableAI('red', DEFAULT_STRATEGY);
+      const internals = controller as unknown as { raid: Set<string>; command: (...args: unknown[]) => void };
+      const command = internals.command.bind(controller);
+      internals.command = (...args) => {
+        const before = new Set(internals.raid);
+        command(...args);
+        const added = [...internals.raid].filter((id) => !before.has(id)).length;
+        if (added > 0) (before.size > 0 ? reinforcements : launches).push(added);
+      };
+      for (let second = 0; second < 900 && !simulation.result; second += 1) {
+        simulation.advance(1000);
+        simulation.movement.drainEvents();
+        simulation.movement.drainFailures();
+        simulation.map.drainDirtyCells();
+        simulation.combat.drainEvents();
+      }
+    }
+    expect(launches.length).toBeGreaterThan(0);
+    expect(Math.min(...launches)).toBeGreaterThanOrEqual(MIN_ATTACK_GROUP);
+    for (const size of reinforcements) expect(size).toBeGreaterThanOrEqual(MIN_REINFORCEMENT);
+  }, 60_000);
+
+  it('keeps adding workers after the first soldier while nobody comes', () => {
+    const simulation = new Simulation(1);
+    simulation.enableFabio('red');
+    const workers = () => simulation.entities.all().filter((e) => e.team === 'red' && e.kind === 'worker').length;
+    const troops = () => simulation.entities.all()
+      .filter((e) => e.team === 'red' && (e.kind === 'soldier' || e.kind === 'archer' || e.kind === 'shieldbearer')).length;
+    let troopsAtSixWorkers = -1;
+    for (let second = 0; second < 900 && troopsAtSixWorkers < 0; second += 1) {
+      simulation.advance(1000);
+      if (workers() >= ECONOMY_FIRST) troopsAtSixWorkers = troops();
+    }
+    expect(troopsAtSixWorkers).toBeGreaterThanOrEqual(0);
+    expect(troopsAtSixWorkers).toBeLessThanOrEqual(2);
+  });
+
+  it('adds a second barracks once the first one is full instead of idling on coins', () => {
+    const simulation = new Simulation(100);
+    simulation.enableFabio('blue');
+    const barracks = () => simulation.entities.all().filter((e) => e.team === 'blue' && e.kind === 'barracks').length;
+    let secondAt = -1;
+    for (let second = 0; second < 1200 && secondAt < 0 && !simulation.result; second += 1) {
+      simulation.advance(1000);
+      simulation.movement.drainEvents();
+      simulation.movement.drainFailures();
+      simulation.map.drainDirtyCells();
+      simulation.combat.drainEvents();
+      if (barracks() >= 2) secondAt = second;
+    }
+    expect(secondAt).toBeGreaterThan(0);
+    expect(secondAt).toBeLessThan(900);
+  });
+});

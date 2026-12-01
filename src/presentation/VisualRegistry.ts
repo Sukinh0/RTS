@@ -8,7 +8,7 @@ function warnMissingAsset(message: string): void {
   console.warn(message);
 }
 import type { BuildingKind, UnitKind } from '../core/entities/EntityStore';
-import type { Team } from '../map/MapGrid';
+import type { Owner, Team } from '../map/MapGrid';
 
 // Tiny Swords is a presentation set. Neither its frame count nor its size affects the simulation.
 export type UnitVisualState = 'idle' | 'move' | 'attack' | 'guard' | 'gatherWood'
@@ -41,13 +41,13 @@ export const WORLD_VISUAL_METRICS = {
   unitSelectionEllipseHeight: 7,
   terrainViewportMarginCells: 4,
   mountainCliffHeightCells: 2,
-  mountainRidgeHeightCells: 2,
-  mountainRidgeStrideCells: 5,
-  hiddenMountainAlpha: 0.34,
-  hiddenWaterAlpha: 0.25,
+  hiddenMountainAlpha: 0.3,
+  hiddenWaterAlpha: 0.3,
 } as const;
 
 export const WORLD_LAYER_DEPTHS = {
+  contour: 0.15,
+  ground: 0.2,
   fogRelief: 0.4,
   entityOverlays: 3,
   combat: 4,
@@ -57,7 +57,7 @@ export const WORLD_LAYER_DEPTHS = {
 } as const;
 
 /**
- * Audited against alpha bounds of the pack's 192 px animation frames.
+ * Audited against alpha bounds of the pack's animation frames (192 px unless a sheet says otherwise).
  * The soldier's ~89 px opaque idle silhouette is the 1.0 visual reference.
  */
 export const UNIT_VISUALS: Record<UnitKind, UnitVisualDefinition> = {
@@ -96,11 +96,12 @@ export const UNIT_VISUALS: Record<UnitKind, UnitVisualDefinition> = {
     attack: { file: 'Warrior_Attack2', frames: 4 },
   } },
   // Foot scout: the Lancer's spear creates a distinct exploration silhouette without implying magic or a mount.
-  scout: { family: 'Lancer', frameDisplaySize: 46, visibleWidth: 16.5, visibleHeight: 34.5, originY: 1, states: {
-    idle: { file: 'Lancer_Idle', frames: 20 },
-    move: { file: 'Lancer_Run', frames: 10 },
-    attack: { file: 'Lancer_Down_Attack', frames: 5 },
-    guard: { file: 'Lancer_Down_Defence', frames: 10 },
+  // Unlike the other units, its sheets use 320 px frames, with the feet at y=198.
+  scout: { family: 'Lancer', frameDisplaySize: 74, visibleWidth: 16.5, visibleHeight: 34.5, originY: 0.619, states: {
+    idle: { file: 'Lancer_Idle', frames: 12, frameSize: 320 },
+    move: { file: 'Lancer_Run', frames: 6, frameSize: 320 },
+    attack: { file: 'Lancer_Down_Attack', frames: 3, frameSize: 320 },
+    guard: { file: 'Lancer_Down_Defence', frames: 6, frameSize: 320 },
   } },
 };
 
@@ -115,6 +116,8 @@ export const BUILDING_VISUALS: Record<BuildingKind, DisplayMetrics> = {
   barracks: { width: 36, height: 48, visibleWidth: 34.5, visibleHeight: 35.1, originX: 0.5, originY: 0.957 },
   tower: { width: 24, height: 48, visibleWidth: 22.5, visibleHeight: 34.5, originX: 0.5, originY: 0.898 },
   barricade: { width: 16, height: 16, visibleWidth: 15.5, visibleHeight: 10.5, originX: 0.5, originY: 0.8125 },
+  // A village is a house drawn larger, since it fills a 4x4 footprint.
+  village: { width: 36, height: 54, visibleWidth: 31.6, visibleHeight: 44.2, originX: 0.5, originY: 0.901 },
 };
 
 export const BARRICADE_VISUALS = {
@@ -146,16 +149,17 @@ export function barricadeTextureKey(mask: number): string {
 
 export const RESOURCE_VISUALS = {
   // Gold Stone 5/6 have broader visible clusters; bottom alpha edge anchors at ~0.78.
-  gold: { width: 36, height: 36, originX: 0.5, originY: 0.78 },
-  stoneDeposit: { width: 15, height: 15, originX: 0.5, originY: 0.828 },
+  gold: { width: 48, height: 48, originX: 0.5, originY: 0.78 },
+  stoneDeposit: { width: 23, height: 23, originX: 0.5, originY: 0.828 },
   decorationStone: { width: 9, height: 8, originX: 0.5, originY: 0.82 },
   waterRock: { width: 11, height: 11, originX: 0.5, originY: 0.82 },
   bush: { width: 14, height: 14, originX: 0.5, originY: 0.617 },
   smallTree: { width: 22, height: 30, originX: 0.5, originY: 0.941 },
   forestTreeA: { width: 30, height: 40, originX: 0.5, originY: 0.941 },
   forestTreeB: { width: 36, height: 36, originX: 0.5, originY: 0.885 },
-  forestTreeSpacingModulo: 5,
-  plainDecorationModulo: 17,
+  forestTreeSpacingModulo: 2,
+  stoneSpacingModulo: 3,
+  plainDecorationModulo: 9,
   mountainBush: { width: 18, height: 18, originX: 0.5, originY: 0.617 },
   waterFoam: { width: 13, height: 6, originX: 0.5, originY: 1 },
 } as const;
@@ -244,7 +248,7 @@ const staticAssets = {
 const buildingFiles: Record<BuildingKind, string> = {
   base: 'Castle', house: 'House1', barracks: 'Barracks', tower: 'Tower',
   // No wall/fence/palisade exists in this free pack. A rock keeps the 1x1 footprint legible.
-  barricade: '',
+  barricade: '', village: 'House1',
 };
 
 export function unitSheetKey(team: Team, kind: UnitKind, state: UnitVisualState): string {
@@ -259,8 +263,9 @@ export function builderUnitSheetKey(team: Team, state: UnitVisualState): string 
   return `tiny-builder-${team}-${definition.family}-${file.replace(/[^a-zA-Z0-9]/g, '')}`;
 }
 
-export function buildingKey(team: Team, kind: BuildingKind): string {
-  return kind === 'barricade' ? 'tiny-stone' : `tiny-building-${team}-${kind}`;
+export function buildingKey(team: Owner, kind: BuildingKind): string {
+  // A neutral village borrows the blue house; the scene greys it out.
+  return kind === 'barricade' ? 'tiny-stone' : `tiny-building-${team === 'neutral' ? 'blue' : team}-${kind}`;
 }
 
 

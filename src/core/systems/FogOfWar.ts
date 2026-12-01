@@ -147,19 +147,34 @@ export class FogOfWar {
       }
     }
 
-    for (let y = 0; y < this.map.height; y += 1) {
-      for (let x = 0; x < this.map.width; x += 1) {
-        const index = this.index(x, y);
-        if (visible[index]) fog.state[index] = 2;
-        else if (fog.state[index] !== 0) fog.state[index] = 1;
-        if (fog.state[index] !== 0) {
-          fog.terrain[index] = this.map.cellAt(x, y)!.terrain;
-          const occupant = this.entities.atCell(x, y);
-          if (occupant?.category === 'building') fog.buildings.set(index, this.snapshotBuilding(occupant));
-          else fog.buildings.delete(index);
+    // This pass runs after every movement tick, so it must not look up each cell's occupant.
+    for (let index = 0; index < visible.length; index += 1) {
+      if (visible[index]) fog.state[index] = 2;
+      else if (fog.state[index] !== 0) fog.state[index] = 1;
+      if (fog.state[index] !== 0) fog.terrain[index] = this.map.terrainAtIndex(index);
+    }
+    this.rememberBuildings(fog);
+  }
+
+  /** Revealed cells remember exactly the buildings that stand on them now. */
+  private rememberBuildings(fog: TeamFog): void {
+    for (const index of fog.buildings.keys()) {
+      const occupant = this.entities.atCell(index % this.map.width, Math.floor(index / this.map.width));
+      if (occupant?.category !== 'building') fog.buildings.delete(index);
+    }
+    const seen: Array<[number, BuildingMemory]> = [];
+    for (const entity of this.entities.all()) {
+      if (entity.category !== 'building') continue;
+      const snapshot = this.snapshotBuilding(entity);
+      for (let y = entity.y; y < entity.y + entity.height; y += 1) {
+        for (let x = entity.x; x < entity.x + entity.width; x += 1) {
+          const index = this.index(x, y);
+          if (fog.state[index] !== 0 && this.entities.atCell(x, y) === entity) seen.push([index, snapshot]);
         }
       }
     }
+    // Row-major order, so knownBuildings() lists them the same way as before.
+    for (const [index, snapshot] of seen.sort((a, b) => a[0] - b[0])) fog.buildings.set(index, snapshot);
   }
 
   private scoutDetected(scout: UnitEntity): boolean {

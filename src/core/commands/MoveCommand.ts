@@ -67,6 +67,30 @@ export interface SetRallyPointCommand {
   point: Point | null;
 }
 
+/** Sends an archer into a tower. */
+export interface GarrisonCommand {
+  type: 'garrison';
+  team: Team;
+  unitId: string;
+  buildingId: string;
+}
+
+export interface UngarrisonCommand {
+  type: 'ungarrison';
+  team: Team;
+  buildingId: string;
+}
+
+/** What a side does with a village it has just won. The first choice a side makes is final. */
+export type VillageChoice = 'colonize' | 'ally';
+
+export interface VillageChoiceCommand {
+  type: 'village-choice';
+  team: Team;
+  villageId: string;
+  choice: VillageChoice;
+}
+
 export type GameCommand =
   | MoveCommand
   | AttackMoveCommand
@@ -76,7 +100,10 @@ export type GameCommand =
   | ProduceCommand
   | AttackCommand
   | RepairCommand
-  | SetRallyPointCommand;
+  | SetRallyPointCommand
+  | GarrisonCommand
+  | UngarrisonCommand
+  | VillageChoiceCommand;
 
 export type CommandFailureReason =
   | 'game-over'
@@ -92,6 +119,9 @@ export type CommandFailureReason =
   | 'wrong-terrain'
   | 'mine-full'
   | 'unknown-building'
+  | 'not-archer'
+  | 'tower-occupied'
+  | 'tower-empty'
   | 'under-construction'
   | 'invalid-unit-kind'
   | 'unit-cap-reached'
@@ -110,7 +140,9 @@ export type CommandFailureReason =
   | 'target-not-found'
   | 'target-friendly'
   | 'target-not-visible'
-  | 'out-of-range';
+  | 'out-of-range'
+  | 'not-a-village'
+  | 'no-choice-pending';
 
 export type CommandResult =
   | { accepted: true }

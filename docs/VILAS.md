@@ -1,0 +1,27 @@
+# Vilas neutras (protótipo)
+
+O mapa tem quatro vilas: uma do lado de cada jogador (`near`) e duas no meio (`center`), definidas em `config/map-test-01.json`.
+Os números ficam em `config/balance.v1.json`, em `buildings.village.tiers`.
+
+## Regras
+
+- **Neutra:** a vila tem vida e atira na unidade mais próxima que chegar ao alcance (as do meio são mais fortes e rendem mais).
+- **Cai, não morre:** com a vida a zero ela troca de dono, volta com metade da vida e o vencedor escolhe.
+- **Escolha definitiva:** *aliar* ou *colonizar*. A primeira escolha de um lado, em cada vila, nunca muda: se perder a vila e retomar, vale a mesma.
+  Quem toma uma vila do inimigo escolhe de novo, se ainda não escolheu naquela vila.
+- **Colonizar:** a vila rende moedas, madeira e pedra a intervalos fixos.
+- **Aliar:** a vila entrega tropas (4 nas próximas, 8 no meio) e refaz as que morrem. Elas **não ocupam vagas** dos quartéis.
+  Se a vila muda de dono, as tropas continuam do antigo dono e a vila para de repor.
+- A vila de quem a tem também atira nos inimigos que chegam perto.
+
+## IA (Fabio)
+
+Com o exército calmo e um grupo livre (4 para vila do próprio lado, 8 para as do meio ou tomadas), ele marcha até uma posição fora do alcance, ataca a vila e escolhe: a primeira aliada, a seguinte colonizada, alternando.
+`usesVillages = false` desliga isso, para comparar.
+
+Medido em 32 partidas (seeds 500 a 515, os dois lados), líder com vilas: 18V/12D/2E contra líder sem vilas, 15V/13D/4E contra a IA antiga (sem vilas: 20/10/2, dentro da margem de erro).
+A primeira vila cai por volta de 11 a 13 minutos, porque o exército só se forma nessa hora. A liga não foi retreinada com vilas.
+
+## Fora do protótipo
+
+Melhorar a vila (defesa), torres avançadas ao lado dela, regeneração da vida da vila neutra e arte própria (hoje usa a casa, cinza quando neutra).

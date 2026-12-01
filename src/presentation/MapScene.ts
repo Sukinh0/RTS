@@ -5,11 +5,11 @@ import { Simulation } from '../core/game/Simulation';
 import { dispatchGroupMove, dispatchGroupAttackMove } from '../core/commands/dispatchGroupMove';
 import { dispatchGroupAttack } from '../core/commands/dispatchGroupAttack';
 import type { CommandResult } from '../core/commands/MoveCommand';
-import type { BuildingEntity, BuildingKind, UnitEntity, UnitKind } from '../core/entities/EntityStore';
+import type { BuildingEntity, BuildingKind, GameEntity, UnitEntity, UnitKind } from '../core/entities/EntityStore';
 import type { MovementEvent } from '../core/systems/MovementSystem';
 import { TICKS_PER_SECOND } from '../config/runtime';
 import { SelectionModel } from '../input/SelectionModel';
-import type { Point, Team, Terrain } from '../map/MapGrid';
+import type { Owner, Point, Team, Terrain } from '../map/MapGrid';
 import { VisualFog } from './VisualFog';
 import { Minimap } from './Minimap';
 import { SoundSystem } from './SoundSystem';
@@ -17,6 +17,11 @@ import { BarricadeTopology } from './BarricadeTopology';
 import { registerBarricadeTextures } from './BarricadeVisuals';
 import { TooltipManager } from './TooltipManager';
 import { resolveMatchSeed } from './matchSeed';
+import { CLICK_SLOP, pickEntity } from './pointerPicking';
+import { TOWER_GARRISON } from '../core/systems/GarrisonSystem';
+import { recordMatch } from '../recording/MatchRecorder';
+import { createBrowserSink, recordingId } from '../recording/browserSink';
+import { LEAGUE_KEY, readChampion, readFabioChampion, readLeagueOpponent, wantedProfile, TRAINED_AI_KEY, TRAINED_FABIO_KEY, wantsFabio, wantsTrainedAI, wantsTrainedFabio } from './trainedAI';
 import {
   assignFormationSlots,
   getMarchDirection,
@@ -31,10 +36,15 @@ import {
   WORLD_VISUAL_METRICS, ySortedWorldDepth, barricadeTextureKey, builderUnitSheetKey, type UnitVisualState,
 } from './VisualRegistry';
 
+import { meadowNoise, paintMeadowCell, paintMineGround, plateauFrame } from './TerrainDecor';
+import { ContourLayer } from './TerrainContour';
+
 const CELL_SIZE = WORLD_VISUAL_METRICS.cellSize;
 const PAN_SPEED = 500;
 const MIN_ZOOM = 0.38;
 const MAX_ZOOM = 2.5;
+/** Opening framing: close enough to read the base and workers. */
+const START_ZOOM = 1.5;
 const UNIT_COLORS: Record<UnitKind, number> = {
   worker: 0xe8bb77, soldier: 0xf27769, archer: 0xa4d96c,
   shieldbearer: 0xb69ce3, scout: 0x69d7d5, builder: 0xdd8833,
@@ -59,9 +69,10 @@ function hasDifferentTerrainNeighbor(getTerrain: (x: number, y: number) => Terra
 const LABELS: Record<string, string> = {
   base: 'Base', worker: 'Operário', builder: 'Construtor', soldier: 'Soldado', shieldbearer: 'Escudeiro',
   scout: 'Batedor', archer: 'Arqueiro', house: 'Casa', barracks: 'Quartel', barricade: 'Barricada',
-  tower: 'Torre de Vigilância',
+  tower: 'Torre de Vigilância', village: 'Vila',
 };
 const REJECTION_REASONS: Record<string, string> = {
+  'not-archer': 'só arqueiros entram na torre', 'tower-occupied': 'a torre já tem um arqueiro', 'tower-empty': 'a torre está vazia',
   cooldown: 'aguarde a próxima ação',
   'no-path': 'não há caminho livre',
   'invalid-destination': 'destino bloqueado ou ocupado',
@@ -89,6 +100,28 @@ function rejection(reason: string | undefined): string {
 function resourceCost(coins: number, wood: number, stone: number): string {
   return [coins > 0 ? `✦ ${coins}` : '', wood > 0 ? `▰ ${wood}` : '', stone > 0 ? `◆ ${stone}` : '']
     .filter(Boolean).join(' · ');
+}
+
+/** Botão de ação: imagem do pacote (com símbolo de reserva) e nome legível. */
+function actionLabel(art: string, glyph: string, name: string): string {
+  return `<span class="act-art" aria-hidden="true" data-glyph="${glyph}" style="--art: var(--art-${art})"></span><span class="act-name">${name}</span>`;
+}
+
+function costBadges(coins: number, wood: number, stone: number): HTMLElement {
+  const wrap = document.createElement('span');
+  wrap.className = 'button-cost';
+  for (const [resource, glyph, amount] of [['gold', '✦', coins], ['wood', '▰', wood], ['stone', '◆', stone]] as const) {
+    if (amount <= 0) continue;
+    const badge = document.createElement('span');
+    badge.className = 'cost';
+    badge.dataset.res = resource;
+    badge.dataset.amount = String(amount);
+    badge.dataset.glyph = glyph;
+    badge.style.setProperty('--art', `var(--art-${resource})`);
+    badge.textContent = String(amount);
+    wrap.append(badge);
+  }
+  return wrap;
 }
 
 function formatMatchTime(ticks: number): string {
@@ -130,11 +163,23 @@ interface WorldEffect {
   sizeScale: number;
 }
 
+declare const __RTS_RECORD__: boolean;
+
 /** Map rendering and camera input; logical terrain remains in MapGrid. */
+/** Effects and visibility checks know two sides; a neutral village counts as an enemy to both. */
+const asTeam = (owner: Owner): Team => (owner === 'neutral' ? 'red' : owner);
+
 export class MapScene extends Phaser.Scene {
   // All DOM controls are scoped to this scene instance and removed on shutdown.
   private readonly domListeners = new AbortController();
-  private readonly simulation = new Simulation(resolveMatchSeed(window.location.search), !new URLSearchParams(window.location.search).has('noai'));
+  private readonly trainedAI = wantsTrainedAI(window.location.search);
+  private readonly fabio = wantsFabio(window.location.search);
+  private readonly trainedFabio = wantsTrainedFabio(window.location.search);
+  private readonly leagueProfile = wantedProfile(window.location.search);
+  private readonly simulation = new Simulation(
+    resolveMatchSeed(window.location.search),
+    !this.trainedAI && !this.fabio && !this.trainedFabio && !this.leagueProfile && !new URLSearchParams(window.location.search).has('noai'),
+  );
   private readonly map = this.simulation.map;
   private readonly selection = new SelectionModel(this.simulation.entities, 'blue');
   private readonly visualFog = new VisualFog(this.map, this.simulation.entities, 'blue');
@@ -151,7 +196,6 @@ export class MapScene extends Phaser.Scene {
   private readonly spriteVisualCache = new Map<string, { key: string; frame: number; x: number; y: number; size: number; depth?: number }>();
   private readonly terrainDetails: Phaser.GameObjects.Image[] = [];
   private readonly mountainFoliage: Phaser.GameObjects.Image[] = [];
-  private readonly mountainRidges: Phaser.GameObjects.Image[] = [];
   private readonly attackVisualUntil = new Map<string, number>();
   private readonly attackVisualStartedAt = new Map<string, number>();
   /** Presentation-only hit feedback; never affects simulation HP, targeting or fog. */
@@ -168,6 +212,8 @@ export class MapScene extends Phaser.Scene {
   private worldGraphics!: Phaser.GameObjects.Graphics;
   private fogGraphics!: Phaser.GameObjects.Graphics;
   private fogReliefGraphics!: Phaser.GameObjects.Graphics;
+  private groundGraphics!: Phaser.GameObjects.Graphics;
+  private contour: ContourLayer | null = null;
   private placementGhostGraphics!: Phaser.GameObjects.Graphics;
   private formationPreviewGraphics!: Phaser.GameObjects.Graphics;
   private placementMode: { kind: 'house' | 'barracks' | 'barricade' | 'tower'; width: number; height: number } | null = null;
@@ -211,20 +257,99 @@ export class MapScene extends Phaser.Scene {
     super('Map');
   }
 
+  private pickAt(worldX: number, worldY: number, accepts: (entity: GameEntity) => boolean): GameEntity | undefined {
+    return pickEntity(worldX, worldY, this.simulation.entities.all().filter(accepts),
+      (entity) => (entity.category === 'unit' ? this.displayPositions.get(entity.id) ?? entity : entity));
+  }
+
+  /** `?ia=treinada`: the opponent plays the champion saved by the local training. */
+  private enableTrainedAI(): void {
+    const champion = readChampion(this.cache.text.get(TRAINED_AI_KEY));
+    this.simulation.enableAI('red', champion?.strategy);
+    this.showOpponentBadge(champion
+      ? `Adversário: IA campeã do treino (versão ${champion.version}, geração ${champion.generation})`
+      : 'Campeã não encontrada: rode o treino primeiro. Jogando contra a IA padrão.');
+  }
+
+  private enableFabio(): void {
+    this.simulation.enableFabio('red');
+    this.showOpponentBadge('Adversário: "Fabio" (joga como você descreveu)');
+  }
+
+  /** `?ia=fabio-treinado`: the champion of the Fabio-against-Fabio training. */
+  private enableTrainedFabio(): void {
+    const champion = readFabioChampion(this.cache.text.get(TRAINED_FABIO_KEY));
+    this.simulation.enableFabio('red', { tuning: champion?.tuning });
+    this.showOpponentBadge(champion
+      ? `Adversário: "Fabio" treinado (versão ${champion.version}, geração ${champion.generation})`
+      : 'Fabio treinado não encontrado: rode o TREINAR_FABIO primeiro. Jogando contra o original.');
+  }
+
+  /** `?ia=lider` or a profile name: an opponent from the profile league. */
+  private enableLeagueOpponent(wanted: string): void {
+    const { profile, tuning, generation } = readLeagueOpponent(wanted, this.cache.text.get(LEAGUE_KEY));
+    this.simulation.enableFabio('red', { tuning });
+    const who = wanted === 'lider' ? `líder da liga, ${profile.name}` : `perfil ${profile.name}`;
+    this.showOpponentBadge(generation === null
+      ? `Adversário: ${who} (ponto de partida, sem treino)`
+      : `Adversário: ${who} (liga, geração ${generation})`);
+  }
+
+  /** Saves this match to disk when the game was opened by one of the JOGAR_*.bat files. */
+  private startRecording(): void {
+    const badge = document.createElement('div');
+    badge.id = 'recording-badge';
+    badge.style.cssText = 'position:fixed;left:50%;top:92px;transform:translateX(-50%);z-index:50;pointer-events:none;'
+      + 'padding:2px 8px;border-radius:4px;background:#000b;color:#fff;font:11px sans-serif';
+    badge.textContent = '● Gravação ligada';
+    document.body.append(badge);
+    this.events.once('shutdown', () => badge.remove());
+    const startedAt = new Date();
+    const write = createBrowserSink(recordingId(startedAt), (ok) => {
+      badge.textContent = ok ? '● Gravando partida' : '⚠ A gravação não está sendo salva';
+    }, this.domListeners.signal);
+    recordMatch(this.simulation, 'blue', {
+      write,
+      info: { data: startedAt.toISOString(), adversario: window.location.search },
+      view: () => {
+        const view = this.cameras.main.worldView;
+        return [view.x, view.y, view.width, view.height].map((value) => Math.round(value / CELL_SIZE));
+      },
+    });
+  }
+
+  private showOpponentBadge(text: string): void {
+    const badge = document.createElement('div');
+    badge.id = 'trained-ai-badge';
+    badge.textContent = text;
+    badge.style.cssText = 'position:fixed;left:50%;top:70px;transform:translateX(-50%);z-index:50;pointer-events:none;'
+      + 'padding:3px 10px;border-radius:4px;background:#000b;color:#fff;font:12px sans-serif';
+    document.body.append(badge);
+    this.events.once('shutdown', () => badge.remove());
+  }
+
   preload(): void {
     preloadTinySwords(this);
+    if (this.leagueProfile) this.load.text(LEAGUE_KEY, `${import.meta.env.BASE_URL}${LEAGUE_KEY}.json`);
+    if (this.trainedFabio) this.load.text(TRAINED_FABIO_KEY, `${import.meta.env.BASE_URL}${TRAINED_FABIO_KEY}.json`);
+    if (this.trainedAI) this.load.text(TRAINED_AI_KEY, `${import.meta.env.BASE_URL}${TRAINED_AI_KEY}.json`);
   }
 
   create(): void {
     this.events.once('shutdown', () => this.domListeners.abort());
+    if (this.trainedAI) this.enableTrainedAI();
+    if (this.fabio) this.enableFabio();
+    if (this.trainedFabio) this.enableTrainedFabio();
+    if (this.leagueProfile) this.enableLeagueOpponent(this.leagueProfile);
+    if (__RTS_RECORD__) this.startRecording();
     if (new URLSearchParams(window.location.search).has('perf')) this.events.once('create', () => this.installDiagnostics());
     const worldWidth = this.map.width * CELL_SIZE;
     const worldHeight = this.map.height * CELL_SIZE;
     this.cameras.main.setBackgroundColor('#47aaa7');
     registerBarricadeTextures(this);
     this.cameras.main.setBounds(0, 0, worldWidth, worldHeight);
-    this.cameras.main.setZoom(this.getMapCoverZoom());
-    this.cameras.main.centerOn((MAP_DEFINITION.teamStarts.blue.base[0] + 10) * CELL_SIZE, (MAP_DEFINITION.teamStarts.blue.base[1] + 2) * CELL_SIZE);
+    this.cameras.main.setZoom(Math.max(START_ZOOM, this.getMapCoverZoom()));
+    this.cameras.main.centerOn((MAP_DEFINITION.teamStarts.blue.base[0] + 6) * CELL_SIZE, (MAP_DEFINITION.teamStarts.blue.base[1] + 2) * CELL_SIZE);
     const handleResize = () => {
       const camera = this.cameras.main;
       const minZoom = this.getMapCoverZoom();
@@ -255,9 +380,13 @@ export class MapScene extends Phaser.Scene {
       if (!terrainHigh.has('cliff-right')) terrainHigh.add('cliff-right', 0, 448, 256, 64, 128);
       if (!terrainHigh.has('cliff-side')) terrainHigh.add('cliff-side', 0, 512, 256, 64, 128);
     }
+    // Needs the Tiny Swords ground; the procedural fallback keeps flat square cells.
+    this.contour = this.textures.exists('tiny-terrain')
+      ? new ContourLayer(this, this.map.width, this.map.height, CELL_SIZE, WORLD_LAYER_DEPTHS.contour) : null;
     this.drawMap();
     this.fogGraphics = this.add.graphics();
     this.drawFog();
+    this.groundGraphics = this.add.graphics().setDepth(WORLD_LAYER_DEPTHS.ground);
     this.fogReliefGraphics = this.add.graphics().setDepth(WORLD_LAYER_DEPTHS.fogRelief);
     this.entityGraphics = this.add.graphics();
     this.entityGraphics.setDepth(WORLD_LAYER_DEPTHS.entityOverlays);
@@ -554,7 +683,8 @@ export class MapScene extends Phaser.Scene {
       }
 
       if (!pointer.isDown || !this.dragStart || !this.lastPointer) return;
-      if (Math.hypot(pointer.x - this.dragStart.x, pointer.y - this.dragStart.y) > 4) this.dragged = true;
+      const slop = CLICK_SLOP[this.dragMode ?? 'select'];
+      if (Math.hypot(pointer.x - this.dragStart.x, pointer.y - this.dragStart.y) > slop) this.dragged = true;
       if (this.dragged && this.dragMode === 'pan') {
         this.cameras.main.scrollX -= (pointer.x - this.lastPointer.x) / this.cameras.main.zoom;
         this.cameras.main.scrollY -= (pointer.y - this.lastPointer.y) / this.cameras.main.zoom;
@@ -730,7 +860,9 @@ export class MapScene extends Phaser.Scene {
             Math.floor(world.x / CELL_SIZE), Math.floor(world.y / CELL_SIZE), shift,
           );
         } else {
-          this.selection.selectAt(Math.floor(world.x / CELL_SIZE), Math.floor(world.y / CELL_SIZE), shift);
+          const picked = this.pickAt(world.x, world.y, (entity) => entity.team === 'blue');
+          this.selection.selectAt(picked?.x ?? Math.floor(world.x / CELL_SIZE),
+            picked?.y ?? Math.floor(world.y / CELL_SIZE), shift);
           if (this.debug) this.inspect(pointer);
         }
         this.soundSystem.play('click');
@@ -738,10 +870,20 @@ export class MapScene extends Phaser.Scene {
       } else if (this.dragMode === 'pan' && !this.dragged && pointer.button === 2) {
         const world = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
         const destination: [number, number] = [Math.floor(world.x / CELL_SIZE), Math.floor(world.y / CELL_SIZE)];
-        const clickedEntity = this.simulation.entities.atCell(destination[0], destination[1]);
+        // Only an enemy or a repair target reacts to its drawn body; other clicks stay ground orders.
+        const canRepair = this.selection.selectedEntities.some((e) => e.kind === 'builder');
+        const canResume = canRepair || this.selection.selectedEntities.some((e) => e.kind === 'worker');
+        const archers = this.selection.selectedEntities.filter(
+          (e): e is UnitEntity => e.category === 'unit' && e.kind === 'archer' && e.team === 'blue');
+        const clickedEntity = this.simulation.entities.atCell(destination[0], destination[1])
+          ?? this.pickAt(world.x, world.y, (e) => (e.team !== 'blue' && this.visualFog.isEntityVisible(e))
+            || (e.category === 'building' && e.team === 'blue'
+              && ((canRepair && e.hp < e.maxHp) || (canResume && e.underConstruction)
+                || (archers.length > 0 && e.kind === 'tower'))));
         const isEnemyVisible = clickedEntity && clickedEntity.team !== 'blue' && this.visualFog.isEntityVisible(clickedEntity);
         if (isEnemyVisible && clickedEntity) {
-          const results = dispatchGroupAttack(this.simulation, 'blue', this.selection.selectedIds, clickedEntity.id);
+          const results = dispatchGroupAttack(this.simulation, 'blue', this.selection.selectedIds, clickedEntity.id,
+            { queueOnCooldown: true });
           const accepted = results.filter((item) => item.result.accepted).length;
           if (accepted > 0) {
             this.soundSystem.play('order');
@@ -767,9 +909,60 @@ export class MapScene extends Phaser.Scene {
         const selectedUnits = this.selection.selectedIds
           .map((id) => this.simulation.entities.get(id))
           .filter((e): e is UnitEntity => e?.category === 'unit' && e.team === 'blue');
+        // Right-click on an own finished tower with an archer selected: the nearest one goes in.
+        if (clickedEntity && clickedEntity.team === 'blue' && clickedEntity.category === 'building'
+          && clickedEntity.kind === 'tower' && !clickedEntity.underConstruction && archers.length > 0
+          // A builder in the selection keeps the right-click on a damaged tower as a repair.
+          && !(canRepair && clickedEntity.hp < clickedEntity.maxHp)) {
+          const nearest = [...archers].sort((a, b) => Math.hypot(a.x - clickedEntity.x, a.y - clickedEntity.y)
+            - Math.hypot(b.x - clickedEntity.x, b.y - clickedEntity.y))[0];
+          const result = this.simulation.issueCommand({
+            type: 'garrison', team: 'blue', unitId: nearest.id, buildingId: clickedEntity.id,
+          });
+          if (result.accepted) this.soundSystem.play('order');
+          const feedback = document.querySelector('#command-feedback');
+          if (feedback) feedback.textContent = result.accepted
+            ? 'Arqueiro indo para a torre.' : `Não foi possível guarnecer a torre: ${rejection(result.reason)}.`;
+          this.refreshSelection();
+          this.dragStart = null;
+          this.lastPointer = null;
+          this.dragMode = null;
+          this.selectionBoxGraphics.clear();
+          return;
+        }
         const builders = selectedUnits.filter((u) => u.kind === 'builder');
+        // Right-click on an unfinished building: one selected unit takes the work up again.
+        if (clickedEntity && clickedEntity.team === 'blue' && clickedEntity.category === 'building'
+          && clickedEntity.underConstruction) {
+          const advanced = clickedEntity.kind === 'barricade' || clickedEntity.kind === 'tower';
+          const candidates = [...builders, ...(advanced ? [] : selectedUnits.filter((u) => u.kind === 'worker'))]
+            .sort((a, b) => Math.hypot(a.x - clickedEntity.x, a.y - clickedEntity.y)
+              - Math.hypot(b.x - clickedEntity.x, b.y - clickedEntity.y));
+          if (candidates.length > 0) {
+            let result: CommandResult = { accepted: false, reason: 'cooldown' };
+            for (const unit of candidates) {
+              result = this.simulation.issueCommand({
+                type: 'repair', team: 'blue', builderId: unit.id, buildingId: clickedEntity.id,
+              });
+              if (result.accepted) break;
+            }
+            if (result.accepted) this.soundSystem.play('order');
+            const feedback = document.querySelector('#command-feedback');
+            if (feedback) feedback.textContent = result.accepted
+              ? `Obra retomada: ${LABELS[clickedEntity.kind]}.`
+              : result.reason === 'under-construction' ? 'Outra unidade já está nesta obra.'
+                : `Não foi possível retomar a obra: ${rejection(result.reason)}.`;
+            this.refreshSelection();
+            this.refreshTeamStatus();
+            this.dragStart = null;
+            this.lastPointer = null;
+            this.dragMode = null;
+            this.selectionBoxGraphics.clear();
+            return;
+          }
+        }
         if (clickedEntity && clickedEntity.team === 'blue' && clickedEntity.category === 'building' && builders.length > 0) {
-          if (clickedEntity.hp < clickedEntity.maxHp && !clickedEntity.underConstruction) {
+          if (clickedEntity.hp < clickedEntity.maxHp) {
             let acceptedCount = 0;
             let lastFailure: CommandResult = { accepted: true };
             for (const b of builders) {
@@ -1099,6 +1292,7 @@ export class MapScene extends Phaser.Scene {
     const revealCheck = document.querySelector<HTMLInputElement>('#sb-reveal-map');
     revealCheck?.addEventListener('change', () => {
       this.visualFog.revealAll = !!revealCheck.checked;
+      this.repaintTerrain();
       this.detailsDirty = true;
       this.lastDetailBounds = '';
       this.drawFog();
@@ -1170,6 +1364,23 @@ export class MapScene extends Phaser.Scene {
     }
   }
 
+  private readonly promptedVillages = new Set<string>();
+
+  /** A village just won asks its choice once: it is selected and its two options appear. */
+  private promptVillageChoice(): void {
+    for (const village of this.simulation.villages.all()) {
+      const pending = this.simulation.villages.stateOf(village.id)?.pending === 'blue';
+      if (!pending) { this.promptedVillages.delete(village.id); continue; }
+      if (this.promptedVillages.has(village.id)) continue;
+      this.promptedVillages.add(village.id);
+      this.selection.clear();
+      this.selection.selectAt(village.x, village.y);
+      this.refreshSelection();
+      const fb = document.querySelector('#command-feedback');
+      if (fb) fb.textContent = 'Vila conquistada! Escolha: Aliar (tropas) ou Colonizar (recursos). A escolha é definitiva.';
+    }
+  }
+
   update(_time: number, delta: number): void {
     let barricadeCompleted = false;
     if (this.simulation.diagnostics.enabled) {
@@ -1183,6 +1394,7 @@ export class MapScene extends Phaser.Scene {
       if (timer) timer.textContent = formatMatchTime(this.simulation.clock.ticks);
     }
     if (this.simulation.result && !this.resultShown) this.showResult();
+    this.promptVillageChoice();
     const movementEvents = this.simulation.movement.drainEvents();
     const movementFailures = this.simulation.movement.drainFailures().filter((event) => this.simulation.entities.get(event.unitId)?.team === 'blue');
     if (movementFailures.length > 0) {
@@ -1218,12 +1430,11 @@ export class MapScene extends Phaser.Scene {
     const combatEvents = this.simulation.combat.drainEvents();
     for (const event of combatEvents) {
       const target = this.simulation.entities.get(event.targetId);
-      const attacker = this.simulation.entities.get(event.attackerId);
       if (event.targetId === 'blue-base') {
         this.soundSystem.play('baseUnderAttack');
       } else if (target?.category === 'building') {
         this.soundSystem.play('buildingAttack');
-      } else if (attacker?.category === 'unit' && attacker.kind === 'archer') {
+      } else if (event.attackerKind === 'archer') {
         this.soundSystem.play('rangedAttack');
       } else {
         this.soundSystem.play('meleeAttack');
@@ -1233,8 +1444,8 @@ export class MapScene extends Phaser.Scene {
       const attackerY = (event.attackerY + 0.5) * CELL_SIZE;
       const targetX = (event.targetX + 0.5) * CELL_SIZE;
       const targetY = (event.targetY + 0.5) * CELL_SIZE;
-      if (!this.isWorldPointVisible(event.attackerTeam, attackerX, attackerY)
-        || !this.isWorldPointVisible(event.targetTeam, targetX, targetY)) continue;
+      if (!this.isWorldPointVisible(asTeam(event.attackerTeam), attackerX, attackerY)
+        || !this.isWorldPointVisible(asTeam(event.targetTeam), targetX, targetY)) continue;
 
       this.attackVisualUntil.set(event.attackerId, this.time.now + 420);
       this.attackVisualStartedAt.set(event.attackerId, this.time.now);
@@ -1245,7 +1456,7 @@ export class MapScene extends Phaser.Scene {
       if (event.reflectedDamage > 0 && !event.attackerDied) {
         this.damageFlashUntil.set(event.attackerId, this.time.now + 115);
       }
-      const arrowKey = event.attackerTeam === 'blue' ? 'tiny-arrowYellow' : 'tiny-arrowRed';
+      const arrowKey = asTeam(event.attackerTeam) === 'blue' ? 'tiny-arrowYellow' : 'tiny-arrowRed';
       const isArrow = event.attackerKind === 'archer';
       const projectile = isArrow
         ? this.acquireProjectile(this.textures.exists(arrowKey) ? arrowKey : this.fallbackArrowKey()) : undefined;
@@ -1262,7 +1473,7 @@ export class MapScene extends Phaser.Scene {
           projectile,
           impactKind: event.targetDied ? 'dust' : event.targetCategory === 'building' ? 'debris' : 'hit',
           targetId: event.targetDied ? undefined : event.targetId,
-          targetTeam: event.targetTeam,
+          targetTeam: asTeam(event.targetTeam),
           targetCategory: event.targetCategory,
           targetKind: event.targetKind,
         });
@@ -1277,22 +1488,22 @@ export class MapScene extends Phaser.Scene {
         if (isArrow && !event.targetDied) this.damageFlashUntil.set(event.targetId, this.time.now + 115);
         if (event.targetDied) {
           const deathScale = event.targetKind === 'barricade' ? 0.75 : event.targetCategory === 'building' ? 1.45 : 1.15;
-          this.addWorldEffect('dust', targetX, targetY, event.targetTeam, 0xd9c69a,
+          this.addWorldEffect('dust', targetX, targetY, asTeam(event.targetTeam), 0xd9c69a,
             FX_VISUALS.deathDurationMs, 3, deathScale);
           if (event.targetCategory === 'building') this.addStructureDestructionEffect(
-            targetX, targetY, event.targetTeam, event.targetKind);
+            targetX, targetY, asTeam(event.targetTeam), event.targetKind);
         } else if (event.targetCategory === 'unit') {
-          this.addWorldEffect('hit', targetX, targetY, event.targetTeam, 0xfff1cc,
+          this.addWorldEffect('hit', targetX, targetY, asTeam(event.targetTeam), 0xfff1cc,
             FX_VISUALS.hitDurationMs, 4, 0.8);
         } else {
-          this.addWorldEffect('debris', targetX, targetY, event.targetTeam, 0xb9a98a,
+          this.addWorldEffect('debris', targetX, targetY, asTeam(event.targetTeam), 0xb9a98a,
             FX_VISUALS.structureImpactDurationMs, 2, 1);
         }
       }
       if (event.reflectedDamage > 0) {
-        if (event.attackerDied) this.addWorldEffect('dust', attackerX, attackerY, event.attackerTeam,
+        if (event.attackerDied) this.addWorldEffect('dust', attackerX, attackerY, asTeam(event.attackerTeam),
           0xd9c69a, FX_VISUALS.deathDurationMs, 3, 1.1);
-        else this.addWorldEffect('hit', attackerX, attackerY, event.attackerTeam, 0xeccf74,
+        else this.addWorldEffect('hit', attackerX, attackerY, asTeam(event.attackerTeam), 0xeccf74,
           FX_VISUALS.hitDurationMs, 4, 0.8);
       }
     }
@@ -1321,7 +1532,7 @@ export class MapScene extends Phaser.Scene {
           this.underConstructionBuildingIds.delete(entity.id);
           if (entity.kind === 'barricade') barricadeCompleted = true;
           this.addWorldEffect('dust', (entity.x + entity.width / 2) * CELL_SIZE,
-            (entity.y + entity.height / 2) * CELL_SIZE, entity.team, 0xcdbb91,
+            (entity.y + entity.height / 2) * CELL_SIZE, asTeam(entity.team), 0xcdbb91,
             FX_VISUALS.completionDurationMs, 3, entity.kind === 'barricade' ? 0.75 : 1.1);
           if (entity.team === 'blue') {
             this.soundSystem.play('buildingComplete');
@@ -1565,7 +1776,25 @@ export class MapScene extends Phaser.Scene {
     this.flushTerrain();
   }
 
+  /** Rebuilds the painted terrain after the sandbox toggles full-map vision. */
+  private repaintTerrain(): void {
+    this.contour?.clear();
+    if (this.terrainTexture && this.terrainTiles) {
+      this.terrainTiles.setVisible(true);
+      this.terrainTexture.clear().draw(this.terrainTiles);
+      this.terrainTiles.setVisible(false);
+    }
+    for (let y = 0; y < this.map.height; y += 1) {
+      for (let x = 0; x < this.map.width; x += 1) {
+        const terrain = this.visualFog.rawTerrain(x, y);
+        if (terrain) this.renderTerrainCell(x, y, terrain);
+      }
+    }
+    this.flushTerrain();
+  }
+
   private flushTerrain(): void {
+    this.contour?.flush((x, y) => this.visualFog.rawTerrain(x, y));
     if (!this.terrainTexture) return;
     this.terrainTexture.draw([this.mapGraphics]);
     this.mapGraphics.clear();
@@ -1575,7 +1804,11 @@ export class MapScene extends Phaser.Scene {
     const px = x * CELL_SIZE;
     const py = y * CELL_SIZE;
     // Tiny Swords already has the full vegetation and rock visual layer.
-    if (this.terrainTiles && terrain !== 'water') return;
+    this.contour?.markDirty(x, y);
+    if (this.terrainTiles && (terrain !== 'water' || this.contour)) {
+      if ((terrain === 'plain' || terrain === 'water') && this.terrainTexture) paintMeadowCell(this.mapGraphics, x, y, CELL_SIZE);
+      return;
+    }
     const hash = ((x * 73856093) ^ (y * 19349663)) >>> 0;
     const green = [0x659653, 0x629152, 0x699a55][hash % 3];
     this.mapGraphics.fillStyle(terrain === 'plain' ? green : COLORS[terrain])
@@ -1643,6 +1876,7 @@ export class MapScene extends Phaser.Scene {
       } else {
         const sprite = this.updateBuildingSprite(entity);
         if (sprite) this.visibleSpriteIds.add(entity.id);
+        if (entity.garrison) this.drawGarrison(entity, entity.garrison);
         if (sprite && !entity.underConstruction) {
           graphics.lineStyle(1, entity.team === 'blue' ? 0x3a9f67 : 0xa84b4c, 0.8);
           graphics.strokeRect(entity.x * CELL_SIZE, entity.y * CELL_SIZE,
@@ -1807,6 +2041,23 @@ export class MapScene extends Phaser.Scene {
     return sprite;
   }
 
+  /** The archer standing on top of a manned tower; a marker when the art is not installed. */
+  private drawGarrison(tower: BuildingEntity, archer: UnitEntity): void {
+    const x = tower.x + (tower.width - 1) / 2;
+    const y = tower.y + tower.height - 1;
+    const sprite = this.updateUnitSprite(archer, x, y);
+    const top = (tower.y + tower.height) * CELL_SIZE - BUILDING_VISUALS.tower.visibleHeight * 0.68;
+    if (sprite) {
+      this.visibleSpriteIds.add(archer.id);
+      sprite.setPosition((x + 0.5) * CELL_SIZE, top).setDepth(ySortedWorldDepth(y + 1, 2));
+      // The cached position no longer matches, so the next frame places it again.
+      this.spriteVisualCache.delete(archer.id);
+    } else {
+      this.entityGraphics.fillStyle(0x160f12, 0.95).fillCircle((x + 0.5) * CELL_SIZE, tower.y * CELL_SIZE, 5);
+      this.entityGraphics.fillStyle(UNIT_COLORS.archer, 1).fillCircle((x + 0.5) * CELL_SIZE, tower.y * CELL_SIZE, 3.5);
+    }
+  }
+
   /** Tint is visual-only and is cleared immediately when the short flash expires. */
   private applyDamageFlash(sprite: Phaser.GameObjects.Image, entityId: string): void {
     const until = this.damageFlashUntil.get(entityId);
@@ -1844,6 +2095,8 @@ export class MapScene extends Phaser.Scene {
     const opacity = building.underConstruction ? 0.52 : 1;
     if (sprite.alpha !== opacity) sprite.setAlpha(opacity);
     this.applyDamageFlash(sprite, building.id);
+    // A village nobody holds is drawn grey.
+    if (building.team === 'neutral' && !sprite.isTinted) sprite.setTint(0x9a9a9a);
     return sprite;
   }
 
@@ -1859,6 +2112,7 @@ export class MapScene extends Phaser.Scene {
     this.detailsDirty = false;
     this.lastDetailBounds = bounds;
     this.fogReliefGraphics.clear();
+    this.groundGraphics.clear();
     const terrainAt = (x: number, y: number): Terrain | null => this.map.cellAt(x, y)?.terrain ?? null;
     let used = 0;
     let foliageUsed = 0;
@@ -1874,6 +2128,7 @@ export class MapScene extends Phaser.Scene {
             .fillRect(x * CELL_SIZE, y * CELL_SIZE, CELL_SIZE, CELL_SIZE);
           continue;
         }
+        if (!hidden && terrain === 'mine' && this.terrainTiles) paintMineGround(this.groundGraphics, x, y, CELL_SIZE);
         const hash = visualHash(x, y);
         let key = '';
         let frame: number | string = 0;
@@ -1881,7 +2136,6 @@ export class MapScene extends Phaser.Scene {
         let height = 0;
         let originX = 0.5;
         let originY = 1;
-        let flipMountainY = false;
         if (terrain === 'forest') {
           const variant = hash % 8;
           if (hash % RESOURCE_VISUALS.forestTreeSpacingModulo !== 0) {
@@ -1906,6 +2160,7 @@ export class MapScene extends Phaser.Scene {
           key = ['tiny-gold', 'tiny-gold4', 'tiny-gold5', 'tiny-gold6'][hash % 4];
           ({ width, height, originX, originY } = RESOURCE_VISUALS.gold);
         } else if (terrain === 'stone') {
+          if (hash % RESOURCE_VISUALS.stoneSpacingModulo !== 0) continue;
           key = ['tiny-stone', 'tiny-stone1', 'tiny-stone3', 'tiny-stone4'][hash % 4];
           ({ width, height, originX, originY } = RESOURCE_VISUALS.stoneDeposit);
         } else if (terrain === 'mountain') {
@@ -1919,34 +2174,22 @@ export class MapScene extends Phaser.Scene {
           const eastEdge = east !== 'mountain';
           const northEdge = (north !== null && north !== 'mountain') || y === 0;
           if (southEdge) {
-            // Join the broad front wall pieces along the lower rim of the raised plateau.
+            // Only the lower rim shows a rock wall; the other sides are grassy plateau edges.
             frame = westEdge ? 'cliff-left' : eastEdge ? 'cliff-right' : 'cliff-center';
             height = CELL_SIZE * WORLD_VISUAL_METRICS.mountainCliffHeightCells;
-          } else if (northEdge) {
-            // Mirror the rock face on the upper rim so the plateau reads as a raised tier.
-            frame = westEdge ? 'cliff-left' : eastEdge ? 'cliff-right' : 'cliff-center';
-            height = CELL_SIZE * WORLD_VISUAL_METRICS.mountainCliffHeightCells;
-            flipMountainY = true;
-          } else if (westEdge || eastEdge) {
-            // The narrow atlas column gives the plateau's exposed sides a matching rock face.
-            frame = 'cliff-side'; height = CELL_SIZE * WORLD_VISUAL_METRICS.mountainCliffHeightCells;
           } else {
+            // The contour layer already paints the rounded plateau top.
+            if (!hidden && this.contour) continue;
             height = CELL_SIZE;
-            const northEdge = north !== 'mountain', southEdge = south !== 'mountain';
-            const westEdge = west !== 'mountain', eastEdge = east !== 'mountain';
-            frame = northEdge && westEdge ? 0 : northEdge && eastEdge ? 2
-              : southEdge && westEdge ? 18 : southEdge && eastEdge ? 20
-              : northEdge ? 1 : southEdge ? 19 : westEdge ? 9 : eastEdge ? 11 : 10;
+            frame = plateauFrame(northEdge, false, westEdge, eastEdge);
           }
         } else if (terrain === 'water') {
           const waterEdge = hasDifferentTerrainNeighbor(terrainAt, x, y, 'water');
-          if (waterEdge && hash % 2 === 0) {
-            key = 'tiny-waterFoam'; ({ width, height, originX, originY } = RESOURCE_VISUALS.waterFoam); frame = hash % 16;
-          } else if (!waterEdge && hash % 53 === 0) {
+          if (!waterEdge && hash % 53 === 0) {
             key = hash % 2 ? 'tiny-waterRock' : 'tiny-waterRock2';
             ({ width, height, originX, originY } = RESOURCE_VISUALS.waterRock); frame = hash % 16;
           }
-        } else if (terrain === 'plain' && hash % RESOURCE_VISUALS.plainDecorationModulo === 0) {
+        } else if (terrain === 'plain' && hash % RESOURCE_VISUALS.plainDecorationModulo === 0 && meadowNoise(x, y, 7) > 0.55) {
           if (hash % 11 === 0) {
             key = hash % 2 ? 'tiny-tree1' : 'tiny-tree2'; ({ width, height, originX, originY } = RESOURCE_VISUALS.smallTree); frame = hash % 8;
           } else if (hash % 5 === 0) {
@@ -1967,15 +2210,21 @@ export class MapScene extends Phaser.Scene {
         sprite.setOrigin(originX, originY);
         sprite.setDisplaySize(width, height);
         const mountainCell = terrain === 'mountain';
-        const offsetX = mountainCell ? 0 : ((hash >>> 8) % 7) - 3;
-        const offsetY = 0;
+        // Trees and rocks are jittered and resized so patches do not read as a grid.
+        const natural = terrain === 'forest' || terrain === 'stone';
+        const offsetX = mountainCell || terrain === 'mine' ? 0 : natural ? ((hash >>> 8) % 11) - 5 : ((hash >>> 8) % 7) - 3;
+        const offsetY = natural ? ((hash >>> 12) % 9) - 4 : 0;
+        if (natural) {
+          const scale = 0.82 + ((hash >>> 16) % 9) * 0.045;
+          sprite.setDisplaySize(width * scale, height * scale);
+        }
         const mountainWall = mountainCell && typeof frame === 'string' && frame.startsWith('cliff-');
-        const wallOverhang = mountainWall ? (flipMountainY ? -CELL_SIZE : CELL_SIZE) : 0;
-        sprite.setFlipX(mountainCell && frame === 'cliff-side' && terrainAt(x - 1, y) !== 'mountain');
-        sprite.setFlipY(flipMountainY);
+        const wallOverhang = mountainWall ? CELL_SIZE : 0;
+        sprite.setFlipX(false);
+        sprite.setFlipY(false);
         sprite.setAlpha(hidden ? WORLD_VISUAL_METRICS.hiddenMountainAlpha : 1);
         sprite.setPosition((x + 0.5) * CELL_SIZE + offsetX, (y + 1) * CELL_SIZE + offsetY + wallOverhang);
-        sprite.setDepth(ySortedWorldDepth((y + 1) + wallOverhang / CELL_SIZE));
+        sprite.setDepth(mountainCell && !mountainWall ? WORLD_LAYER_DEPTHS.ground + 0.1 : ySortedWorldDepth((y + 1) + wallOverhang / CELL_SIZE));
         sprite.setVisible(true);
         used += 1;
         if (!hidden && terrain === 'mountain' && typeof frame === 'number' && hash % 19 === 0 && this.textures.exists('tiny-bush3')) {
@@ -1997,32 +2246,6 @@ export class MapScene extends Phaser.Scene {
     }
     for (let i = used; i < this.terrainDetails.length; i += 1) this.terrainDetails[i].setVisible(false);
     for (let i = foliageUsed; i < this.mountainFoliage.length; i += 1) this.mountainFoliage[i].setVisible(false);
-
-    let ridgeUsed = 0;
-    for (let y = minY; y <= maxY; y += 1) {
-      if (y % WORLD_VISUAL_METRICS.mountainRidgeStrideCells !== 0) continue;
-      for (let x = minX; x <= maxX; x += 1) {
-        if (this.visualFog.rawTerrain(x, y) !== 'mountain') continue;
-        const north = this.visualFog.rawTerrain(x, y - 1);
-        const south = this.visualFog.rawTerrain(x, y + 1);
-        if (north !== 'mountain' || south !== 'mountain') continue;
-        const west = this.visualFog.rawTerrain(x - 1, y);
-        const east = this.visualFog.rawTerrain(x + 1, y);
-        const ridgeFrame = west !== 'mountain' ? 'cliff-left' : east !== 'mountain' ? 'cliff-right' : 'cliff-center';
-        let ridge = this.mountainRidges[ridgeUsed];
-        if (!ridge) {
-          ridge = this.add.image(0, 0, 'tiny-terrainHigh').setOrigin(0.5, 1);
-          this.mountainRidges.push(ridge);
-        }
-        if (ridge.frame.name !== ridgeFrame) ridge.setFrame(ridgeFrame);
-        ridge.setDisplaySize(CELL_SIZE, CELL_SIZE * WORLD_VISUAL_METRICS.mountainRidgeHeightCells).setFlipX(false).setFlipY(false);
-        ridge.setPosition((x + 0.5) * CELL_SIZE, (y + 2) * CELL_SIZE);
-        ridge.setDepth(ySortedWorldDepth(y + WORLD_VISUAL_METRICS.mountainRidgeHeightCells));
-        ridge.setVisible(true);
-        ridgeUsed += 1;
-      }
-    }
-    for (let i = ridgeUsed; i < this.mountainRidges.length; i += 1) this.mountainRidges[i].setVisible(false);
   }
 
   private intersectsViewport(x: number, y: number, width: number, height: number): boolean {
@@ -2246,13 +2469,13 @@ export class MapScene extends Phaser.Scene {
       } else if (entity.category === 'building' && entity.underConstruction) {
         if (emitted >= FX_LIMITS.ambientEffectsPerSecond) break;
         this.addWorldEffect('dust', (entity.x + entity.width - 0.3) * CELL_SIZE,
-          (entity.y + entity.height - 0.25) * CELL_SIZE, entity.team, 0xcdbb91,
+          (entity.y + entity.height - 0.25) * CELL_SIZE, asTeam(entity.team), 0xcdbb91,
           FX_VISUALS.constructionIntervalMs, 1, entity.kind === 'barricade' ? 0.6 : 0.85);
         emitted += 1;
       } else if (entity.category === 'building' && this.simulation.construction.isBeingRepaired(entity.id)) {
         if (emitted >= FX_LIMITS.ambientEffectsPerSecond) break;
         this.addWorldEffect('spark', (entity.x + entity.width / 2) * CELL_SIZE,
-          (entity.y + entity.height / 2) * CELL_SIZE, entity.team, 0x52c41a, 400);
+          (entity.y + entity.height / 2) * CELL_SIZE, asTeam(entity.team), 0x52c41a, 400);
         emitted += 1;
       }
     }
@@ -2343,7 +2566,7 @@ export class MapScene extends Phaser.Scene {
         if (state === runState) continue;
         if (runState === 0) {
           // Desaturada e translúcida: a névoa cobre o terreno sem virar um bloco preto.
-          graphics.fillStyle(0x88b8b2, 0.58)
+          graphics.fillStyle(0x24505c, 0.74)
             .fillRect(runStart * CELL_SIZE, y * CELL_SIZE, (x - runStart) * CELL_SIZE, CELL_SIZE);
         }
         runStart = x;
@@ -2437,6 +2660,11 @@ export class MapScene extends Phaser.Scene {
             targetPxX, targetPxY - 6,
           );
         }
+        if (entity.category === 'building' && entity.garrison && entity.team === 'blue') {
+          this.selectionGraphics.lineStyle(1.5, 0xfacc15, 0.55);
+          this.selectionGraphics.strokeCircle((entity.x + entity.width / 2) * CELL_SIZE,
+            (entity.y + entity.height / 2) * CELL_SIZE, (TOWER_GARRISON.range + 0.5) * CELL_SIZE);
+        }
       } else if (entity.category === 'unit') {
         const radius = entity.vision;
         const centerX = (position.x + 0.5) * CELL_SIZE;
@@ -2501,7 +2729,8 @@ export class MapScene extends Phaser.Scene {
           const buildTask = this.simulation.construction.taskFor(first.id);
           const target = this.simulation.combat.manualTargetFor(first.id);
           const engagement = this.simulation.engagements.statusFor(first.id);
-          const state = engagement || target ? 'Em combate'
+          const state = this.simulation.garrisons.isHeadingTo(first.id) ? 'Indo para a torre'
+            : engagement || target ? 'Em combate'
             : buildTask ? 'Construindo'
               : task ? task.kind === 'mine' ? 'Minerando ouro' : `Coletando ${task.resourceKind === 'stone' ? 'pedra' : 'madeira'}`
                 : first.moveTarget ? 'Movendo' : 'Parado';
@@ -2510,10 +2739,16 @@ export class MapScene extends Phaser.Scene {
           const build = first.underConstruction
             ? ` · ${Math.round(first.buildProgressTicks / Math.max(1, first.buildTotalTicks) * 100)}% concluída`
             : '';
-          details.textContent = `${health}${build}`;
+          const garrison = first.kind !== 'tower' || first.underConstruction || first.team !== 'blue' ? ''
+            : first.garrison
+              ? ` · Arqueiro na torre (alcance ${TOWER_GARRISON.range}, dano ${TOWER_GARRISON.damage})`
+              : ' · Sem arqueiro: selecione um e clique na torre com o botão direito';
+          details.textContent = `${health}${build}${garrison}`;
         }
       } else details.textContent = 'Selecione uma unidade ou estrutura para ver seus detalhes.';
     }
+
+    this.refreshPortrait(first);
 
     const status = document.querySelector('#selection-status');
     if (status) {
@@ -2551,7 +2786,11 @@ export class MapScene extends Phaser.Scene {
         const building = blueBuildings[0];
         const rallyKey = building.rallyPoint ? `${building.rallyPoint[0]},${building.rallyPoint[1]}` : 'none';
         const rallyModeKey = this.rallyPlacementMode && this.rallyBuildingId === building.id ? 'active' : 'idle';
-        targetMode = `${building.kind}:${building.id}:${building.underConstruction ? 'building' : 'ready'}:${rallyKey}:${rallyModeKey}`;
+        const garrisonKey = building.garrison ? ':manned' : '';
+        const village = building.kind === 'village' ? this.simulation.villages.stateOf(building.id) : undefined;
+        targetMode = village
+          ? `village:${building.id}:${village.pending ? 'pending' : village.choice ?? 'none'}`
+          : `${building.kind}:${building.id}:${building.underConstruction ? 'building' : 'ready'}:${rallyKey}:${rallyModeKey}${garrisonKey}`;
       } else if (blueUnits.some((u) => isMilitaryKind(u.kind))) {
         const militaryCount = blueUnits.filter((u) => isMilitaryKind(u.kind)).length;
         targetMode = `units:${blueUnits.length}:${militaryCount}:${this.attackMoveMode ? 'on' : 'off'}:${this.selection.formation ?? 'none'}`;
@@ -2583,11 +2822,11 @@ export class MapScene extends Phaser.Scene {
           actionBar.removeAttribute('hidden');
           actionBar.innerHTML = `
             <div class="action-bar-header">Construir</div>
-            <button id="btn-build-house" type="button">⌂ Casa</button>
-            <button id="btn-build-barracks" type="button">⚔ Quartel</button>
-            ${isBuilder ? '<button id="btn-build-barricade" type="button">▰ Barricada</button>' : ''}
-            ${isBuilder ? '<button id="btn-build-tower" type="button">♜ Torre</button>' : ''}
-            <button id="btn-attack-move" type="button" class="btn-attack-move ${this.attackMoveMode ? 'active' : ''}">⚔ Atacar e mover</button>
+            <button id="btn-build-house" type="button">${actionLabel('blue-house', '⌂', 'Casa')}</button>
+            <button id="btn-build-barracks" type="button">${actionLabel('blue-barracks', '⚔', 'Quartel')}</button>
+            ${isBuilder ? `<button id="btn-build-barricade" type="button">${actionLabel('blue-barricade', '▰', 'Barricada')}</button>` : ''}
+            ${isBuilder ? `<button id="btn-build-tower" type="button">${actionLabel('blue-tower', '♜', 'Torre')}</button>` : ''}
+            <button id="btn-attack-move" type="button" class="btn-attack-move ${this.attackMoveMode ? 'active' : ''}">${actionLabel('sword', '⚔', 'Atacar e mover')}</button>
           `;
           document.querySelector('#btn-attack-move')?.addEventListener('click', () => {
             this.soundSystem.play('click');
@@ -2625,15 +2864,15 @@ export class MapScene extends Phaser.Scene {
           if (actionPanel) actionPanel.hidden = false;
           actionBar.removeAttribute('hidden');
           actionBar.innerHTML = `
-            <button id="btn-attack-move" type="button" class="btn-attack-move ${this.attackMoveMode ? 'active' : ''}">⚔ Atacar e mover</button>
+            <button id="btn-attack-move" type="button" class="btn-attack-move ${this.attackMoveMode ? 'active' : ''}">${actionLabel('sword', '⚔', 'Atacar e mover')}</button>
             ${militaryCount >= 2 ? `
               <div class="action-bar-header">Formação</div>
               <div class="formation-buttons">
-                <button id="btn-formation-none" type="button" class="btn-formation btn-formation-none ${currentFmt === null ? 'active' : ''}">Livre</button>
-                <button id="btn-formation-line" type="button" class="btn-formation ${currentFmt === 'line' ? 'active' : ''}">Linha</button>
-                <button id="btn-formation-wedge" type="button" class="btn-formation ${currentFmt === 'wedge' ? 'active' : ''}">Cunha</button>
-                <button id="btn-formation-block" type="button" class="btn-formation ${currentFmt === 'block' ? 'active' : ''}">Bloco</button>
-                <button id="btn-formation-double-rank" type="button" class="btn-formation ${currentFmt === 'double-rank' ? 'active' : ''}">2 fileiras</button>
+                <button id="btn-formation-none" type="button" class="btn-formation btn-formation-none ${currentFmt === null ? 'active' : ''}"><span class="fmt-art fmt-none" aria-hidden="true"></span><span class="act-name">Livre</span></button>
+                <button id="btn-formation-line" type="button" class="btn-formation ${currentFmt === 'line' ? 'active' : ''}"><span class="fmt-art fmt-line" aria-hidden="true"></span><span class="act-name">Linha</span></button>
+                <button id="btn-formation-wedge" type="button" class="btn-formation ${currentFmt === 'wedge' ? 'active' : ''}"><span class="fmt-art fmt-wedge" aria-hidden="true"></span><span class="act-name">Cunha</span></button>
+                <button id="btn-formation-block" type="button" class="btn-formation ${currentFmt === 'block' ? 'active' : ''}"><span class="fmt-art fmt-block" aria-hidden="true"></span><span class="act-name">Bloco</span></button>
+                <button id="btn-formation-double-rank" type="button" class="btn-formation ${currentFmt === 'double-rank' ? 'active' : ''}"><span class="fmt-art fmt-double-rank" aria-hidden="true"></span><span class="act-name">2 fileiras</span></button>
               </div>
             ` : ''}
           `;
@@ -2679,11 +2918,11 @@ export class MapScene extends Phaser.Scene {
           } else {
             actionBar.innerHTML = `
               <div class="action-bar-header">Treinar</div>
-              <button id="btn-produce-worker" type="button">⛏ Operário</button>
-              <button id="btn-produce-builder" type="button">⚒ Construtor</button>
+              <button id="btn-produce-worker" type="button">${actionLabel('blue-worker', '⛏', 'Operário')}</button>
+              <button id="btn-produce-builder" type="button">${actionLabel('blue-builder', '⚒', 'Construtor')}</button>
               <div class="secondary-actions">
-                <button id="btn-set-rally" type="button" aria-label="Definir ponto de reunião" class="btn-set-rally ${this.rallyPlacementMode && this.rallyBuildingId === house.id ? 'active' : ''}">⚑</button>
-                ${house.rallyPoint ? '<button id="btn-clear-rally" type="button" aria-label="Remover ponto de reunião" class="btn-clear-rally">×</button>' : ''}
+                <button id="btn-set-rally" type="button" aria-label="Definir ponto de reunião" class="btn-set-rally ${this.rallyPlacementMode && this.rallyBuildingId === house.id ? 'active' : ''}">${actionLabel('rally', '⚑', 'Reunião')}</button>
+                ${house.rallyPoint ? `<button id="btn-clear-rally" type="button" aria-label="Remover ponto de reunião" class="btn-clear-rally">${actionLabel('clear', '×', 'Remover')}</button>` : ''}
               </div>
               <div id="queue-info-label" class="queue-info"></div>
             `;
@@ -2724,13 +2963,13 @@ export class MapScene extends Phaser.Scene {
           } else {
             actionBar.innerHTML = `
               <div class="action-bar-header">Treinar</div>
-              <button id="btn-produce-soldier" type="button">⚔ Soldado</button>
-              <button id="btn-produce-archer" type="button">➶ Arqueiro</button>
-              <button id="btn-produce-shieldbearer" type="button">🛡 Escudeiro</button>
-              <button id="btn-produce-scout" type="button">◉ Batedor</button>
+              <button id="btn-produce-soldier" type="button">${actionLabel('blue-soldier', '⚔', 'Soldado')}</button>
+              <button id="btn-produce-archer" type="button">${actionLabel('blue-archer', '➶', 'Arqueiro')}</button>
+              <button id="btn-produce-shieldbearer" type="button">${actionLabel('blue-shieldbearer', '🛡', 'Escudeiro')}</button>
+              <button id="btn-produce-scout" type="button">${actionLabel('blue-scout', '◉', 'Batedor')}</button>
               <div class="secondary-actions">
-                <button id="btn-set-rally" type="button" aria-label="Definir ponto de reunião" class="btn-set-rally ${this.rallyPlacementMode && this.rallyBuildingId === barracks.id ? 'active' : ''}">⚑</button>
-                ${barracks.rallyPoint ? '<button id="btn-clear-rally" type="button" aria-label="Remover ponto de reunião" class="btn-clear-rally">×</button>' : ''}
+                <button id="btn-set-rally" type="button" aria-label="Definir ponto de reunião" class="btn-set-rally ${this.rallyPlacementMode && this.rallyBuildingId === barracks.id ? 'active' : ''}">${actionLabel('rally', '⚑', 'Reunião')}</button>
+                ${barracks.rallyPoint ? `<button id="btn-clear-rally" type="button" aria-label="Remover ponto de reunião" class="btn-clear-rally">${actionLabel('clear', '×', 'Remover')}</button>` : ''}
               </div>
               <div id="queue-info-label" class="queue-info"></div>
             `;
@@ -2760,17 +2999,57 @@ export class MapScene extends Phaser.Scene {
               this.refreshSelection();
             }, { signal: this.domListeners.signal });
           }
+        } else if (targetMode.startsWith('village:')) {
+          const village = (selected.find((e): e is BuildingEntity => e.category === 'building' && e.kind === 'village') ?? selected[0]) as BuildingEntity;
+          const state = this.simulation.villages.stateOf(village.id);
+          const config = BALANCE.buildings.village.tiers[state?.tier ?? 'near'];
+          actionBar.removeAttribute('hidden');
+          if (state?.pending === 'blue') {
+            actionBar.innerHTML = `
+              <div class="action-bar-header">Escolha definitiva: aliar (${config.levy.count} tropas repostas) ou colonizar (+${config.income.coins} moedas a cada ${config.income.everySeconds}s)</div>
+              <button id="btn-village-ally" type="button" title="Aliar: tropas da vila se juntam ao seu exército">${actionLabel('blue-soldier', '⚔', 'Aliar')}</button>
+              <button id="btn-village-colonize" type="button" title="Colonizar: a vila rende recursos">${actionLabel('blue-house', '⛏', 'Colonizar')}</button>
+            `;
+            const bindChoice = (id: string, choice: 'ally' | 'colonize') => {
+              document.querySelector(id)?.addEventListener('click', () => {
+                const res = this.simulation.issueCommand({ type: 'village-choice', team: 'blue', villageId: village.id, choice });
+                if (res.accepted) this.soundSystem.play('order');
+                const fb = document.querySelector('#command-feedback');
+                if (fb) fb.textContent = res.accepted
+                  ? (choice === 'ally' ? 'Vila aliada: as tropas dela se juntam ao seu exército.' : 'Vila colonizada: ela passa a render recursos.')
+                  : 'Não foi possível escolher agora.';
+                this.refreshSelection();
+              }, { signal: this.domListeners.signal });
+            };
+            bindChoice('#btn-village-ally', 'ally');
+            bindChoice('#btn-village-colonize', 'colonize');
+          } else {
+            const text = state?.choice === 'ally' ? `Vila aliada: ${state.levy.size}/${config.levy.count} tropas`
+              : state?.choice === 'colonize' ? 'Vila colonizada: rende recursos' : 'Vila';
+            actionBar.innerHTML = `<div class="action-bar-header">${text}</div>`;
+          }
         } else if (targetMode.startsWith('tower:')) {
           const tower = (selected.find((e): e is BuildingEntity => e.category === 'building' && e.kind === 'tower' && e.team === 'blue') ?? selected[0]) as BuildingEntity;
-          if (tower.underConstruction) {
+          if (tower.underConstruction || !tower.garrison) {
             actionBar.setAttribute('hidden', '');
             actionBar.innerHTML = '';
           } else {
-            actionBar.setAttribute('hidden', '');
-            actionBar.innerHTML = '';
+            actionBar.removeAttribute('hidden');
+            actionBar.innerHTML = `
+              <div class="action-bar-header">Guarnição</div>
+              <button id="btn-ungarrison" type="button">${actionLabel('blue-archer', '➶', 'Retirar arqueiro')}</button>
+            `;
+            document.querySelector('#btn-ungarrison')?.addEventListener('click', () => {
+              const res = this.simulation.issueCommand({ type: 'ungarrison', team: 'blue', buildingId: tower.id });
+              if (res.accepted) this.soundSystem.play('order');
+              const fb = document.querySelector('#command-feedback');
+              if (fb) fb.textContent = res.accepted ? 'Arqueiro saiu da torre.' : `Não foi possível retirar: ${rejection(res.reason)}.`;
+              this.refreshSelection();
+            }, { signal: this.domListeners.signal });
           }
         }
         this.decorateActionBar(actionBar);
+        this.refreshAffordability();
       }
 
       if (actionPanel) actionPanel.hidden = false;
@@ -2786,14 +3065,14 @@ export class MapScene extends Phaser.Scene {
         }
       }
 
-      if (targetMode.endsWith(':building')) {
+      if (targetMode.includes(':building:')) {
         const building = (selected.find((e): e is BuildingEntity => e.category === 'building' && e.team === 'blue') ?? selected[0]) as BuildingEntity;
         if (building) {
           const rem = Math.ceil((building.buildTotalTicks - building.buildProgressTicks) / TICKS_PER_SECOND);
           const label = document.querySelector('#build-progress-label');
           if (label) label.textContent = `${LABELS[building.kind]} em construção... (${rem}s restantes)`;
         }
-      } else if (targetMode.endsWith(':ready') && !targetMode.startsWith('base:')) {
+      } else if (targetMode.includes(':ready:') && !targetMode.startsWith('base:')) {
         const building = (selected.find((e): e is BuildingEntity => e.category === 'building' && e.team === 'blue') ?? selected[0]) as BuildingEntity;
         if (building) {
           const queue = this.simulation.production.queueFor(building.id);
@@ -2805,6 +3084,31 @@ export class MapScene extends Phaser.Scene {
         }
       }
     }
+  }
+
+  private refreshPortrait(first: GameEntity | undefined): void {
+    const portrait = document.querySelector<HTMLElement>('#selection-portrait');
+    if (!portrait) return;
+    portrait.hidden = !first;
+    if (!first) return;
+    if (portrait.dataset.art !== `${first.team}-${first.kind}`) {
+      portrait.dataset.art = `${first.team}-${first.kind}`;
+      portrait.dataset.glyph = LABELS[first.kind].charAt(0);
+      portrait.dataset.team = first.team;
+      portrait.style.setProperty('--art', `var(--art-${first.team}-${first.kind})`);
+    }
+    const ratio = Math.max(0, Math.min(1, first.hp / first.maxHp));
+    portrait.style.setProperty('--hp', `${Math.round(ratio * 100)}%`);
+    portrait.dataset.hp = ratio > 0.6 ? 'high' : ratio > 0.3 ? 'mid' : 'low';
+  }
+
+  /** Marca em vermelho o preço que a equipe ainda não consegue pagar. */
+  private refreshAffordability(): void {
+    const team = this.simulation.teams.blue;
+    const owned: Record<string, number> = { gold: team.coins, wood: team.wood, stone: team.stone };
+    document.querySelectorAll<HTMLElement>('#action-bar .cost').forEach((badge) => {
+      badge.classList.toggle('short', owned[badge.dataset.res ?? ''] < Number(badge.dataset.amount));
+    });
   }
 
   private refreshSelection(): void {
@@ -2833,9 +3137,11 @@ export class MapScene extends Phaser.Scene {
       const stats = BALANCE.units[item.kind];
       button.dataset.tooltipTitle = LABELS[item.kind];
       button.dataset.tooltipDescription = `${item.description} Vida ${stats.hp}; dano ${stats.damage}; alcance ${stats.range}; movimento ${stats.movement}; visão ${stats.vision}. Custa ${stats.coins} ouro; treino ${stats.productionSeconds}s.`;
-      const cost = document.createElement('small');
-      cost.className = 'button-cost';
-      cost.textContent = `${resourceCost(stats.coins, stats.wood, 0)} · ${stats.productionSeconds}s`;
+      const cost = costBadges(stats.coins, stats.wood, 0);
+      const time = document.createElement('span');
+      time.className = 'cost-time';
+      time.textContent = `${stats.productionSeconds}s`;
+      cost.append(time);
       button.append(cost);
     }
     for (const [id, item] of Object.entries(buildingDetails)) {
@@ -2844,10 +3150,7 @@ export class MapScene extends Phaser.Scene {
       const stats = BALANCE.buildings[item.kind];
       button.dataset.tooltipTitle = LABELS[item.kind];
       button.dataset.tooltipDescription = `${item.description} Custa ${resourceCost(stats.coins, stats.wood, stats.stone)}; construção ${stats.buildSeconds}s.`;
-      const cost = document.createElement('small');
-      cost.className = 'button-cost';
-      cost.textContent = `${resourceCost(stats.coins, stats.wood, stats.stone)} · ${stats.buildSeconds}s`;
-      button.append(cost);
+      button.append(costBadges(stats.coins, stats.wood, stats.stone));
     }
     const tips: Record<string, [string, string]> = {
       'btn-attack-move': ['Avançar e atacar', 'Move até o destino e engaja inimigos encontrados pelo caminho.'],
@@ -2904,6 +3207,7 @@ export class MapScene extends Phaser.Scene {
     setValue('#wood-value', Math.floor(team.wood).toLocaleString('pt-BR'));
     setValue('#stone-value', Math.floor(team.stone).toLocaleString('pt-BR'));
     setValue('#population-value', `${cap.totalUnits} / ${cap.maxTotalUnits}`);
+    this.refreshAffordability();
     for (const [selector, label, value] of [
       ['#gold-value', 'Ouro', Math.floor(team.coins).toLocaleString('pt-BR')],
       ['#wood-value', 'Madeira', Math.floor(team.wood).toLocaleString('pt-BR')],

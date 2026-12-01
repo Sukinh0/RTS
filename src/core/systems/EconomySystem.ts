@@ -30,6 +30,10 @@ interface GatherTask {
 
 export type WorkerTask = MineTask | GatherTask;
 
+/** After the first cell, work stays this close to the ordered spot while it can. */
+const GATHER_AREA = 8;
+const GATHER_SEARCH = 16;
+
 /** Passive income, mine cycles and the forest/stone-to-base hauling loop. */
 export class EconomySystem {
   private readonly tasks = new Map<string, WorkerTask>();
@@ -192,31 +196,18 @@ export class EconomySystem {
     resourceKind: ResourceKind = 'wood',
   ): Point | null {
     const [sourceX, sourceY] = source;
-    const radius = kind === 'mine' ? 1 : 16;
-    const expectedTerrain = kind === 'mine' ? 'mine' : resourceKind === 'stone' ? 'stone' : 'forest';
-    const reserved = new Set([...this.tasks.entries()]
-      .filter(([id]) => id !== worker.id)
-      .map(([, task]) => `${task.workCell[0]},${task.workCell[1]}`));
+    const radius = kind === 'mine' ? 1 : GATHER_SEARCH;
+    const expectedTerrain = kind === 'mine' ? null : resourceKind === 'stone' ? 'stone' : 'forest';
+    // The ordered cell comes first, then rings around it.
+    const candidates: Point[] = [];
     for (let distance = 0; distance <= radius; distance += 1) {
       for (let dy = -distance; dy <= distance; dy += 1) {
         for (let dx = -distance; dx <= distance; dx += 1) {
-          if (Math.max(Math.abs(dx), Math.abs(dy)) !== distance) continue;
-          const x = sourceX + dx;
-          const y = sourceY + dy;
-          if (!this.entities.map.contains(x, y) || reserved.has(`${x},${y}`)) continue;
-          if (kind === 'gather' && this.entities.map.cellAt(x, y)?.terrain !== expectedTerrain) continue;
-          if (!this.entities.isFreeForUnit(x, y, worker.id)) continue;
-          if (this.at(worker, [x, y])) {
-            worker.moveTarget = null;
-            return [x, y];
-          }
-          if (this.movement.issue({ type: 'move', team: worker.team, unitId: worker.id, destination: [x, y] }, tick).accepted) {
-            return [x, y];
-          }
+          if (Math.max(Math.abs(dx), Math.abs(dy)) === distance) candidates.push([sourceX + dx, sourceY + dy]);
         }
       }
     }
-    return null;
+    return this.claimCell(worker, candidates, expectedTerrain, tick);
   }
 
   private sendToBase(worker: UnitEntity, task: GatherTask, tick: number): void {
@@ -240,14 +231,57 @@ export class EconomySystem {
     }
   }
 
+  /**
+   * Next cell to harvest: the one closest to the base around the ordered spot, so
+   * trips stay short and the forest is eaten from its near edge. The spot only
+   * moves once its area has nothing left.
+   */
   private sendToResource(worker: UnitEntity, task: GatherTask, tick: number): void {
-    const workCell = this.assignWorkCell(worker, 'gather', task.source, tick, task.resourceKind);
-    if (workCell) {
+    const terrain = task.resourceKind === 'stone' ? 'stone' : 'forest';
+    for (const radius of [GATHER_AREA, GATHER_SEARCH]) {
+      const workCell = this.claimCell(worker, this.nearBaseFirst(worker, task.source, radius), terrain, tick);
+      if (!workCell) continue;
       task.workCell = workCell;
-      task.source = workCell;
-    } else {
-      this.tasks.delete(worker.id);
+      if (radius === GATHER_SEARCH) task.source = workCell;
+      return;
     }
+    this.tasks.delete(worker.id);
+  }
+
+  private nearBaseFirst(worker: UnitEntity, [sourceX, sourceY]: Point, radius: number): Point[] {
+    const base = this.entities.get(`${worker.team}-base`);
+    const fromBase = ([x, y]: Point) => (base && base.category === 'building'
+      ? Math.hypot(x - Math.max(base.x, Math.min(x, base.x + base.width - 1)),
+        y - Math.max(base.y, Math.min(y, base.y + base.height - 1)))
+      : 0);
+    const cells: { cell: Point; base: number; spot: number }[] = [];
+    for (let y = sourceY - radius; y <= sourceY + radius; y += 1) {
+      for (let x = sourceX - radius; x <= sourceX + radius; x += 1) {
+        if (!this.entities.map.contains(x, y)) continue;
+        cells.push({ cell: [x, y], base: fromBase([x, y]), spot: Math.hypot(x - sourceX, y - sourceY) });
+      }
+    }
+    return cells.sort((a, b) => a.base - b.base || a.spot - b.spot).map(({ cell }) => cell);
+  }
+
+  /** Reserves the first candidate that has the resource, is free and can be reached. */
+  private claimCell(worker: UnitEntity, candidates: Point[], terrain: string | null, tick: number): Point | null {
+    const reserved = new Set([...this.tasks.entries()]
+      .filter(([id]) => id !== worker.id)
+      .map(([, task]) => `${task.workCell[0]},${task.workCell[1]}`));
+    for (const [x, y] of candidates) {
+      if (!this.entities.map.contains(x, y) || reserved.has(`${x},${y}`)) continue;
+      if (terrain !== null && this.entities.map.cellAt(x, y)?.terrain !== terrain) continue;
+      if (!this.entities.isFreeForUnit(x, y, worker.id)) continue;
+      if (this.at(worker, [x, y])) {
+        worker.moveTarget = null;
+        return [x, y];
+      }
+      if (this.movement.issue({ type: 'move', team: worker.team, unitId: worker.id, destination: [x, y] }, tick).accepted) {
+        return [x, y];
+      }
+    }
+    return null;
   }
 
   private basePerimeter(base: BuildingEntity): Point[] {

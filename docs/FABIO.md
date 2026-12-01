@@ -1,0 +1,77 @@
+# O adversário "Fabio"
+
+`src/core/ai/FabioController.ts` é um adversário roteirizado a partir das respostas
+de um questionário sobre como o Fabio joga. Não aprende: serve de referência para
+testar e, depois, treinar a IA. Para jogar contra ele, abra o jogo com `?ia=fabio`
+(ou `tools/treino/JOGAR_CONTRA_FABIO.bat`).
+
+Ele usa os mesmos comandos do jogador, não recebe bônus e enxerga o que a tela do
+jogador mostraria.
+
+## O que ele faz
+
+- **Abertura:** casa, 3º operário, quartel, construtor (antes ou depois do 1º soldado), 2 soldados, 2ª casa.
+- **Economia:** divide ouro e madeira no começo; depois só um operário fica na madeira (até ~300) ou na pedra. Operários: 3, depois 6, depois 8.
+- **Prioridade:** com até 4 combatentes, tropas primeiro; acima disso, guarda recursos para construir.
+- **Tropas:** a sequência das 6 primeiras muda se ele já foi atacado; depois 1 ou 2 escudeiros e cerca de 2 soldados por arqueiro.
+- **Defesa:** 2 torres, barricadas à frente delas e da base, reparo imediato, operários recuam.
+- **Batedor:** percorre as bordas do mapa.
+- **Ataque:** em geral espera o primeiro ataque; sai com 6 ou 7 combatentes pelo centro, deixa um no meio, reforça em ondas ou em conta-gotas conforme a economia, mira primeiro os operários e recua quando vai perder todos. Nenhum ajuste de treino muda o tamanho mínimo dos grupos: o ataque só sai com 5 ou mais (sem contar o soldado do meio), o reforço só vai de 5 em diante, um ataque reduzido a 1 ou 2 volta para reagrupar, e ele não sai contra um exército visível bem maior.
+- **Variação:** a semente da partida decide os pontos em que ele descreveu mais de uma opção.
+
+## Limites conhecidos
+
+- A microgestão é mais simples que a de uma pessoa: o posicionamento usa a formação em bloco do jogo, sem ajustes durante a luta, e o recuo é de uma vez, não gradual.
+- No lado vermelho o mapa atrasa a descoberta de ouro e madeira, e ele rende bem menos que no azul.
+
+## Treino do Fabio contra ele mesmo
+
+`npm run train -- --fabio` (`tools/treino/TREINAR_FABIO.bat`). Só os valores de `FabioTuning` mudam; `FABIO_ORIGINAL` é o comportamento descrito acima e serve de régua. Além dos ajustes de números, o treino pode ligar o contra-ataque logo após uma defesa, o ataque a operários expostos, rotas pelo norte ou sul e mudar o espaçamento das barricadas.
+
+Cada candidato joga contra a campeã, o original e uma campeã anterior. Uma nova campeã precisa vencer a atual em partidas novas sem piorar contra o original e as anteriores.
+
+**Nota** (`src/training/fabio/score.ts`): derrota 0; empate de 0,05 a 0,30; vitória de 0,60 a 1,00. Dentro de cada faixa pesam: não sofrer ataques a operários e construções (30%), perder poucas tropas e não deixar recursos parados (20%), coletar mais que o adversário (20%), construções, com teto e sem contar barricadas (15%), abates (10%) e visão do mapa (5%). A duração não conta. Os pesos são uma tradução das respostas do questionário e podem ser ajustados.
+
+Limite: treinando contra si mesmo, o Fabio pode aprender coisas que só funcionam contra o próprio estilo. Jogar contra a campeã continua sendo o teste que vale.
+
+## Liga dos perfis
+
+`npm run train -- --liga` (`tools/treino/TREINAR_LIGA.bat`). Quatro pontos de partida (`src/training/fabio/profiles.ts`): Fabio, Economista, Muralha e Caçador. Os três novos foram escritos a partir das respostas e das partidas do jogador; não são estilos aprendidos de partidas reais.
+
+- **Rodízio** (`league.ts`): o Fabio começa líder. O desafiante tem até 5 gerações para evoluir contra o líder (peso 2) e um dos outros. Se falhar, o líder venceu e vem o próximo; depois dos três, a rodada recomeça.
+- **Troca de liderança:** quem vence o confronto direto em partidas novas (vitórias acima de 1,15 vez as derrotas, já com o peso de cada lado) assume. O novo líder passa a enfrentar os três. Isso permite ciclos (A vence B, que vence C, que vence A); a prova de fora mostra se houve progresso de verdade.
+- **Lado vermelho:** é o lado fraco e o que a IA usa contra o jogador. As partidas nele valem 60% (azul 40%) na nota de treino e na disputa decisiva. Ajustável com `--red-weight`; mudar o peso não apaga a liga salva.
+- O líder não muda enquanto lidera. Cada desafiante mantém o que aprendeu para a vez seguinte.
+- **Assinatura:** cada perfil novo tem limites em alguns valores, para os quatro não virarem o mesmo jogador. O Fabio é livre.
+- **Prova de fora:** a cada novo líder, partidas fixas contra a IA antiga, que não participa do treino.
+- As regras de grupo mínimo (5 no ataque, 5 no reforço) valem para todos.
+
+No jogo: `?ia=lider`, `?ia=liga-fabio`, `?ia=economista`, `?ia=muralha`, `?ia=cacador`.
+
+
+## Torres com arqueiro
+
+- Guarnece a torre quando sobra tropa para um grupo de ataque ou quando há inimigo a até 16 casas dela.
+- Com tudo calmo, tira o arqueiro se só falta ele para formar o grupo mínimo.
+- Compra um arqueiro para torre vazia só depois de ter 3 combatentes (forçar antes custava partidas).
+- Contra torre inimiga ocupada: com 4 ou mais (mais 1 por soldado guardando), derruba; com menos, sai do alcance.
+- Tropa que perde vida sem ver quem atira recua. Operários evitam coletar ao alcance de torre conhecida.
+- A IA antiga (`?ia=treinada` e o modo padrão) não guarnece torres.
+
+## Economia antes do exército
+
+Depois do quartel e do primeiro soldado, se ninguém atacou no último minuto, a IA chega a 6 operários antes do construtor e das próximas tropas. Medido com o líder da liga (40 partidas por linha, vitórias/derrotas/empates):
+
+| Adversário | Sem | Com |
+|---|---|---|
+| Ele mesmo sem a regra | — | 24/7/9 e 26/5/9 (dois conjuntos de sementes) |
+| Muralha | 23/16/1 e 22/15/3 | 25/5/10 e 29/5/6 |
+| Muralha com 200 moedas a mais | 0/40/0 | 12/28/0 |
+
+Crescer só depois da segunda casa piorou (14/26 contra ele mesmo). Uma estimativa de força dos exércitos (lei quadrática) foi testada para decidir ataque e recuo e não mudou os resultados; não entrou.
+
+## Quartel novo quando o exército enche
+
+Um quartel comporta 6 militares. Com um quartel só, o exército travava em cinco tropas mais o batedor, com moedas acumuladas, porque a lista de compras priorizava operários, casas e torres. Agora, com o exército no limite e um construtor vivo, o próximo quartel vem antes de qualquer outra compra (até `maxBarracks`).
+
+Medido em 40 partidas por adversário (seeds 500 a 519, os dois lados): empates caíram de 31 para 12 no total e a partida média ficou mais curta. Contra o líder: 19V/19D/2E (antes 14/14/12). Contra a Muralha: 21V/10D/9E (antes 14/11/15). Contra a IA antiga: 24V/15D/1E (antes 26/10/4), um pouco pior. A força geral ficou igual; o ganho é de partidas decididas, sem o impasse de um quartel só.

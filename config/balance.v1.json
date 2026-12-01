@@ -189,12 +189,79 @@
       "wood": 150,
       "stone": 100,
       "buildSeconds": 10,
+      "garrison": {
+        "unitKind": "archer",
+        "range": 6,
+        "damage": 6
+      },
       "civilianCapacity": 0,
       "militaryCapacity": 0,
       "repairRateHpPerSecond": 4,
       "repairCostPerSecond": {
         "wood": 2,
         "stone": 2
+      }
+    },
+    "village": {
+      "width": 4,
+      "height": 4,
+      "hp": 240,
+      "vision": 14,
+      "coins": 0,
+      "wood": 0,
+      "stone": 0,
+      "buildSeconds": 1,
+      "civilianCapacity": 0,
+      "militaryCapacity": 0,
+      "repairRateHpPerSecond": 4,
+      "repairCostPerSecond": {
+        "wood": 2,
+        "stone": 0
+      },
+      "tiers": {
+        "near": {
+          "hp": 240,
+          "shot": {
+            "damage": 3,
+            "range": 5,
+            "cooldownSeconds": 2.5
+          },
+          "income": {
+            "everySeconds": 10,
+            "coins": 20,
+            "wood": 10,
+            "stone": 6
+          },
+          "levy": {
+            "count": 4,
+            "restockSeconds": 20,
+            "kinds": [
+              "soldier"
+            ]
+          }
+        },
+        "center": {
+          "hp": 600,
+          "shot": {
+            "damage": 5,
+            "range": 6,
+            "cooldownSeconds": 2
+          },
+          "income": {
+            "everySeconds": 10,
+            "coins": 40,
+            "wood": 20,
+            "stone": 12
+          },
+          "levy": {
+            "count": 8,
+            "restockSeconds": 25,
+            "kinds": [
+              "soldier",
+              "archer"
+            ]
+          }
+        }
       }
     }
   }

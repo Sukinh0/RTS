@@ -63,6 +63,7 @@ export function dispatchGroupMove(
                 } else {
                   entity.attackMoveTarget = null;
                 }
+                simulation.garrisons.cancel(unitId);
                 simulation.engagements.cancel(unitId);
                 simulation.combat.cancel(unitId);
                 simulation.economy.cancel(unitId);
@@ -126,6 +127,7 @@ export function dispatchGroupMove(
               } else {
                 entity.attackMoveTarget = null;
               }
+              simulation.garrisons.cancel(unitId);
               simulation.engagements.cancel(unitId);
               simulation.combat.cancel(unitId);
               simulation.economy.cancel(unitId);

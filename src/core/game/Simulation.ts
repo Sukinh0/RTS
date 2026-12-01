@@ -13,10 +13,13 @@ import { EconomySystem, type TeamStock } from '../systems/EconomySystem';
 import { ConstructionSystem } from '../systems/ConstructionSystem';
 import { ProductionSystem } from '../systems/ProductionSystem';
 import { CombatSystem } from '../systems/CombatSystem';
+import { GarrisonSystem } from '../systems/GarrisonSystem';
+import { VillageSystem } from '../systems/VillageSystem';
 import { MarchEngagementSystem, findBlockingEnemyStructure } from '../systems/MarchEngagementSystem';
 import { FormationController } from '../formations/FormationController';
 import { DEFAULT_STRATEGY, type AIStrategy } from '../ai/AIStrategy';
-import { AIController } from '../ai/AIController';
+import { AIController, type TeamController } from '../ai/AIController';
+import { FabioController, type FabioTuning } from '../ai/FabioController';
 import type { Team } from '../../map/MapGrid';
 import { MatchStats, type MatchStatsSnapshot } from './MatchStats';
 
@@ -62,7 +65,25 @@ export class Simulation {
   readonly production = new ProductionSystem(this.entities, this.teams, this.fog);
   readonly combat: CombatSystem;
   readonly engagements = new MarchEngagementSystem(this);
-  readonly aiControllers = new Map<Team, AIController>();
+  readonly garrisons = new GarrisonSystem(this.entities, this.movement, (unit) => {
+    this.movement.cancel(unit.id);
+    this.formations.removeUnit(unit.id);
+    this.engagements.cancel(unit.id);
+    this.combat.cancel(unit.id);
+    for (const ai of this.aiControllers.values()) {
+      if (this.fog.isEntityVisible(ai.team, unit)) ai.memory.lastSeenEnemies.delete(unit.id);
+    }
+  });
+  readonly villages = new VillageSystem(
+    this.entities, this.teams,
+    (team, coins, wood, stone) => this.stats.collected(team, coins, wood, stone),
+    (unit) => {
+      this.fog.update();
+      const base = this.entities.get(`${unit.team}-base`);
+      if (base && base.category === 'building') dispatchGroupMove(this, unit.team, [unit.id], [base.x + (unit.team === 'blue' ? base.width + 2 : -2), base.y + 1]);
+    },
+  );
+  readonly aiControllers = new Map<Team, TeamController>();
   readonly stats = new MatchStats();
   result: GameResult | null = null;
 
@@ -80,6 +101,12 @@ export class Simulation {
         this.formations.handleUnitDeath(entity.id);
       }
       this.movement.cancel(entity.id);
+      this.garrisons.cancel(entity.id);
+      // The archer inside falls with the tower.
+      if (entity.category === 'building' && entity.garrison) {
+        this.stats.killed(entity.team as Team, entity.garrison.kind);
+        entity.garrison = null;
+      }
       this.economy.cancel(entity.id);
       this.construction.cancel(entity.id);
       this.production.cancel(entity.id);
@@ -88,7 +115,7 @@ export class Simulation {
         const winner: Team = entity.team === 'blue' ? 'red' : 'blue';
         const units = this.entities.all().filter((item) => item.category === 'unit');
         this.result = {
-          winner, loser: entity.team, elapsedTicks: this.clock.ticks,
+          winner, loser: entity.team as Team, elapsedTicks: this.clock.ticks,
           blueUnits: units.filter((item) => item.team === 'blue').length,
           redUnits: units.filter((item) => item.team === 'red').length,
           blueCoins: Math.round(this.teams.blue.coins),
@@ -101,6 +128,12 @@ export class Simulation {
         };
       }
     }, () => this.result !== null);
+    this.combat.setVillages({
+      shotOf: (village) => this.villages.shotOf(village),
+      fall: (village, team) => { this.villages.fall(village, team, this.clock.ticks); this.fog.update(); },
+    });
+    this.production.setFreeOfCapacity((id) => this.villages.isLevy(id));
+    this.villages.create(MAP_DEFINITION);
     this.production.setOnUnitSpawned((unit, _building, rally) => {
       dispatchGroupMove(this, unit.team, [unit.id], rally);
     });
@@ -112,15 +145,35 @@ export class Simulation {
   }
 
   get redAI(): AIController | undefined {
-    return this.aiControllers.get('red');
+    return this.strategyAI('red');
   }
 
   get blueAI(): AIController | undefined {
-    return this.aiControllers.get('blue');
+    return this.strategyAI('blue');
   }
 
-  enableAI(team: Team = 'red', strategy: Readonly<AIStrategy> = DEFAULT_STRATEGY): AIController {
-    const controller = new AIController(this, team, strategy);
+  private strategyAI(team: Team): AIController | undefined {
+    const controller = this.aiControllers.get(team);
+    return controller instanceof AIController ? controller : undefined;
+  }
+
+  /** The scripted opponent that plays like Fabio. */
+  enableFabio(
+    team: Team = 'red',
+    { tuning, intervalTicks, startDelayTicks }:
+    { tuning?: Readonly<FabioTuning>; intervalTicks?: number; startDelayTicks?: number } = {},
+  ): FabioController {
+    const controller = new FabioController(this, team, tuning, intervalTicks, startDelayTicks);
+    this.aiControllers.set(team, controller);
+    if (this.diagnostics.enabled) this.diagnostics.watch(controller, 'update', 'ai');
+    return controller;
+  }
+
+  enableAI(
+    team: Team = 'red', strategy: Readonly<AIStrategy> = DEFAULT_STRATEGY,
+    timing: { intervalTicks?: number; startDelayTicks?: number } = {},
+  ): AIController {
+    const controller = new AIController(this, team, strategy, timing.intervalTicks, timing.startDelayTicks);
     this.aiControllers.set(team, controller);
     if (this.diagnostics.enabled) this.diagnostics.watch(controller, 'update', 'ai');
     return controller;
@@ -185,6 +238,23 @@ export class Simulation {
 
   issueCommand(command: GameCommand): CommandResult {
     if (this.result) return { accepted: false, reason: 'game-over' };
+    if (command.type === 'village-choice') return this.villages.choose(command, this.clock.ticks);
+    if (command.type === 'ungarrison') {
+      const result = this.garrisons.leave(command);
+      if (result.accepted) this.fog.update();
+      return result;
+    }
+    if (command.type === 'garrison') {
+      const result = this.garrisons.issue(command, this.clock.ticks);
+      if (result.accepted) {
+        const unit = this.entities.get(command.unitId);
+        if (unit && unit.category === 'unit') unit.attackMoveTarget = null;
+        this.formations.removeUnit(command.unitId);
+        this.engagements.cancel(command.unitId);
+        this.combat.cancel(command.unitId);
+      }
+      return result;
+    }
     if (command.type === 'attack-move' || (command.type === 'move' && command.attackMove)) {
       return this.issueAttackMove(command);
     }
@@ -204,6 +274,7 @@ export class Simulation {
         if (entity && entity.category === 'unit') {
           entity.attackMoveTarget = null;
         }
+        this.garrisons.cancel(command.unitId);
         this.engagements.cancel(command.unitId);
         this.combat.cancel(command.unitId);
         this.economy.cancel(command.unitId);
@@ -219,6 +290,7 @@ export class Simulation {
         if (entity && entity.category === 'unit') {
           entity.attackMoveTarget = null;
         }
+        this.garrisons.cancel(command.unitId);
         this.engagements.cancel(command.unitId);
         this.combat.cancel(command.unitId);
         this.construction.cancel(command.unitId);
@@ -288,6 +360,7 @@ export class Simulation {
         if (entity && entity.category === 'unit') {
           entity.attackMoveTarget = null;
         }
+        this.garrisons.cancel(command.unitId);
         this.engagements.cancel(command.unitId);
         this.movement.cancel(command.unitId);
         this.economy.cancel(command.unitId);
@@ -331,6 +404,7 @@ export class Simulation {
 
     if (moveRes.accepted) {
       unit.attackMoveTarget = [x, y];
+      this.garrisons.cancel(command.unitId);
       this.engagements.cancel(command.unitId);
       this.combat.cancel(command.unitId);
       this.economy.cancel(command.unitId);
@@ -342,6 +416,7 @@ export class Simulation {
       const blocking = findBlockingEnemyStructure(this, unit, [x, y]);
       if (blocking) {
         unit.attackMoveTarget = [x, y];
+        this.garrisons.cancel(command.unitId);
         this.engagements.cancel(command.unitId);
         this.combat.cancel(command.unitId);
         this.economy.cancel(command.unitId);
@@ -358,6 +433,7 @@ export class Simulation {
     if (this.movement.update(this.clock.ticks) > 0) this.fog.update();
     const beforeEconomy = { blue: { ...this.teams.blue }, red: { ...this.teams.red } };
     this.economy.update(this.clock.ticks);
+    this.villages.update(this.clock.ticks);
     for (const team of ['blue', 'red'] as const) {
       this.stats.collected(team, this.teams[team].coins - beforeEconomy[team].coins,
         this.teams[team].wood - beforeEconomy[team].wood,
@@ -374,6 +450,7 @@ export class Simulation {
       }
     }
     this.production.update();
+    if (this.garrisons.update(this.clock.ticks)) this.fog.update();
     this.engagements.update(this.clock.ticks);
     this.formations.update(this.clock.ticks);
     this.combat.update(this.clock.ticks);

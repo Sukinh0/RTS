@@ -1,6 +1,7 @@
 import { BALANCE } from '../../config/balance';
 import { TICKS_PER_SECOND } from '../../config/runtime';
-import { MapGrid, type Point, type Team } from '../../map/MapGrid';
+import { MapGrid, type Owner, type Point, type Team } from '../../map/MapGrid';
+export type { Owner };
 
 export type UnitKind = keyof typeof BALANCE.units;
 export type BuildingKind = keyof typeof BALANCE.buildings;
@@ -30,8 +31,9 @@ export interface UnitEntity extends EntityBase {
   range: number;
 }
 
-export interface BuildingEntity extends EntityBase {
+export interface BuildingEntity extends Omit<EntityBase, 'team'> {
   category: 'building';
+  team: Owner;
   kind: BuildingKind;
   width: number;
   height: number;
@@ -39,6 +41,8 @@ export interface BuildingEntity extends EntityBase {
   buildProgressTicks: number;
   buildTotalTicks: number;
   rallyPoint: Point | null;
+  /** The archer inside a tower; it is off the map while there. */
+  garrison?: UnitEntity | null;
 }
 
 export type GameEntity = UnitEntity | BuildingEntity;
@@ -115,7 +119,7 @@ export class EntityStore {
     return unit;
   }
 
-  createBuilding(team: Team, kind: BuildingKind, x: number, y: number, underConstruction = false): BuildingEntity {
+  createBuilding(team: Owner, kind: BuildingKind, x: number, y: number, underConstruction = false): BuildingEntity {
     const config = BALANCE.buildings[kind];
     const counterKey = `${team}-${kind}`;
     const next = this.nextUnitSequence.get(counterKey) ?? 1;
@@ -139,6 +143,24 @@ export class EntityStore {
     this.map.occupyStructure(x, y, config.width, config.height, team);
     this.add(building);
     return building;
+  }
+
+  /** Gives a freshly created entity the id a map file or a test names it by. */
+  rename(id: string, newId: string): void {
+    const entity = this.byId.get(id);
+    if (!entity) throw new Error(`Unknown entity ${id}`);
+    if (id === newId) return;
+    if (this.byId.has(newId)) throw new Error(`Duplicate entity ID ${newId}`);
+    this.byId.delete(id);
+    entity.id = newId;
+    this.byId.set(newId, entity);
+    this.snapshot = null;
+    this.revision++;
+  }
+
+  /** Puts back a unit that had left the map, keeping its id and state. */
+  restoreUnit(unit: UnitEntity): void {
+    this.add(unit);
   }
 
   isAreaFreeForBuilding(x: number, y: number, width: number, height: number): boolean {
