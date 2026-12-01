@@ -83,6 +83,13 @@ verde com cruzes corre do centro à borda. Segue mostrando só os círculos do j
 - **Obras de melhoria:** três construtores com a animação de martelo do pacote, andaime aberto no meio e
   barra de progresso, sem a moldura amarela.
 
+## Tela de resultado
+
+Pedido: visual, com ícones, e pouco denso em números. `resultScreen.ts` mostra o duelo dos castelos (o
+vencedor coroado, o outro em ruínas com fumaça), a duração, três destaques (combate, exército e economia)
+e cinco barras de disputa com ícone. A tabela completa fica recolhida em "Ver todos os números". Os lados
+se chamam "Você" e "Inimigo", porque o time azul usa a arte amarela.
+
 ## Regras aprovadas
 
 - Cada povo precisa de um marco visual grande, legível de longe; pode redesenhar por cima das peças do
@@ -93,7 +100,6 @@ verde com cruzes corre do centro à borda. Segue mostrando só os círculos do j
 
 ## Lacunas
 
-- Tela de resultado.
 - Lista de produção de um pacote de arte próprio (ainda sem decisão de sair do Tiny Swords).
 
 ## Convivência com outras frentes
