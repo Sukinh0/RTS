@@ -111,11 +111,12 @@ export class MovementSystem {
         continue;
       }
 
-      // Check if destination is occupied by an ally
+      // A unit standing on the destination, ally or enemy, makes the march end beside it.
+      // Left pending next to an enemy, the order would also keep the unit from striking.
       let effectiveGoal: Point = [destX, destY];
       const occupier = this.entities.atCell(destX, destY);
       if (occupier && occupier.id !== entity.id) {
-        if (occupier.category === 'unit' && occupier.team === entity.team) {
+        if (occupier.category === 'unit') {
           const distToGoal = Math.max(Math.abs(entity.x - destX), Math.abs(entity.y - destY));
           if (distToGoal <= 1) {
             entity.moveTarget = null;
