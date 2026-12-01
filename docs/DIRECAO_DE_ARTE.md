@@ -47,27 +47,29 @@ PNG derivado é gravado. A roupa mantém a cor do time; os retratos do HUD usam 
 
 | Unidade | Folha base | Alterações |
 | --- | --- | --- |
-| Emboscador | Pawn com faca | pelagem cinza, orelhas, focinho, presa, óculos, marcas, cauda, lâmina enferrujada |
+| Emboscador | Pawn com faca | cabeça redesenhada de Orc e rato, projetada à frente: pelo cinza-esverdeado, presas, orelha rasgada, óculos, capuz de couro, trouxa de sucata, lenço do time, cauda e lâmina enferrujada |
 | Hipnotizador | Monk | pelagem violeta-escura, orelhas e cauda de lobo, olhos acesos |
-| Estrategista | Pawn | cabelo loiro, pele bronzeada, olhos verdes, estandarte do time |
+| Estrategista | Pawn | cabelo loiro, pele bronzeada, olhos verdes, diadema, capa verde, mapa enrolado e estandarte do time com o olho |
 
 A pintura se ancora no rosto (no Monk, no topo da cabeça). Se uma versão futura do pacote mudar a
 paleta e a cabeça não for encontrada, o quadro fica sem alteração. Sem o pacote, valem os marcadores
-desenhados por código. A aparência Raffitz ainda será revista.
+desenhados por código.
 
 ## Vilas e santuário
 
 `src/presentation/villageArt.ts` compõe a vila em tempo de execução com peças do pacote. O estado se lê
-pela silhueta; a bandeira (cor e emblema) diz a raça. O telhado segue a cor do time.
+pela silhueta (as peças próprias de cada povo, desenhadas por cima, ficam em `villageRaceArt.ts`); a bandeira (cor e emblema) diz a raça. O telhado segue a cor do time.
 
 | Estado | Desenho |
 | --- | --- |
 | Neutra | três casas cor de pedra, sem bandeira, contorno claro |
 | Tomada, sem escolha | três casas na cor do time e bandeira com "?" |
-| Aliada | campo de arco, casas e lanças fincadas |
-| Raffitz colonizada (Escavação) | boca de mina escorada na rocha, ouro e picareta |
+| Raffitz colonizada (Escavação) | guincho de mina com roldana sobre boca iluminada, carrinho de ouro, lampiões |
+| Raffitz aliada (Bando) | vigia torta com telhado de sucata, paliçada e lanças tortas |
 | Tengui colonizada (Santuário) | templo ao centro com lanternas violeta |
-| Puggnas colonizada (Tributo) | aldeia de pé com madeira e ouro empilhados |
+| Tengui aliada (Discípulos) | campo de arco, casas e lanças fincadas |
+| Puggnas colonizada (Tributo) | torre de comando com agulha, o olho no topo, estandartes, baús e moedas |
+| Puggnas aliada (Vassalos) | quartel com estandartes verdes, escudos e lanças |
 | Sem raça, colonizada | aldeia com um monte de ouro |
 
 O círculo de cura (`sanctuaryArt.ts`) tem borda violeta com chamas espirituais; a cada pulso uma onda
@@ -76,7 +78,8 @@ verde com cruzes corre do centro à borda. Segue mostrando só os círculos do j
 ## Lacunas, em ordem combinada
 
 1. **A seguir:** mina de vila, barricada, desenho das obras de melhoria e tela de resultado.
-2. **A rever:** visual dos Raffitz (emblema e Emboscador).
+2. **Regra aprovada:** cada povo precisa de um marco visual grande, legível de longe; pode redesenhar por
+   cima das peças do pacote. Os Tengui são a referência.
 
 ## Convivência com outras frentes
 

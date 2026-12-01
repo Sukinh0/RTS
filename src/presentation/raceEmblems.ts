@@ -22,13 +22,19 @@ const tails = [-100, -66, -34, 34, 66, 100]
 
 export const RACE_EMBLEMS: Record<Race, string> = {
   raffitz: frame('#9a501f',
-    '<circle cx="17" cy="21" r="9" fill="#8d8a7c"/><circle cx="47" cy="21" r="9" fill="#8d8a7c"/>'
-    + '<path d="M16 28Q18 15 32 15Q46 15 48 28L39 46Q32 56 25 46Z" fill="#a9a692"/>'
-    + '<path d="M13 28H51" fill="none" stroke-width="4"/>'
-    + '<circle cx="24" cy="29" r="7" fill="#f0b84a"/><circle cx="40" cy="29" r="7" fill="#f0b84a"/>'
-    + '<path d="M21 27l3-3M37 27l3-3" fill="none" stroke="#fff3c4"/>'
-    + '<path d="M28 44Q32 41 36 44L32 48Z" fill="#c9786a"/>'
-    + '<path d="M24 45L21 54L28 50ZM40 45L43 54L36 50Z" fill="#fff6dc"/>'),
+    // Big round rat ears (one torn), a snout, goggles and Orc tusks rising from a heavy jaw.
+    '<path d="M24 28C10 33 4 24 7 16C10 7 22 8 27 20Z" fill="#88966c"/>'
+    + '<path d="M40 28C54 33 60 24 57 17L52 17L55 12C49 7 40 10 37 20Z" fill="#88966c"/>'
+    + '<path d="M21 25C13 28 10 22 12 17C14 13 20 14 23 21ZM43 25C51 28 54 22 52 20L47 19L48 15C45 14 42 16 41 21Z" fill="#d98b7e" stroke="none"/>'
+    + '<path d="M17 32C17 21 24 17 32 17S47 21 47 32L45 45L48 49C42 57 22 57 16 49L19 45Z" fill="#a3b085"/>'
+    + '<path d="M29 17L30 11L33 15L36 11L36 18" fill="#5f6a48"/>'
+    + '<path d="M13 30H51" fill="none" stroke-width="4"/>'
+    + '<circle cx="24" cy="30" r="6.500" fill="#f0b84a"/><circle cx="40" cy="30" r="6.500" fill="#f0b84a"/>'
+    + '<path d="M21 28l3-3M37 28l3-3" fill="none" stroke="#fff3c4"/>'
+    + '<path d="M24 45C24 37 28 35 32 35S40 37 40 45Q32 51 24 45Z" fill="#c3cba6"/>'
+    + '<path d="M28 38Q32 35 36 38L32 43Z" fill="#d1756a"/>'
+    + '<path d="M24 43L10 40M24 46L11 49M40 43L54 40M40 46L53 49" fill="none" stroke="#fff6dc" stroke-width="1.200"/>'
+    + '<path d="M22 52L19 39Q27 44 28 52ZM42 52L45 39Q37 44 36 52Z" fill="#fff6dc"/>'),
   tengui: frame('#644488',
     '<circle cx="32" cy="22" r="13" fill="#f6dc72" stroke="none"/>'
     + tails
