@@ -67,7 +67,8 @@ describe('mapa de uma partida', () => {
         const { base: corner, workers } = definition.teamStarts[team];
         for (let y = 0; y < map.height; y += 1) for (let x = 0; x < map.width; x += 1) {
           if (rectGap(rectAt(corner), { x, y, width: 1, height: 1 }) <= SPAWN_RULES.clearingRadius) {
-            expect(map.cellAt(x, y)!.terrain).toBe('plain');
+            // A clareira limpa o terreno, mas nunca abre buraco no mar.
+            expect(['plain', 'water']).toContain(map.cellAt(x, y)!.terrain);
           }
         }
         const steps = walkDistances(map, workers[0], SPAWN_RULES.resourceWalk);
@@ -170,7 +171,8 @@ describe('vilas sorteadas', () => {
       }
     }
     // A central usa o comprimento da linha; as laterais, quase toda a altura que a regra permite.
-    expect(rows.center.size).toBeGreaterThan(170);
+    // O mar tira parte das alturas em algumas versões.
+    expect(rows.center.size).toBeGreaterThan(150);
     expect(rows.blue.size).toBeGreaterThan(150);
   }, 120_000);
 

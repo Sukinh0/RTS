@@ -1,11 +1,12 @@
 import { BALANCE } from '../config/balance';
 import { SeededRng } from '../core/game/SeededRng';
 import { MapGrid, type MapDefinition, type Point, type Team } from './MapGrid';
+import { waterForSeed, withWater, type WaterVariant } from './waterMaps';
 
 /**
  * Onde as coisas nascem em cada partida. Nada aqui depende de uma coordenada do mapa:
  * as posições saem de regras aplicadas ao terreno vigente, então mudar o terreno não
- * exige mexer em código.
+ * exige mexer em código. A água e o terreno em volta dela vêm da versão sorteada (waterMaps).
  *
  * Cada lado tem POOL_SIZE posições prontas (cada uma é uma semente própria). A semente da
  * partida sorteia uma de cada lado, de forma independente.
@@ -17,6 +18,8 @@ export const SPAWN_RULES = {
   verticalMargin: 12,
   /** Terreno limpo ao redor da base, em células. */
   clearingRadius: 10,
+  /** Distância mínima, em células, entre a base e o mar. */
+  waterGap: 6,
   /** Madeira e pedra precisam estar a esta caminhada do primeiro operário. */
   resourceWalk: 45,
 } as const;
@@ -37,6 +40,8 @@ export const VILLAGE_RULES = {
   baseGap: 20,
   /** Terreno limpo ao redor da vila, para ela poder nascer em qualquer altura. */
   clearingRadius: 4,
+  /** Chão seco em volta da vila: a limpeza não remove o mar. */
+  waterGap: 1,
 } as const;
 
 /**
@@ -107,12 +112,38 @@ export function walkDistances(map: MapGrid, from: Point, limit = Infinity): Int3
   return steps;
 }
 
+const seaCache = new WeakMap<string[], Uint8Array>();
+
+/** No sea inside a rectangle grown by `ring` cells. */
+export function isDry(definition: MapDefinition, rect: Rect, ring: number): boolean {
+  const rows = definition.water;
+  if (!rows) return true;
+  let sea = seaCache.get(rows);
+  if (!sea) {
+    seaCache.set(rows, sea = new Uint8Array(definition.width * definition.height));
+    for (let y = 0; y < rows.length; y += 1) {
+      for (const run of rows[y] ? rows[y].split(',') : []) {
+        const [from, to] = run.split('-').map(Number);
+        sea.fill(1, y * definition.width + from, y * definition.width + to + 1);
+      }
+    }
+  }
+  for (let y = Math.max(0, rect.y - ring); y < Math.min(definition.height, rect.y + rect.height + ring); y += 1) {
+    for (let x = Math.max(0, rect.x - ring); x < Math.min(definition.width, rect.x + rect.width + ring); x += 1) {
+      if (sea[y * definition.width + x]) return false;
+    }
+  }
+  return true;
+}
+
 /** A start is only good when most of the open map can be walked to from it. */
 function opensToTheMap(definition: MapDefinition, team: Team, base: Point): boolean {
   const other: Team = team === 'blue' ? 'red' : 'blue';
   // The other base goes to a spot far from this one just so the grid can be built.
-  const spare: Point = [team === 'blue' ? definition.width - BASE.width - 1 : 1,
-    base[1] < definition.height / 2 ? definition.height - BASE.height - 2 : 2];
+  const spareX = team === 'blue' ? definition.width - BASE.width - 1 : 1;
+  const rows = [definition.height - BASE.height - 2, 2, 50, 100, 150, 25, 75, 125, 175];
+  if (base[1] >= definition.height / 2) [rows[0], rows[1]] = [rows[1], rows[0]];
+  const spare: Point = [spareX, rows.find((y) => isDry(definition, baseRect([spareX, y]), 1)) ?? rows[0]];
   const grid = new MapGrid({
     ...definition,
     teamStarts: { [team]: startFor(team, base), [other]: startFor(other, spare) } as MapDefinition['teamStarts'],
@@ -154,7 +185,7 @@ export function spawnPoint(definition: MapDefinition, team: Team, index: number)
       ? between(Math.floor(top + slice * sliceHeight), Math.floor(top + (slice + 1) * sliceHeight) - 1)
       : between(top, bottom);
     const base: Point = [team === 'blue' ? depth : definition.width - BASE.width - depth, y];
-    if (opensToTheMap(definition, team, base)) {
+    if (isDry(definition, baseRect(base), SPAWN_RULES.waterGap) && opensToTheMap(definition, team, base)) {
       cache.set(key, base);
       return base;
     }
@@ -189,7 +220,7 @@ const villageRect = ({ x, y }: { x: number; y: number }): Rect => ({ x, y, width
 
 /** Draws the five villages after the bases: two on each side and one on the dividing line. */
 function placeVillages(definition: MapDefinition, seed: number): MapDefinition {
-  const { perSide, sideFrom, sideEnd, edgeMargin, sameSideMinGap, sameSideMaxGap, baseGap, clearingRadius } = VILLAGE_RULES;
+  const { perSide, sideFrom, sideEnd, edgeMargin, sameSideMinGap, sameSideMaxGap, baseGap, clearingRadius, waterGap } = VILLAGE_RULES;
   const rng = new SeededRng((Math.imul(seed ^ (seed >>> 13), 0x5bd1e995) ^ 0x7111a) >>> 0);
   const between = (min: number, max: number) => min + Math.floor(rng.next() * (max - min + 1));
   const height = () => between(edgeMargin, definition.height - edgeMargin - VILLAGE.height);
@@ -205,7 +236,8 @@ function placeVillages(definition: MapDefinition, seed: number): MapDefinition {
   const draw = (pick: () => Array<{ x: number; y: number }>, valid: (spots: Array<{ x: number; y: number }>) => boolean) => {
     for (let attempt = 0; attempt < 2000; attempt += 1) {
       const spots = pick();
-      if (spots.every(farFromBases) && valid(spots) && reachable(spots)) return spots;
+      if (spots.every((spot) => farFromBases(spot) && isDry(definition, villageRect(spot), waterGap))
+        && valid(spots) && reachable(spots)) return spots;
     }
     throw new Error('No room for a village');
   };
@@ -311,15 +343,18 @@ function guaranteeResources(definition: MapDefinition, seed: number): MapDefinit
   return { ...definition, startPatches };
 }
 
-/** The map of one match: the same seed always gives the same map. */
-export function layoutForSeed(definition: MapDefinition, seed: number): MapDefinition {
+/**
+ * The map of one match: the same seed always gives the same map. `water` forces one water
+ * version; left out, the seed draws it. The terrain, mines and villages written in the file
+ * belong to the fixed test scenario only.
+ */
+export function layoutForSeed(definition: MapDefinition, seed: number, water: WaterVariant = waterForSeed(seed)): MapDefinition {
+  const terrain = withWater(definition, water);
   const picked = spawnIndices(seed);
-  const blue = spawnPoint(definition, 'blue', picked.blue);
-  const red = spawnPoint(definition, 'red', picked.red);
+  const blue = spawnPoint(terrain, 'blue', picked.blue);
+  const red = spawnPoint(terrain, 'red', picked.red);
   const withBases: MapDefinition = {
-    ...definition,
-    // The mines and villages written in the file belong to the fixed test scenario only.
-    terrainPatches: definition.terrainPatches.filter((patch) => patch.terrain !== 'mine'),
+    ...terrain,
     teamStarts: { blue: startFor('blue', blue), red: startFor('red', red) },
     clearings: [blue, red].map((base) => ({ ...baseRect(base), radius: SPAWN_RULES.clearingRadius })),
   };

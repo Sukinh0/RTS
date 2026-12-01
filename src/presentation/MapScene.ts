@@ -229,6 +229,8 @@ function chooseMapLayout(search: string): number {
   const asked = new URLSearchParams(search).get('mapa');
   const fallback = import.meta.env.VITE_MAP_LAYOUT === 'fixo' ? 'fixo' : 'sorteado';
   mapLayout.mode = (asked ?? fallback) === 'fixo' ? 'fixed' : 'random';
+  // ?agua=3C opens one water version for playtests; without it the seed draws one.
+  mapLayout.water = new URLSearchParams(search).get('agua') ?? undefined;
   return resolveMatchSeed(search);
 }
 

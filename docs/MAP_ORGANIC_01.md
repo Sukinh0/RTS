@@ -39,6 +39,9 @@ Há sete manchas de pedra, aproximadamente centradas em `[42, 70]`, `[28, 127]`,
 
 ## Geografia e rotas
 
+> A geografia abaixo descreve o cenário fixo dos testes. Nas partidas, a água, a floresta, a pedra e as
+> montanhas vêm de uma das 18 versões de água (veja `CONTRATO_MAPA.md`).
+
 - Lagos pequenos e médios, braços de água interrompidos e margens irregulares ficam espalhados entre norte, oeste, centro-leste e sul.
 - Maciços rochosos aparecem em bolsões e cadeias curtas, sem formar uma muralha contínua entre as bases.
 - Grandes campos permanecem abertos para exércitos, formações e flanqueamento.

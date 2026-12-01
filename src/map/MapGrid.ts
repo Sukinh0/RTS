@@ -27,6 +27,13 @@ export interface MapDefinition {
   }>;
   /** Ground turned plain around a rectangle (a starting base), after the terrain patches. */
   clearings?: Array<{ x: number; y: number; width: number; height: number; radius: number }>;
+  /**
+   * Sea of one match, one entry per row with runs such as "10-24,90-101". Painted after the
+   * clearings, so that no base or village ever carves a hole in it.
+   */
+  water?: string[];
+  /** Which water version the match drew, such as "3C". */
+  waterId?: string;
   /** Patches added for one match; they only cover plain ground. */
   startPatches?: MapDefinition['terrainPatches'];
 }
@@ -112,6 +119,7 @@ export class MapGrid {
     }
 
     for (const clearing of definition.clearings ?? []) this.clearGround(clearing);
+    if (definition.water) this.paintWater(definition.water);
     for (const patch of definition.startPatches ?? []) {
       this.paintPatch(patch, TERRAINS.indexOf(patch.terrain), true);
     }
@@ -231,6 +239,18 @@ export class MapGrid {
         this.terrain[this.index(col, row)] = code;
       }
     }
+  }
+
+  private paintWater(rows: string[]): void {
+    const code = TERRAINS.indexOf('water');
+    if (rows.length !== this.height) throw new Error('Invalid water rows');
+    rows.forEach((row, y) => {
+      for (const run of row ? row.split(',') : []) {
+        const [from, to] = run.split('-').map(Number);
+        if (!this.contains(from, y) || !this.contains(to, y) || to < from) throw new Error('Invalid water run');
+        this.terrain.fill(code, this.index(from, y), this.index(to, y) + 1);
+      }
+    });
   }
 
   private clearGround({ x, y, width, height, radius }: NonNullable<MapDefinition['clearings']>[number]): void {
