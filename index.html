@@ -124,7 +124,7 @@
       <p id="ai-debug" hidden>Debug IA: aguardando ciclo de decisão.</p>
     </aside>
     <section id="game-result" role="dialog" aria-modal="true" aria-labelledby="result-title" hidden>
-      <div class="result-card"><h1 id="result-title"></h1><p id="result-summary"></p><p id="result-duration"></p><div class="result-table-wrap"><table id="result-stats"><thead><tr><th scope="col">Indicador</th><th scope="col">Azul</th><th scope="col">Vermelho</th></tr></thead><tbody></tbody></table></div><p class="result-note">Produção e coleta contam apenas o que foi concluído durante a partida; o saldo inicial aparece em “restante”.</p><p class="result-note">Arte: Tiny Swords, de Pixel Frog.</p><button id="restart-game" type="button">Jogar novamente</button></div>
+      <div class="result-card"><h1 id="result-title"></h1><p id="result-summary"></p><div id="result-visual"></div><details class="result-details"><summary>Ver todos os números</summary><div class="result-table-wrap"><table id="result-stats"><thead><tr><th scope="col">Indicador</th><th scope="col">Você</th><th scope="col">Inimigo</th></tr></thead><tbody></tbody></table></div><p class="result-note">Produção e coleta contam apenas o que foi concluído durante a partida; o saldo inicial aparece em “restante”.</p></details><p class="result-note">Arte: Tiny Swords, de Pixel Frog.</p><button id="restart-game" type="button">Jogar novamente</button></div>
     </section>
     <script type="module" src="/src/main.ts"></script>
   </body>

@@ -22,6 +22,7 @@ import { openRacePicker, shouldAskRace, wantedRace } from './racePicker';
 import { buildingCost, buildingSight, raceOf, RACE_CONFIG, RACE_NAMES, unitCost, unitMaxHp, uniqueUnitOf, type Race } from '../core/races/races';
 import type { UpgradeKind } from '../core/races/VillageUpgradeSystem';
 import { villageTexture } from './villageArt';
+import { renderResult } from './resultScreen';
 import { mineTexture, scaffoldTexture, WORKS_SCALE } from './worksArt';
 import { drawSanctuary } from './sanctuaryArt';
 import { CLICK_SLOP, pickEntity } from './pointerPicking';
@@ -1846,12 +1847,23 @@ export class MapScene extends Phaser.Scene {
     }
     const title = document.querySelector('#result-title');
     const summary = document.querySelector('#result-summary');
-    const duration = document.querySelector('#result-duration');
     const stats = document.querySelector('#result-stats tbody');
     const panel = document.querySelector('#game-result');
     if (title) title.textContent = victory ? 'Vitória!' : 'Derrota';
     if (summary) summary.textContent = victory ? 'Você destruiu a base inimiga.' : 'Sua base foi destruída.';
-    if (duration) duration.textContent = `Duração: ${Math.floor(result.elapsedTicks / TICKS_PER_SECOND / 60)}m ${String(Math.floor(result.elapsedTicks / TICKS_PER_SECOND) % 60).padStart(2, '0')}s`;
+    const visualReport = document.querySelector<HTMLElement>('#result-visual');
+    if (visualReport) {
+      const seconds = Math.floor(result.elapsedTicks / TICKS_PER_SECOND);
+      renderResult(visualReport, {
+        winner: result.winner,
+        stats: result.stats,
+        races: {
+          blue: raceOf(this.simulation.races, 'blue'),
+          red: raceOf(this.simulation.races, 'red'),
+        },
+        duration: `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`,
+      });
+    }
     if (stats) {
       stats.replaceChildren();
       const entries = [
