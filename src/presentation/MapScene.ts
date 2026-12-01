@@ -17,6 +17,8 @@ import { BarricadeTopology } from './BarricadeTopology';
 import { registerBarricadeTextures } from './BarricadeVisuals';
 import { TooltipManager } from './TooltipManager';
 import { resolveMatchSeed } from './matchSeed';
+import { openRacePicker, shouldAskRace, wantedRace } from './racePicker';
+import { buildingCost, buildingSight, raceOf, RACE_NAMES, unitCost, unitMaxHp, type Race } from '../core/races/races';
 import { CLICK_SLOP, pickEntity } from './pointerPicking';
 import { TOWER_GARRISON } from '../core/systems/GarrisonSystem';
 import { recordMatch } from '../recording/MatchRecorder';
@@ -318,6 +320,25 @@ export class MapScene extends Phaser.Scene {
     });
   }
 
+  /** The player's race is set before the first tick; the AI always plays without one. */
+  private chooseRace(): void {
+    const pick = (race: Race | null) => {
+      this.simulation.setRace('blue', race);
+      this.visualFog.setSightRule((building, radius) => buildingSight(raceOf(this.simulation.races, building.team), radius));
+      this.simulation.gameSpeed = 1;
+      document.querySelector('#game')?.setAttribute('data-player-race', race ?? 'none');
+      const label = document.querySelector('#team-race');
+      if (label) label.textContent = race ? RACE_NAMES[race] : '';
+    };
+    if (!shouldAskRace(window.location.search, navigator.webdriver)) {
+      pick(wantedRace(window.location.search) ?? null);
+      return;
+    }
+    this.simulation.gameSpeed = 0;
+    const close = openRacePicker(pick);
+    this.events.once('shutdown', close);
+  }
+
   private showOpponentBadge(text: string): void {
     const badge = document.createElement('div');
     badge.id = 'trained-ai-badge';
@@ -341,6 +362,7 @@ export class MapScene extends Phaser.Scene {
     if (this.fabio) this.enableFabio();
     if (this.trainedFabio) this.enableTrainedFabio();
     if (this.leagueProfile) this.enableLeagueOpponent(this.leagueProfile);
+    this.chooseRace();
     if (__RTS_RECORD__) this.startRecording();
     if (new URLSearchParams(window.location.search).has('perf')) this.events.once('create', () => this.installDiagnostics());
     const worldWidth = this.map.width * CELL_SIZE;
@@ -533,8 +555,9 @@ export class MapScene extends Phaser.Scene {
           }
 
           const count = this.barricadeLineCells.length;
-          const woodCost = count * BALANCE.buildings.barricade.wood;
-          const stoneCost = count * (BALANCE.buildings.barricade.stone ?? 0);
+          const piece = buildingCost(this.simulation.races.blue, 'barricade');
+          const woodCost = count * piece.wood;
+          const stoneCost = count * piece.stone;
           const fb = document.querySelector('#command-feedback');
           if (fb) {
             if (this.barricadeDragStart) {
@@ -553,9 +576,10 @@ export class MapScene extends Phaser.Scene {
         const gy = Math.floor(world.y / CELL_SIZE);
         const { kind, width, height } = this.placementMode;
         const config = BALANCE.buildings[kind];
+        const cost = buildingCost(this.simulation.races.blue, kind);
         const stock = this.simulation.teams.blue;
         let valid = this.simulation.entities.isAreaFreeForBuilding(gx, gy, width, height)
-          && stock.coins >= config.coins && stock.wood >= config.wood && stock.stone >= ((config as { stone?: number }).stone ?? 0);
+          && stock.coins >= cost.coins && stock.wood >= cost.wood && stock.stone >= cost.stone;
         const base = this.simulation.entities.get('blue-base');
         let outOfBuildRange = false;
         if (base && base.category === 'building') {
@@ -585,15 +609,16 @@ export class MapScene extends Phaser.Scene {
         const ghostCenterPxY = (gy + height / 2) * CELL_SIZE;
         this.placementGhostGraphics.lineStyle(1, valid ? 0x44dd88 : 0xdd4444, 0.35);
         if (this.placementMode.kind === 'tower') {
-          const halfSpan = 9;
+          const halfSpan = buildingSight(this.simulation.races.blue, 9);
           this.placementGhostGraphics.strokeRect(
             (gx - halfSpan) * CELL_SIZE,
             (gy - halfSpan) * CELL_SIZE,
-            20 * CELL_SIZE,
-            20 * CELL_SIZE,
+            (width + halfSpan * 2) * CELL_SIZE,
+            (height + halfSpan * 2) * CELL_SIZE,
           );
         } else {
-          this.placementGhostGraphics.strokeCircle(ghostCenterPxX, ghostCenterPxY, config.vision * CELL_SIZE);
+          this.placementGhostGraphics.strokeCircle(ghostCenterPxX, ghostCenterPxY,
+            buildingSight(this.simulation.races.blue, config.vision) * CELL_SIZE);
         }
         this.placementGhostGraphics.fillStyle(valid ? 0x44dd88 : 0xdd4444, 0.35);
         this.placementGhostGraphics.fillRect(gx * CELL_SIZE, gy * CELL_SIZE, width * CELL_SIZE, height * CELL_SIZE);
@@ -2617,21 +2642,22 @@ export class MapScene extends Phaser.Scene {
         const centerX = (entity.x + entity.width / 2) * CELL_SIZE;
         const centerY = (entity.y + entity.height / 2) * CELL_SIZE;
         if (entity.kind === 'tower') {
-          const halfSpan = 9;
+          const halfSpan = buildingSight(this.simulation.races.blue, 9);
+          const span = entity.width + halfSpan * 2;
           const minX = entity.x - halfSpan;
           const minY = entity.y - halfSpan;
           this.selectionGraphics.lineStyle(1.5, 0x38bdf8, 0.6);
           this.selectionGraphics.strokeRect(
             minX * CELL_SIZE, minY * CELL_SIZE,
-            20 * CELL_SIZE, 20 * CELL_SIZE,
+            span * CELL_SIZE, span * CELL_SIZE,
           );
           this.selectionGraphics.fillStyle(0x38bdf8, 0.05);
           this.selectionGraphics.fillRect(
             minX * CELL_SIZE, minY * CELL_SIZE,
-            20 * CELL_SIZE, 20 * CELL_SIZE,
+            span * CELL_SIZE, span * CELL_SIZE,
           );
         } else {
-          const radius = BALANCE.buildings[entity.kind].vision;
+          const radius = buildingSight(this.simulation.races.blue, BALANCE.buildings[entity.kind].vision);
           this.selectionGraphics.lineStyle(1.5, 0x9bdbff, 0.35);
           this.selectionGraphics.strokeCircle(centerX, centerY, radius * CELL_SIZE);
         }
@@ -3134,7 +3160,8 @@ export class MapScene extends Phaser.Scene {
     for (const [id, item] of Object.entries(unitDetails)) {
       const button = actionBar.querySelector<HTMLButtonElement>(`#${id}`);
       if (!button) continue;
-      const stats = BALANCE.units[item.kind];
+      const race = this.simulation.races.blue;
+      const stats = { ...BALANCE.units[item.kind], ...unitCost(race, item.kind), hp: unitMaxHp(race, item.kind) };
       button.dataset.tooltipTitle = LABELS[item.kind];
       button.dataset.tooltipDescription = `${item.description} Vida ${stats.hp}; dano ${stats.damage}; alcance ${stats.range}; movimento ${stats.movement}; visão ${stats.vision}. Custa ${stats.coins} ouro; treino ${stats.productionSeconds}s.`;
       const cost = costBadges(stats.coins, stats.wood, 0);
@@ -3147,7 +3174,7 @@ export class MapScene extends Phaser.Scene {
     for (const [id, item] of Object.entries(buildingDetails)) {
       const button = actionBar.querySelector<HTMLButtonElement>(`#${id}`);
       if (!button) continue;
-      const stats = BALANCE.buildings[item.kind];
+      const stats = { ...BALANCE.buildings[item.kind], ...buildingCost(this.simulation.races.blue, item.kind) };
       button.dataset.tooltipTitle = LABELS[item.kind];
       button.dataset.tooltipDescription = `${item.description} Custa ${resourceCost(stats.coins, stats.wood, stats.stone)}; construção ${stats.buildSeconds}s.`;
       button.append(costBadges(stats.coins, stats.wood, stats.stone));

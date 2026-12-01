@@ -38,6 +38,13 @@ const GATHER_SEARCH = 16;
 export class EconomySystem {
   private readonly tasks = new Map<string, WorkerTask>();
 
+  private speedRule: (team: Team) => number = () => 1;
+
+  /** How fast a side's workers mine and gather; walking is not affected. */
+  setSpeedRule(rule: (team: Team) => number): void {
+    this.speedRule = rule;
+  }
+
   constructor(
     private readonly entities: EntityStore,
     private readonly movement: MovementSystem,
@@ -113,7 +120,7 @@ export class EconomySystem {
       worker.cooldownUntilTick = tick + Math.round(worker.cooldownSeconds * TICKS_PER_SECOND);
     }
     task.progressTicks += 1;
-    if (task.progressTicks >= BALANCE.economy.mine.cycleSeconds * TICKS_PER_SECOND) {
+    if (task.progressTicks >= Math.round(BALANCE.economy.mine.cycleSeconds * TICKS_PER_SECOND / this.speedRule(worker.team))) {
       this.stocks[worker.team].coins += Math.floor(BALANCE.economy.mine.coinsPerCycle);
       task.progressTicks = 0;
     }
@@ -159,10 +166,14 @@ export class EconomySystem {
       }
       task.progressTicks += 1;
       if (task.progressTicks % TICKS_PER_SECOND === 0) {
+        // Fractional rates add up over the seconds: 2.5 a second hands out 2, then 3.
+        const rate = gatherPerSecond * this.speedRule(worker.team);
+        const seconds = task.progressTicks / TICKS_PER_SECOND;
+        const gained = Math.floor(rate * seconds) - Math.floor(rate * (seconds - 1));
         if (task.resourceKind === 'stone') {
-          worker.carriedStone = Math.min(capacity, worker.carriedStone + Math.floor(gatherPerSecond));
+          worker.carriedStone = Math.min(capacity, worker.carriedStone + gained);
         } else {
-          worker.carriedWood = Math.min(capacity, worker.carriedWood + Math.floor(gatherPerSecond));
+          worker.carriedWood = Math.min(capacity, worker.carriedWood + gained);
         }
       }
       const currentCarried = task.resourceKind === 'stone' ? worker.carriedStone : worker.carriedWood;

@@ -56,7 +56,7 @@ export function recordMatch(simulation: Simulation, player: Team, { write, info 
   const start = () => {
     if (started) return;
     started = true;
-    emit({ t: 'inicio', versao: RECORDING_VERSION, semente: simulation.seed, jogador: player, ticksPorSegundo: TICKS_PER_SECOND, ...info });
+    emit({ t: 'inicio', versao: RECORDING_VERSION, semente: simulation.seed, jogador: player, ticksPorSegundo: TICKS_PER_SECOND, racas: { azul: simulation.races.blue, vermelho: simulation.races.red }, ...info });
     snapshot();
   };
 

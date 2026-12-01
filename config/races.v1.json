@@ -1,0 +1,15 @@
+{
+  "note": "Valores iniciais das raças, para ajustar nos playtests. Sem raça, nada daqui se aplica.",
+  "raffitz": {
+    "economyMultiplier": 1.25
+  },
+  "tengui": {
+    "toughKinds": ["soldier", "archer", "shieldbearer", "scout"],
+    "hpMultiplier": 1.2,
+    "costMultiplier": 1.2
+  },
+  "puggnas": {
+    "buildingCostMultiplier": 0.75,
+    "buildingVisionMultiplier": 1.25
+  }
+}

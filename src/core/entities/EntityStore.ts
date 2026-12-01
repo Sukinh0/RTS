@@ -69,6 +69,9 @@ export class EntityStore {
   revision = 0;
   spatialRevision = 0;
 
+  /** Rules that shape a unit as it enters the map, such as its side's race. */
+  onUnitCreated: (unit: UnitEntity) => void = () => {};
+
   constructor(readonly map: MapGrid) {
     for (const team of ['blue', 'red'] as const) {
       const start = map.definition.teamStarts[team];
@@ -114,6 +117,7 @@ export class EntityStore {
       cooldownSeconds: config.cooldownSeconds, cooldownUntilTick: 0, moveTarget: null, attackMoveTarget: null, carriedWood: 0, carriedStone: 0,
       damage: config.damage, range: config.range,
     };
+    this.onUnitCreated(unit);
     this.add(unit);
     this.nextUnitSequence.set(counterKey, next + 1);
     return unit;

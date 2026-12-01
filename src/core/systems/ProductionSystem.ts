@@ -41,6 +41,12 @@ export class ProductionSystem {
   private onUnitProduced?: (unit: UnitEntity) => void;
   instantProduction = false;
 
+  private costRule: (team: Team, kind: UnitKind) => { coins: number; wood: number } = (_team, kind) => BALANCE.units[kind];
+
+  setCostRule(rule: ProductionSystem['costRule']): void {
+    this.costRule = rule;
+  }
+
   constructor(
     private readonly entities: EntityStore,
     private readonly stocks: TeamStock,
@@ -187,12 +193,13 @@ export class ProductionSystem {
     }
 
     const unitConfig = BALANCE.units[command.unitKind];
+    const cost = this.costRule(command.team, command.unitKind);
     const stock = this.stocks[command.team];
-    if (stock.coins < unitConfig.coins) return { accepted: false, reason: 'insufficient-coins' };
-    if (stock.wood < unitConfig.wood) return { accepted: false, reason: 'insufficient-wood' };
+    if (stock.coins < cost.coins) return { accepted: false, reason: 'insufficient-coins' };
+    if (stock.wood < cost.wood) return { accepted: false, reason: 'insufficient-wood' };
 
-    stock.coins -= unitConfig.coins;
-    stock.wood -= unitConfig.wood;
+    stock.coins -= cost.coins;
+    stock.wood -= cost.wood;
 
     const totalTicks = Math.round(unitConfig.productionSeconds * TICKS_PER_SECOND);
     const item: ProductionItem = {

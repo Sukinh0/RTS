@@ -21,6 +21,7 @@ import { DEFAULT_STRATEGY, type AIStrategy } from '../ai/AIStrategy';
 import { AIController, type TeamController } from '../ai/AIController';
 import { FabioController, type FabioTuning } from '../ai/FabioController';
 import type { Team } from '../../map/MapGrid';
+import { applyRaceToUnit, buildingCost, buildingSight, economyMultiplier, raceOf, unitCost, type Race, type TeamRaces } from '../races/races';
 import { MatchStats, type MatchStatsSnapshot } from './MatchStats';
 
 export interface GameResult {
@@ -86,9 +87,22 @@ export class Simulation {
   readonly aiControllers = new Map<Team, TeamController>();
   readonly stats = new MatchStats();
   result: GameResult | null = null;
+  readonly races: TeamRaces = { blue: null, red: null };
+
+  /** A side picks its race before the match starts. */
+  setRace(team: Team, race: Race | null): void {
+    if (this.clock.ticks > 0) throw new Error('A race can only be chosen before the match starts');
+    this.races[team] = race;
+    this.fog.update();
+  }
 
   constructor(readonly seed: number, enableRedAI = false) {
     this.map.diagnostics = this.diagnostics;
+    this.entities.onUnitCreated = (unit) => applyRaceToUnit(unit, this.races[unit.team]);
+    this.fog.setSightRule((owner, radius) => buildingSight(raceOf(this.races, owner), radius));
+    this.economy.setSpeedRule((team) => economyMultiplier(this.races[team]));
+    this.construction.setCostRule((team, kind) => buildingCost(this.races[team], kind));
+    this.production.setCostRule((team, kind) => unitCost(this.races[team], kind));
     this.rng = new SeededRng(seed);
     this.formations = new FormationController(this);
     this.movement.setSpeedLimitProvider((unit) => this.formations.getEffectiveSpeed(unit));

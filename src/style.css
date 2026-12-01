@@ -1431,3 +1431,11 @@ html:not(.has-hud-art) .cost::before { content: attr(data-glyph); width: auto; h
 }
 #bottom-command-hud #action-bar { padding-top: 16px; }
 #hud #action-bar .queue-info { left: auto; width: auto; max-width: calc(100% - 90px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Race choice, shown before the match starts. */
+#race-picker { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: #0b0f14e6; }
+#race-picker .race-card { display: grid; gap: 10px; width: min(420px, 92vw); max-height: 92vh; overflow: auto; padding: 20px; border: 1px solid #b89b62; border-radius: 8px; background: #1d1a16; color: #f2e8d5; }
+#race-picker h1 { margin: 0 0 4px; font-size: 20px; text-align: center; }
+#race-picker button { display: grid; gap: 2px; padding: 10px 12px; border: 1px solid #7d6a45; border-radius: 6px; background: #2c261e; color: inherit; text-align: left; cursor: pointer; }
+#race-picker button:hover, #race-picker button:focus-visible { background: #40372a; }
+#race-picker button span { font-size: 12px; opacity: 0.85; }

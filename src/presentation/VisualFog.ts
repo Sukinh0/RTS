@@ -157,7 +157,7 @@ export class VisualFog {
   isWithinTowerVision(x: number, y: number): boolean {
     for (const entity of this.entities.all()) {
       if (entity.team === this.team && entity.category === 'building' && entity.kind === 'tower' && !entity.underConstruction) {
-        const halfSpan = 9;
+        const halfSpan = this.sightRule(entity, 9);
         const minX = entity.x - halfSpan;
         const maxX = entity.x + entity.width - 1 + halfSpan;
         const minY = entity.y - halfSpan;
@@ -183,10 +183,17 @@ export class VisualFog {
     }
   }
 
+  private sightRule: (building: BuildingEntity, radius: number) => number = (_building, radius) => radius;
+
+  /** Same rule the simulation uses, so the drawn fog matches what the side really sees. */
+  setSightRule(rule: VisualFog['sightRule']): void {
+    this.sightRule = rule;
+  }
+
   private revealBuilding(building: BuildingEntity): void {
     if (building.kind === 'tower') {
       if (!building.underConstruction) {
-        const halfSpan = 9;
+        const halfSpan = this.sightRule(building, 9);
         const minX = Math.max(0, building.x - halfSpan);
         const maxX = Math.min(this.map.width - 1, building.x + building.width - 1 + halfSpan);
         const minY = Math.max(0, building.y - halfSpan);
@@ -199,7 +206,7 @@ export class VisualFog {
       }
       return;
     }
-    const radius = BALANCE.buildings[building.kind].vision;
+    const radius = this.sightRule(building, BALANCE.buildings[building.kind].vision);
     for (let y = Math.max(0, building.y - radius); y <= Math.min(this.map.height - 1, building.y + building.height - 1 + radius); y += 1) {
       for (let x = Math.max(0, building.x - radius); x <= Math.min(this.map.width - 1, building.x + building.width - 1 + radius); x += 1) {
         const nearX = Math.max(building.x, Math.min(x, building.x + building.width - 1));
