@@ -29,6 +29,12 @@ export interface CombatEvent {
   attackerDied: boolean;
 }
 
+/** How long a blow holds the attacker in place. */
+export function strikePauseTicks(kind: UnitKind): number {
+  const own = (BALANCE.units[kind] as { strikePauseSeconds?: number }).strikePauseSeconds;
+  return Math.round((own ?? BALANCE.combat.strikePauseSeconds) * TICKS_PER_SECOND);
+}
+
 /** From the nearest cell of the tower to a unit. */
 export function towerDistance(tower: BuildingEntity, unit: { x: number; y: number }): number {
   const x = Math.max(tower.x, Math.min(unit.x, tower.x + tower.width - 1));
@@ -44,7 +50,7 @@ function standIn(
     id: building.id, category: 'unit', kind: 'soldier', team: team as Team,
     x: building.x + (building.width - 1) / 2, y: building.y + (building.height - 1) / 2,
     hp: 1, maxHp: 1, vision: 0, movement: 0, movementCooldownSeconds: 1,
-    cooldownSeconds: shot.cooldownSeconds, cooldownUntilTick: 0, moveTarget: null, attackMoveTarget: null,
+    cooldownSeconds: shot.cooldownSeconds, cooldownUntilTick: 0, moveReadyTick: 0, moveTarget: null, attackMoveTarget: null,
     carriedWood: 0, carriedStone: 0, damage: shot.damage, range: shot.range, stance: 'hold',
   };
 }
@@ -309,6 +315,7 @@ export class CombatSystem {
     }
     attacker.cooldownUntilTick = currentTick
       + Math.round(attacker.cooldownSeconds * TICKS_PER_SECOND / this.attackSpeed(attacker));
+    attacker.moveReadyTick = Math.max(attacker.moveReadyTick, currentTick + strikePauseTicks(attacker.kind));
 
     let reflectedDamage = 0;
     if (target.category === 'unit' && target.kind === 'shieldbearer') {

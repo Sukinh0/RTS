@@ -30,7 +30,10 @@ export interface UnitEntity extends EntityBase {
   movement: number;
   movementCooldownSeconds: number;
   cooldownSeconds: number;
+  /** Next attack or work action. */
   cooldownUntilTick: number;
+  /** Next step. A blow holds it for a short moment. */
+  moveReadyTick: number;
   moveTarget: Point | null;
   attackMoveTarget: Point | null;
   carriedWood: number;
@@ -109,7 +112,7 @@ export class EntityStore {
           x, y, hp: worker.hp, maxHp: worker.hp,
           vision: worker.vision, movement: worker.movement, movementCooldownSeconds: worker.movementCooldownSeconds,
           cooldownSeconds: worker.cooldownSeconds,
-          cooldownUntilTick: 0, moveTarget: null, attackMoveTarget: null, carriedWood: 0, carriedStone: 0,
+          cooldownUntilTick: 0, moveReadyTick: 0, moveTarget: null, attackMoveTarget: null, carriedWood: 0, carriedStone: 0,
           damage: worker.damage, range: worker.range, stance: defaultStance('worker'),
         });
       });
@@ -129,7 +132,7 @@ export class EntityStore {
       id: `${team}-${kind}-${next}`, category: 'unit', kind, team, x, y,
       hp: config.hp, maxHp: config.hp, vision: config.vision, movement: config.movement,
       movementCooldownSeconds: config.movementCooldownSeconds,
-      cooldownSeconds: config.cooldownSeconds, cooldownUntilTick: 0, moveTarget: null, attackMoveTarget: null, carriedWood: 0, carriedStone: 0,
+      cooldownSeconds: config.cooldownSeconds, cooldownUntilTick: 0, moveReadyTick: 0, moveTarget: null, attackMoveTarget: null, carriedWood: 0, carriedStone: 0,
       damage: config.damage, range: config.range, stance: defaultStance(kind),
     };
     this.onUnitCreated(unit);

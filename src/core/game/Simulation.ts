@@ -313,6 +313,17 @@ export class Simulation extends SeededMatch {
     return null;
   }
 
+  /** The shieldbearer whose taunt has the unit right now: it is striking it, ordered to it or walking to it. */
+  tauntHolding(unit: UnitEntity): UnitEntity | null {
+    const taunter = this.combat.tauntFor(unit);
+    if (!taunter) return null;
+    const ordered = this.combat.manualTargetFor(unit.id);
+    if (ordered === taunter.id || this.engagements.statusFor(unit.id)?.targetId === taunter.id
+      || this.stances.statusFor(unit.id)?.targetId === taunter.id) return taunter;
+    const striking = unit.moveTarget === null && (unit.stance !== 'passive' || ordered !== null);
+    return striking && this.combat.distance(unit, taunter) <= unit.range ? taunter : null;
+  }
+
   advance(deltaMs: number, maxSteps = Infinity): number {
     if (this.result) return 0;
     const effective = deltaMs * this.gameSpeed;
@@ -480,7 +491,6 @@ export class Simulation extends SeededMatch {
     const unit = this.entities.get(command.unitId);
     if (!unit || unit.category !== 'unit') return { accepted: false, reason: 'unknown-unit' };
     if (unit.team !== command.team) return { accepted: false, reason: 'wrong-owner' };
-    if (this.clock.ticks < unit.cooldownUntilTick && !unit.moveTarget) return { accepted: false, reason: 'cooldown' };
     const [x, y] = command.destination;
     const formation = this.formations.getFormationForUnit(command.unitId);
     if (formation) {
