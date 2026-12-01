@@ -18,6 +18,12 @@ test.describe('Ambiente de Testes / Sandbox', () => {
     await page.locator('#sb-spawn-squad').click();
     await expect(page.locator('#command-feedback')).toContainText('Esquadrão de 5 soldados azuis gerado');
 
+    // Unidades únicas, de qualquer raça
+    for (const [kind, name] of [['ambusher', 'Emboscador'], ['hypnotist', 'Hipnotizador'], ['strategist', 'Estrategista']]) {
+      await page.locator(`#sb-spawn-${kind}`).click();
+      await expect(page.locator('#command-feedback')).toContainText(`${name} azul gerado`);
+    }
+
     // Velocidade do jogo
     await page.locator('#sb-speed-2').click();
     await expect(page.locator('#sb-speed-2')).toHaveClass(/active/);

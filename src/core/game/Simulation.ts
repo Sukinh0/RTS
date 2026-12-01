@@ -109,6 +109,7 @@ export class Simulation extends SeededMatch {
       return capacity.militaryUnits + capacity.militaryQueued >= capacity.militaryCapacity ? 'military-capacity-reached' : null;
     },
     halt: (unit) => this.dropOrders(unit),
+    approach: (unit, target, range, tick) => this.approach(unit, target, range, tick),
     convert: (unit, team) => {
       this.dropOrders(unit);
       for (const ai of this.aiControllers.values()) ai.memory.lastSeenEnemies.delete(unit.id);
@@ -130,6 +131,23 @@ export class Simulation extends SeededMatch {
     this.economy.cancel(unit.id);
     this.construction.cancel(unit.id);
     unit.attackMoveTarget = null;
+  }
+
+  /** Marches a unit to the nearest free cell within `range` of the target that it can walk to. */
+  private approach(unit: UnitEntity, target: UnitEntity, range: number, tick: number): boolean {
+    const reach = Math.floor(range);
+    const cells: [number, number][] = [];
+    for (let dy = -reach; dy <= reach; dy += 1) {
+      for (let dx = -reach; dx <= reach; dx += 1) {
+        const x = target.x + dx;
+        const y = target.y + dy;
+        if (Math.hypot(dx, dy) <= range && this.map.contains(x, y)
+          && this.entities.isFreeForUnit(x, y, unit.id)) cells.push([x, y]);
+      }
+    }
+    cells.sort((a, b) => Math.hypot(a[0] - unit.x, a[1] - unit.y) - Math.hypot(b[0] - unit.x, b[1] - unit.y));
+    return cells.some((destination) => this.movement.issue(
+      { type: 'move', team: unit.team as Team, unitId: unit.id, destination }, tick).accepted);
   }
 
   /** A side picks its race before the match starts. */
@@ -317,6 +335,15 @@ export class Simulation extends SeededMatch {
 
   issueCommand(command: GameCommand): CommandResult {
     if (this.result) return { accepted: false, reason: 'game-over' };
+    const result = this.dispatch(command);
+    if (result.accepted && command.type !== 'hypnotize') {
+      if ('unitId' in command) this.abilities.forget(command.unitId);
+      if ('builderId' in command) this.abilities.forget(command.builderId);
+    }
+    return result;
+  }
+
+  private dispatch(command: GameCommand): CommandResult {
     if (command.type === 'set-stance') return this.stances.issue(command);
     if (command.type === 'village-choice') return this.villages.choose(command, this.clock.ticks);
     if (command.type === 'village-upgrade') {
