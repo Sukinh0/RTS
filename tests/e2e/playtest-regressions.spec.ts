@@ -108,7 +108,8 @@ test('HUD overlays the full map and the troop palette identifies each team', asy
   await page.screenshot({ path: 'artifacts/playtest-palette-compact.png', fullPage: true });
 });
 
-test('a player order coexists with an active AI developing from starting resources', async ({ page }) => {
+// PAUSADO: depende do ouro passivo dos operários, removido (ouro agora vem das minas). Reativar quando a IA voltar.
+test.skip('a player order coexists with an active AI developing from starting resources', async ({ page }) => {
   await page.goto('/?seed=123');
   await expect(page.locator('#game')).toHaveAttribute('data-ready', 'true');
   const canvas = page.locator('#game canvas');

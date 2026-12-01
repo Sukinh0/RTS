@@ -99,6 +99,42 @@
       "productionSeconds": 6,
       "stealthDetectionDistance": 5
     },
+    "ambusher": {
+      "hp": 12,
+      "damage": 5,
+      "range": 1,
+      "vision": 6,
+      "movement": 5,
+      "movementCooldownSeconds": 1,
+      "cooldownSeconds": 3,
+      "coins": 180,
+      "wood": 0,
+      "productionSeconds": 8
+    },
+    "hypnotist": {
+      "hp": 10,
+      "damage": 0,
+      "range": 0,
+      "vision": 6,
+      "movement": 5,
+      "movementCooldownSeconds": 1,
+      "cooldownSeconds": 3,
+      "coins": 400,
+      "wood": 0,
+      "productionSeconds": 8
+    },
+    "strategist": {
+      "hp": 12,
+      "damage": 0,
+      "range": 0,
+      "vision": 6,
+      "movement": 5,
+      "movementCooldownSeconds": 1,
+      "cooldownSeconds": 3,
+      "coins": 300,
+      "wood": 0,
+      "productionSeconds": 8
+    },
     "archer": {
       "hp": 10,
       "damage": 8,
@@ -204,6 +240,24 @@
       "repairCostPerSecond": {
         "wood": 2,
         "stone": 2
+      }
+    },
+    "goldmine": {
+      "note": "Mina erguida por uma vila melhorada; o jogador não a constrói.",
+      "width": 2,
+      "height": 2,
+      "hp": 80,
+      "vision": 8,
+      "coins": 0,
+      "wood": 0,
+      "stone": 0,
+      "buildSeconds": 10,
+      "civilianCapacity": 0,
+      "militaryCapacity": 0,
+      "repairRateHpPerSecond": 4,
+      "repairCostPerSecond": {
+        "wood": 2,
+        "stone": 1
       }
     },
     "village": {
