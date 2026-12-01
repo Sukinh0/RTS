@@ -35,15 +35,15 @@ describe('interrupted movement', () => {
 });
 
 describe('archer pacing', () => {
-  it('moves three cells per action but keeps a four-second attack cooldown', () => {
+  it('moves five cells per action but keeps a four-second attack cooldown', () => {
     const simulation = new Simulation(1);
     const archer = simulation.entities.spawnUnit('blue', 'archer', 30, 99);
-    const enemy = simulation.entities.spawnUnit('red', 'soldier', 37, 99);
-    expect(archer.movement).toBe(3);
+    const enemy = simulation.entities.spawnUnit('red', 'soldier', 39, 99);
+    expect(archer.movement).toBe(5);
     expect(archer.cooldownSeconds).toBe(4);
-    expect(simulation.movement.issue({ type: 'move', team: 'blue', unitId: archer.id, destination: [33, 99] }, 0).accepted).toBe(true);
+    expect(simulation.movement.issue({ type: 'move', team: 'blue', unitId: archer.id, destination: [35, 99] }, 0).accepted).toBe(true);
     simulation.movement.update(1);
-    expect(archer.x).toBe(33);
+    expect(archer.x).toBe(35);
     simulation.fog.update();
     const attack = { type: 'attack' as const, team: 'blue' as const, unitId: archer.id, targetId: enemy.id };
     expect(simulation.combat.issue(attack, 31).accepted).toBe(true);
