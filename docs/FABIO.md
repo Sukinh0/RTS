@@ -75,3 +75,11 @@ Crescer só depois da segunda casa piorou (14/26 contra ele mesmo). Uma estimati
 Um quartel comporta 6 militares. Com um quartel só, o exército travava em cinco tropas mais o batedor, com moedas acumuladas, porque a lista de compras priorizava operários, casas e torres. Agora, com o exército no limite e um construtor vivo, o próximo quartel vem antes de qualquer outra compra (até `maxBarracks`).
 
 Medido em 40 partidas por adversário (seeds 500 a 519, os dois lados): empates caíram de 31 para 12 no total e a partida média ficou mais curta. Contra o líder: 19V/19D/2E (antes 14/14/12). Contra a Muralha: 21V/10D/9E (antes 14/11/15). Contra a IA antiga: 24V/15D/1E (antes 26/10/4), um pouco pior. A força geral ficou igual; o ganho é de partidas decididas, sem o impasse de um quartel só.
+
+## Reação a fortificação inimiga (desligada por padrão)
+
+`EnemyFortification` (`fortification.ts`) lembra torres e barricadas vistas do adversário e, quando ligada (`controller.fortification.enabled = true`), faz a IA: aumentar a cota de escudeiros, atacar em grupos maiores após ataques fracassados e construir até 4 torres extras conforme as ondas sofridas. Medido (40 partidas por linha, V/D/E, com contra sem): Muralha 22/2/4 contra 26/2/0, líder 13/14/1 contra 14/14/0, economista e antiga iguais. Sem ganho nesses adversários (que quase não fortificam), então fica desligada. Vale reavaliar contra jogador humano ou depois de retreinar a liga.
+
+## Mortes por vila neutra
+
+Unidades mortas pelos tiros de uma vila neutra não contam como baixa para nenhum time (`CombatSystem.killerOf`).

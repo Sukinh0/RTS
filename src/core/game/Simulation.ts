@@ -97,7 +97,8 @@ export class Simulation {
         for (const ai of this.aiControllers.values()) {
           if (this.fog.isEntityVisible(ai.team, entity)) ai.memory.lastSeenEnemies.delete(entity.id);
         }
-        this.stats.killed(entity.team, entity.kind);
+        // A unit a neutral village shot down is nobody's kill.
+        if (this.combat.killerOf(entity.id) !== 'neutral') this.stats.killed(entity.team, entity.kind);
         this.formations.handleUnitDeath(entity.id);
       }
       this.movement.cancel(entity.id);

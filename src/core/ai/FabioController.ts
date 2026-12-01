@@ -13,6 +13,7 @@ import type { Simulation } from '../game/Simulation';
 import type { AIDebugState, TeamController } from './AIController';
 import { AIMemory } from './AIMemory';
 import { answerTowers, EnemyTowers, stepBack, UnseenFire } from './towerTactics';
+import { EnemyFortification } from './fortification';
 import { pickVillage, stagingPoint, villageChoiceFor, VILLAGE_CALM_SECONDS } from './villageTactics';
 
 /** The parts of his answers that vary from match to match. */
@@ -82,6 +83,9 @@ const HOME_RADIUS = 30;
  * Group sizes no tuning can lower: small groups die one by one against a
  * waiting army, which self-play never punished.
  */
+/** Quiet time that makes the next enemy approach a new wave. */
+export const EPISODE_GAP_SECONDS = 90;
+export const MAX_EXTRA_TOWERS = 4;
 export const MIN_ATTACK_GROUP = 5;
 export const MIN_REINFORCEMENT = 5;
 /** An attack worn down below this comes back to regroup. */
@@ -104,11 +108,16 @@ export class FabioController implements TeamController {
   private decision = 'Abertura';
   private wasAttacked = false;
   private defendedOnce = false;
+  /** Separate attacks he has defended: each pair of them earns one more tower. */
+  private attackWaves = 0;
   private readonly raid = new Set<string>();
   private holderId: string | null = null;
   /** The group sent to win a village over, and the village it is after. */
   private readonly villageGroup = new Set<string>();
   private villageTarget: string | null = null;
+  readonly fortification = new EnemyFortification();
+  /** Attacks that had to fall back: the next group is bigger. */
+  private failedAttacks = 0;
   /** Off, the opponent ignores villages: a yardstick for what they are worth. */
   usesVillages = true;
   private retreating = false;
@@ -172,11 +181,14 @@ export class FabioController implements TeamController {
     const threats = enemyFighters.filter((enemy) => distance(enemy, base) <= HOME_RADIUS
       || workers.some((worker) => distance(enemy, worker) <= WORKER_DANGER));
     if (threats.length > 0) {
+      // A new wave after a calm spell: the base keeps being tested, so it keeps getting stronger.
+      if (tick - this.lastThreatTick > EPISODE_GAP_SECONDS * 30) this.attackWaves += 1;
       this.wasAttacked = true;
       this.lastThreatTick = tick;
     } else if (this.wasAttacked) this.defendedOnce = true;
 
     this.enemyTowers.update(enemies, (x, y) => this.simulation.fog.stateAt(this.team, x, y) === 'visible');
+    this.fortification.update(enemies, (x, y) => this.simulation.fog.stateAt(this.team, x, y) === 'visible');
     const walking = this.manTowers(buildings, fighters, enemyFighters);
     this.protectWorkers(base, workers, enemyFighters);
     this.assignWorkers(workers.filter((w) => !enemyFighters.some((e) => distance(e, w) <= WORKER_DANGER)
@@ -393,7 +405,8 @@ export class FabioController implements TeamController {
     const militaryFull = capacity.militaryUnits + capacity.militaryQueued >= capacity.militaryCapacity;
     const stoneForTower = this.simulation.teams[this.team].stone >= (BALANCE.buildings.tower as { stone?: number }).stone!;
     // A second tower short of stone must not hold back a bigger army.
-    if (count('tower') > 0 && count('tower') < this.tuning.towers && (stoneForTower || !militaryFull)) {
+    const towerCap = this.tuning.towers + (this.fortification.enabled ? Math.min(MAX_EXTRA_TOWERS, Math.floor(this.attackWaves / 2)) : 0);
+    if (count('tower') > 0 && count('tower') < towerCap && (stoneForTower || !militaryFull)) {
       return { type: 'building', kind: 'tower' };
     }
     if (militaryFull && count('barracks') < this.tuning.maxBarracks) return { type: 'building', kind: 'barracks' };
@@ -468,7 +481,10 @@ export class FabioController implements TeamController {
     if (trained < opening.length) return opening[trained];
     if (this.towerWantsArcher(units, buildings)) return 'archer';
     const alive = (kind: UnitKind) => units.filter((u) => u.kind === kind).length + this.queued(buildings, kind);
-    if (alive('shieldbearer') < this.habits.shieldbearers + this.tuning.shieldShift) return 'shieldbearer';
+    // Towers and walls in sight: his own wall-and-tower fights were won with shieldbearers in front.
+    const shields = Math.max(this.habits.shieldbearers + this.tuning.shieldShift,
+      this.fortification.shieldsWanted(units.filter((u) => u.kind !== 'scout' && u.kind !== 'worker' && u.kind !== 'builder').length));
+    if (alive('shieldbearer') < shields) return 'shieldbearer';
     if (alive('scout') === 0 && alive('soldier') >= 3) return 'scout';
     return alive('archer') < alive('soldier') * this.tuning.archerRatio ? 'archer' : 'soldier';
   }
@@ -611,6 +627,7 @@ export class FabioController implements TeamController {
       const spent = raiders.length < SPENT_GROUP;
       if (spent || contact.length >= raiders.length + Math.min(this.tuning.retreatMargin, 3)) {
         this.raid.clear();
+        this.failedAttacks += 1;
         this.retreating = true;
         dispatchGroupMove(this.simulation, this.team, raiders.map((u) => u.id), home);
         this.decision = 'Recuando';
@@ -628,8 +645,12 @@ export class FabioController implements TeamController {
 
     // A full army smaller than usual (a scout takes a slot) is still an army.
     const capacity = this.simulation.production.getCapacity(this.team);
-    const needed = capacity.militaryUnits >= capacity.militaryCapacity && capacity.militaryCapacity > 0
-      ? Math.min(attackArmy, Math.max(5, capacity.militaryCapacity - this.guards() - 1)) : attackArmy;
+    const room = Math.max(5, capacity.militaryCapacity - this.guards() - 1);
+    const usual = capacity.militaryUnits >= capacity.militaryCapacity && capacity.militaryCapacity > 0
+      ? Math.min(attackArmy, room) : attackArmy;
+    // Against towers and walls, or after a thrown-back wave, he waits for a big group and goes once.
+    const heavy = this.fortification.level() > 0 || (this.fortification.enabled && this.failedAttacks > 0);
+    const needed = heavy ? Math.max(usual, Math.min(room, this.fortification.groupWanted(MIN_ATTACK_GROUP, this.failedAttacks))) : usual;
     const reserves = fighters.filter((u) => !this.raid.has(u.id) && u.id !== this.holderId);
     const ready = !this.retreating && (this.defendedOnce
       || tick >= (this.habits.patienceSeconds + this.tuning.patienceShift) * 30
@@ -651,7 +672,8 @@ export class FabioController implements TeamController {
       // A healthy economy sends fresh waves; a thin one tops up the attack.
       const rich = this.simulation.teams[this.team].coins >= 300 || capacity.militaryCapacity >= 12;
       const wave = rich ? Math.max(MIN_REINFORCEMENT, this.tuning.waveSize) : MIN_REINFORCEMENT;
-      if (reserves.length >= wave) for (const unit of reserves) this.raid.add(unit.id);
+      const bigWave = this.fortification.fortified() ? Math.max(wave, 8) : wave;
+      if (reserves.length >= bigWave) for (const unit of reserves) this.raid.add(unit.id);
     }
 
     // The final push: the enemy can no longer defend, so everyone goes.

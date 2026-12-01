@@ -41,6 +41,7 @@ export class CombatSystem {
   private readonly manualTargets = new Map<string, string>();
   private villages: Parameters<CombatSystem['setVillages']>[0] | null = null;
   private readonly villageCooldown = new Map<string, number>();
+  private readonly lastHitBy = new Map<string, Owner>();
 
   constructor(
     private readonly entities: EntityStore,
@@ -219,6 +220,7 @@ export class CombatSystem {
   private executeAttack(attacker: UnitEntity, target: GameEntity, currentTick: number, deferDeath = false): void {
     const damage = attacker.damage;
     target.hp = Math.max(0, target.hp - damage);
+    this.lastHitBy.set(target.id, attacker.team as Owner);
     // A village whose life bar runs out changes hands instead of dying.
     if (target.category === 'building' && target.kind === 'village' && target.hp <= 0 && this.villages
       && (attacker.team as Owner) !== 'neutral' && attacker.team !== target.team) {
@@ -266,6 +268,11 @@ export class CombatSystem {
     }
   }
 
+  /** Who dealt the last hit on an entity; a neutral village does not count as a side's kill. */
+  killerOf(id: string): Owner | undefined {
+    return this.lastHitBy.get(id);
+  }
+
   private killEntity(entity: GameEntity): void {
     this.entities.remove(entity.id);
     this.manualTargets.delete(entity.id);
@@ -273,6 +280,7 @@ export class CombatSystem {
       if (v === entity.id) this.manualTargets.delete(k);
     }
     this.onEntityDeath?.(entity);
+    this.lastHitBy.delete(entity.id);
     this.fog.update();
   }
 
