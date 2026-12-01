@@ -126,31 +126,52 @@ const disc = (cx: number, cy: number, rx: number, ry = rx): Point[] =>
 
 const rect = (x: number, y: number, w: number, h: number): Point[] => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
 
-/** Raffitz: grey fur, rat muzzle with Orc tusks, goggles, pitch marks, rat tail and a rusty blade. */
-function paintAmbusher(frame: PixelFrame, face: Box): void {
+/**
+ * Raffitz: híbrido de Orc e rato. A cabeça é redesenhada por cima, projetada para a frente e para
+ * baixo (postura curvada): pelo cinza-esverdeado, presas que sobem do queixo, orelha rasgada,
+ * óculos de proteção e uma trouxa de sucata nas costas. O lenço leva o tecido do time.
+ */
+function paintAmbusher(frame: PixelFrame, face: Box, cloth: RGB): void {
   const rust: RGB[] = [[196, 150, 110], [142, 98, 72], [96, 66, 56]];
+  // The hood becomes a worn leather cowl.
   recolor(frame, [
-    [HAIR, [72, 62, 58]], [HAIR_SHADE, [48, 42, 44]], [HAIR_LIGHT, [104, 90, 78]], [HAIR_DARK, [36, 32, 36]],
-    [SKIN, [170, 170, 148]], [SKIN_SHADE, [124, 126, 108]],
+    [HAIR, [128, 86, 54]], [HAIR_SHADE, [90, 58, 40]], [HAIR_LIGHT, [168, 120, 76]], [HAIR_DARK, [66, 42, 32]],
+    [SKIN, [136, 150, 108]], [SKIN_SHADE, [96, 108, 78]],
     ...BLADE.map((from, i): [RGB, RGB] => [from, rust[i]]),
   ]);
   const { left: x, top: y } = face;
-  const fur: RGB = [170, 170, 148];
+  const fur: RGB = [136, 150, 108];
+  const shade: RGB = [96, 108, 78];
+  const jaw: RGB = [170, 180, 136];
   const pink: RGB = [206, 128, 122];
-  shape(frame, [[x - 20, y + 20], [x - 32, y + 22], [x - 42, y + 16], [x - 44, y + 6], [x - 40, y + 6], [x - 37, y + 14], [x - 30, y + 17], [x - 20, y + 15]], pink, { behind: true });
-  for (const [ex, ey] of [[x - 14, y - 30], [x + 10, y - 20]]) {
-    shape(frame, disc(ex, ey, 8, 9), fur);
-    shape(frame, disc(ex + 1, ey + 1, 4, 5), pink, { outline: 0 });
+  const ivory: RGB = [255, 246, 220];
+  const metal: RGB = [140, 150, 162];
+  shape(frame, [[x - 20, y + 24], [x - 33, y + 27], [x - 46, y + 20], [x - 49, y + 8], [x - 44, y + 8], [x - 41, y + 17], [x - 32, y + 21], [x - 20, y + 18]], pink, { behind: true });
+  // Scrap pack on the back: it is what makes the silhouette hunch.
+  shape(frame, [[x - 30, y - 22], [x - 27, y - 36], [x - 22, y - 36], [x - 24, y - 20]], metal, { behind: true });
+  shape(frame, disc(x - 24, y - 6, 13, 16), [162, 86, 43], { behind: true });
+  shape(frame, rect(x - 36, y - 10, 12, 4), metal, { behind: true, outline: 1 });
+  // Far ear, then the head over it.
+  shape(frame, [[x - 2, y - 12], [x + 2, y - 28], [x + 10, y - 31], [x + 13, y - 12]], shade);
+  shape(frame, [[x - 15, y + 2], [x - 10, y - 11], [x + 3, y - 15], [x + 17, y - 8], [x + 24, y + 1], [x + 36, y + 9], [x + 35, y + 16], [x + 22, y + 17], [x - 2, y + 17], [x - 13, y + 12]], fur);
+  // Near ear: wide, with a bite taken out of it.
+  shape(frame, [[x - 8, y - 6], [x - 30, y - 16], [x - 27, y - 22], [x - 21, y - 19], [x - 22, y - 28], [x - 8, y - 25], [x - 1, y - 11]], fur);
+  shape(frame, [[x - 9, y - 10], [x - 22, y - 17], [x - 12, y - 21], [x - 5, y - 13]], pink, { outline: 0 });
+  // Heavy Orc jaw jutting under the rat snout.
+  shape(frame, [[x - 3, y + 15], [x + 27, y + 17], [x + 24, y + 24], [x + 6, y + 26], [x - 3, y + 21]], jaw);
+  shape(frame, disc(x + 35, y + 11, 4), pink);
+  shape(frame, [[x + 8, y + 19], [x + 16, y + 19], [x + 12, y + 5]], ivory, { outline: 1 });
+  shape(frame, [[x + 21, y + 19], [x + 28, y + 18], [x + 27, y + 7]], ivory, { outline: 1 });
+  shape(frame, [[x + 3, y + 25], [x + 22, y + 24], [x + 14, y + 33], [x + 8, y + 29]], cloth);
+  // Goggles under a heavy brow.
+  shape(frame, [[x - 14, y - 3], [x + 22, y - 2], [x + 22, y + 2], [x - 14, y + 1]], [58, 36, 28], { outline: 0 });
+  for (const [gx, r] of [[x + 3, 6], [x + 17, 5]] as const) {
+    shape(frame, disc(gx, y, r), [240, 184, 74]);
+    shape(frame, rect(gx - 3, y - 3, 3, 2), [255, 243, 196], { outline: 0 });
+    shape(frame, rect(gx + 1, y - 1, 2, 3), INK, { outline: 0 });
   }
-  shape(frame, [[x + 11, y + 7], [x + 28, y + 11], [x + 27, y + 15], [x + 11, y + 17]], fur);
-  shape(frame, disc(x + 28, y + 12, 3), pink);
-  shape(frame, [[x + 14, y + 18], [x + 19, y + 17], [x + 17, y + 10]], [255, 246, 220], { outline: 1 });
-  shape(frame, rect(x - 5, y + 1, 26, 3), [58, 36, 28], { outline: 0 });
-  for (const gx of [x + 5, x + 17]) {
-    shape(frame, disc(gx, y + 2, 5), [240, 184, 74]);
-    shape(frame, rect(gx - 2, y - 1, 2, 2), [255, 243, 196], { outline: 0 });
-  }
-  for (const mx of [x + 1, x + 6]) shape(frame, [[mx, y + 9], [mx + 2, y + 9], [mx - 1, y + 14], [mx - 3, y + 14]], INK, { outline: 0 });
+  shape(frame, [[x - 3, y - 9], [x + 24, y - 6], [x + 23, y - 3], [x - 3, y - 5]], shade, { outline: 1 });
+  for (const mx of [x - 9, x - 4]) shape(frame, [[mx, y + 6], [mx + 3, y + 6], [mx - 1, y + 13], [mx - 3, y + 13]], INK, { outline: 0 });
 }
 
 /** Tengui: wolf ears and tail, dark fur in place of hair and eyes lit by the hypnosis. */
@@ -187,10 +208,22 @@ function paintStrategist(frame: PixelFrame, face: Box, cloth: RGB): void {
     [SKIN, [188, 132, 90]], [SKIN_SHADE, [146, 98, 68]],
   ]);
   const { left: x, top: y } = face;
+  // A commander's cape in Puggnas green, trimmed in gold.
+  shape(frame, [[x - 10, y + 15], [x - 27, y + 24], [x - 36, y + 38], [x - 24, y + 35], [x - 18, y + 40], [x - 2, y + 28]], [47, 98, 52], { behind: true });
+  shape(frame, [[x - 34, y + 35], [x - 24, y + 31], [x - 18, y + 36], [x - 18, y + 39], [x - 24, y + 34], [x - 34, y + 38]], [232, 199, 122], { behind: true, outline: 0 });
   shape(frame, rect(x - 31, y - 38, 3, 70), [150, 104, 62], { behind: true });
   shape(frame, [[x - 55, y - 36], [x - 31, y - 36], [x - 31, y - 12], [x - 55, y - 12], [x - 47, y - 24]], cloth, { behind: true });
   shape(frame, disc(x - 30, y - 41, 4), [255, 214, 90]);
-  shape(frame, rect(x - 43, y - 28, 7, 7), [255, 232, 146], { behind: false, outline: 1 });
+  // The standard bears the watching eye.
+  shape(frame, [[x - 51, y - 24], [x - 43, y - 30], [x - 35, y - 24], [x - 43, y - 18]], [246, 234, 208], { outline: 1 });
+  shape(frame, disc(x - 43, y - 24, 3), [62, 190, 90], { outline: 0 });
+  shape(frame, rect(x - 44, y - 26, 2, 4), INK, { outline: 0 });
+  // A strategist's gold circlet with a green stone.
+  shape(frame, [[x - 5, y - 9], [x + 4, y - 11], [x + 18, y - 8], [x + 18, y - 5], [x + 4, y - 8], [x - 5, y - 6]], [255, 214, 90], { outline: 1 });
+  shape(frame, [[x + 7, y - 9], [x + 11, y - 15], [x + 15, y - 9], [x + 11, y - 5]], [62, 190, 90], { outline: 1 });
+  // A rolled battle map carried at the hip.
+  shape(frame, [[x - 6, y + 24], [x + 22, y + 17], [x + 24, y + 24], [x - 4, y + 31]], [246, 234, 208]);
+  shape(frame, [[x + 6, y + 21], [x + 11, y + 20], [x + 13, y + 27], [x + 8, y + 28]], [80, 130, 70], { outline: 0 });
   for (const ex of [x + 5, x + 14]) shape(frame, rect(ex, y + 1, 3, 4), [62, 190, 90], { outline: 1 });
 }
 
@@ -205,7 +238,7 @@ export function paintUnitFrame(kind: UniqueKind, frame: PixelFrame): boolean {
   const anchor = regions.reduce((best, region) =>
     (kind === 'hypnotist' ? region.top < best.top : region.area > best.area) ? region : best);
   const cloth = CLOTH.find((colour) => colourRegions(frame, colour).length > 0) ?? CLOTH[0];
-  if (kind === 'ambusher') paintAmbusher(frame, anchor);
+  if (kind === 'ambusher') paintAmbusher(frame, anchor, cloth);
   else if (kind === 'hypnotist') paintHypnotist(frame, anchor);
   else paintStrategist(frame, anchor, cloth);
   return true;
