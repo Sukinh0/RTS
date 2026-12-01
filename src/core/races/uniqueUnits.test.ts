@@ -152,8 +152,46 @@ describe('hypnotist', () => {
     expect(setup(kind).order()).toEqual({ accepted: false, reason: 'target-immune' });
   });
 
-  it('needs the target within 2 cells', () => {
-    expect(setup('soldier', 3).order()).toEqual({ accepted: false, reason: 'out-of-range' });
+  it('walks up to a target out of range and then takes it', () => {
+    const { simulation, hypnotist, target, order } = setup('soldier', 5);
+    expect(order()).toEqual({ accepted: true });
+    expect(simulation.abilities.pursuitOf(hypnotist.id)).toBe(target.id);
+    expect(simulation.abilities.channelOf(hypnotist.id, simulation.clock.ticks)).toBeNull();
+    seconds(simulation, 5);
+    expect(target.team).toBe('blue');
+    expect(Math.hypot(target.x - hypnotist.x, target.y - hypnotist.y)).toBeLessThanOrEqual(2);
+  });
+
+  it('follows a target that moves away while it walks', () => {
+    const { simulation, target, order, x, y } = setup('soldier', 5);
+    order();
+    // The target steps aside before the first cell chosen is reached.
+    simulation.entities.moveUnit(target.id, x + 5, y + 3);
+    seconds(simulation, 8);
+    expect(target.team).toBe('blue');
+  });
+
+  it('calls off the walk on any other order, without spending the recharge', () => {
+    const { simulation, hypnotist, target, order, x, y } = setup('soldier', 6);
+    order();
+    expect(simulation.issueCommand({ type: 'move', team: 'blue', unitId: hypnotist.id, destination: [x, y + 2] }).accepted)
+      .toBe(true);
+    expect(simulation.abilities.pursuitOf(hypnotist.id)).toBeNull();
+    seconds(simulation, 6);
+    expect(target.team).toBe('red');
+    expect([hypnotist.x, hypnotist.y]).toEqual([x, y + 2]);
+    expect(order()).toEqual({ accepted: true });
+  });
+
+  it('gives up on a target that goes out of sight, without spending the recharge', () => {
+    const { simulation, hypnotist, target, order, x, y } = setup('soldier', 5);
+    order();
+    simulation.entities.moveUnit(target.id, x + 13, y);
+    simulation.fog.update();
+    expect(simulation.fog.isEntityVisible('blue', target)).toBe(false);
+    seconds(simulation, 0.1);
+    expect(simulation.abilities.pursuitOf(hypnotist.id)).toBeNull();
+    expect(simulation.abilities.rechargeSeconds(hypnotist.id, simulation.clock.ticks)).toBe(0);
   });
 
   it('needs a free slot for a target that used one', () => {
