@@ -49,6 +49,37 @@ export function economyMultiplier(race: Race | null): number {
   return race === 'raffitz' ? RACE_CONFIG.raffitz.economyMultiplier : 1;
 }
 
+type VillageTierName = keyof typeof BALANCE.buildings.village.tiers;
+
+export interface VillageIncome { coins: number; wood: number; stone: number }
+
+/** What a colonized village pays each interval; `null` for a Tengui sanctuary, which pays nothing. */
+export function villageIncome(race: Race | null, tier: VillageTierName): VillageIncome | null {
+  if (race === null) {
+    const { coins, wood, stone } = BALANCE.buildings.village.tiers[tier].income;
+    return { coins, wood, stone };
+  }
+  const income = RACE_CONFIG[race].village.income;
+  return income ? income[tier] : null;
+}
+
+export function villageLevy(race: Race | null, tier: VillageTierName): { count: number; restockSeconds: number; kinds: string[] } {
+  return race === null ? BALANCE.buildings.village.tiers[tier].levy : RACE_CONFIG[race].village.levy[tier];
+}
+
+/** Disciples and vassals differ from the units the side trains itself. */
+export function applyRaceToLevy(unit: UnitEntity, race: Race | null): void {
+  const base = BALANCE.units[unit.kind];
+  if (race === 'tengui') {
+    // Counted from the common unit, so it does not stack with the race's own toughness.
+    unit.maxHp = Math.round(base.hp * RACE_CONFIG.tengui.village.levyHpMultiplier);
+    unit.hp = unit.maxHp;
+    unit.damage = Math.round(base.damage * RACE_CONFIG.tengui.village.levyDamageMultiplier);
+  } else if (race === 'puggnas') {
+    unit.vision = Math.round(base.vision * RACE_CONFIG.puggnas.village.levyVisionMultiplier);
+  }
+}
+
 /** Applied once, when a unit enters the map. */
 export function applyRaceToUnit(unit: UnitEntity, race: Race | null): void {
   unit.maxHp = unitMaxHp(race, unit.kind);

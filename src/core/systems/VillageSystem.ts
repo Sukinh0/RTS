@@ -4,6 +4,7 @@ import type { MapDefinition, Team } from '../../map/MapGrid';
 import type { CommandResult, VillageChoice, VillageChoiceCommand } from '../commands/MoveCommand';
 import { EntityStore, type BuildingEntity, type UnitEntity, type UnitKind } from '../entities/EntityStore';
 import type { TeamStock } from './EconomySystem';
+import { applyRaceToLevy, villageIncome, villageLevy, type Race } from '../races/races';
 
 export type VillageTier = 'near' | 'center';
 
@@ -40,6 +41,28 @@ export function villageTier(tier: VillageTier): TierConfig {
  */
 export class VillageSystem {
   private readonly states = new Map<string, VillageState>();
+  private raceRule: (team: Team) => Race | null = () => null;
+  private levyBonus: (villageId: string) => number = () => 0;
+
+  setRaceRule(rule: (team: Team) => Race | null): void {
+    this.raceRule = rule;
+  }
+
+  /** Extra fighters an allied village keeps, such as those its barracks houses. */
+  setLevyBonus(rule: (villageId: string) => number): void {
+    this.levyBonus = rule;
+  }
+
+  /** What this village gives the side that holds it, or would give it. */
+  offerFor(villageId: string, team: Team) {
+    const tier = this.states.get(villageId)?.tier ?? 'near';
+    const race = this.raceRule(team);
+    const levy = villageLevy(race, tier);
+    return {
+      race, income: villageIncome(race, tier), everySeconds: villageTier(tier).income.everySeconds,
+      levy: { ...levy, count: levy.count + this.levyBonus(villageId) },
+    };
+  }
 
   constructor(
     private readonly entities: EntityStore,
@@ -121,25 +144,26 @@ export class VillageSystem {
       const village = this.entities.get(state.id);
       if (!village || village.category !== 'building' || village.team === 'neutral' || !state.choice) continue;
       const team: Team = village.team;
-      const config = villageTier(state.tier);
+      const offer = this.offerFor(state.id, team);
       if (state.choice === 'colonize') {
-        if (tick < state.nextIncomeTick) continue;
-        state.nextIncomeTick = tick + Math.round(config.income.everySeconds * TICKS_PER_SECOND);
-        this.teams[team].coins += config.income.coins;
-        this.teams[team].wood += config.income.wood;
-        this.teams[team].stone += config.income.stone;
-        this.onIncome(team, config.income.coins, config.income.wood, config.income.stone);
+        if (!offer.income || tick < state.nextIncomeTick) continue;
+        state.nextIncomeTick = tick + Math.round(offer.everySeconds * TICKS_PER_SECOND);
+        this.teams[team].coins += offer.income.coins;
+        this.teams[team].wood += offer.income.wood;
+        this.teams[team].stone += offer.income.stone;
+        this.onIncome(team, offer.income.coins, offer.income.wood, offer.income.stone);
         continue;
       }
       for (const id of [...state.levy]) if (!this.entities.get(id)) state.levy.delete(id);
-      if (state.levy.size >= config.levy.count || tick < state.nextLevyTick) continue;
-      const kind = config.levy.kinds[state.levy.size % config.levy.kinds.length] as UnitKind;
+      if (state.levy.size >= offer.levy.count || tick < state.nextLevyTick) continue;
+      const kind = offer.levy.kinds[state.levy.size % offer.levy.kinds.length] as UnitKind;
       const spot = this.freeSpotAround(village);
       const owned = this.entities.all().filter((e) => e.category === 'unit' && e.team === team).length;
       if (!spot || owned >= BALANCE.map.unitCapPerTeam) continue;
       const unit = this.entities.spawnUnit(team, kind, spot[0], spot[1]);
+      applyRaceToLevy(unit, offer.race);
       state.levy.add(unit.id);
-      state.nextLevyTick = tick + Math.round(config.levy.restockSeconds * TICKS_PER_SECOND);
+      state.nextLevyTick = tick + Math.round(offer.levy.restockSeconds * TICKS_PER_SECOND);
       this.onLevy(unit);
     }
   }

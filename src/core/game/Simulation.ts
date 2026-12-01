@@ -15,6 +15,7 @@ import { ProductionSystem } from '../systems/ProductionSystem';
 import { CombatSystem } from '../systems/CombatSystem';
 import { GarrisonSystem } from '../systems/GarrisonSystem';
 import { VillageSystem } from '../systems/VillageSystem';
+import { SanctuarySystem } from '../races/SanctuarySystem';
 import { MarchEngagementSystem, findBlockingEnemyStructure } from '../systems/MarchEngagementSystem';
 import { FormationController } from '../formations/FormationController';
 import { DEFAULT_STRATEGY, type AIStrategy } from '../ai/AIStrategy';
@@ -42,6 +43,7 @@ export interface GameResult {
 /** Headless simulation entry point. Gameplay systems will attach here by phase. */
 export class Simulation {
   readonly diagnostics = new PerformanceMonitor();
+  readonly races: TeamRaces = { blue: null, red: null };
   readonly clock = new FixedStepClock();
   readonly rng: SeededRng;
   readonly map = new MapGrid(MAP_DEFINITION);
@@ -84,10 +86,10 @@ export class Simulation {
       if (base && base.category === 'building') dispatchGroupMove(this, unit.team, [unit.id], [base.x + (unit.team === 'blue' ? base.width + 2 : -2), base.y + 1]);
     },
   );
+  readonly sanctuaries = new SanctuarySystem(this.entities, this.villages, this.races);
   readonly aiControllers = new Map<Team, TeamController>();
   readonly stats = new MatchStats();
   result: GameResult | null = null;
-  readonly races: TeamRaces = { blue: null, red: null };
 
   /** A side picks its race before the match starts. */
   setRace(team: Team, race: Race | null): void {
@@ -148,6 +150,7 @@ export class Simulation {
       fall: (village, team) => { this.villages.fall(village, team, this.clock.ticks); this.fog.update(); },
     });
     this.production.setFreeOfCapacity((id) => this.villages.isLevy(id));
+    this.villages.setRaceRule((team) => this.races[team]);
     this.villages.create(MAP_DEFINITION);
     this.production.setOnUnitSpawned((unit, _building, rally) => {
       dispatchGroupMove(this, unit.team, [unit.id], rally);
@@ -449,6 +452,7 @@ export class Simulation {
     const beforeEconomy = { blue: { ...this.teams.blue }, red: { ...this.teams.red } };
     this.economy.update(this.clock.ticks);
     this.villages.update(this.clock.ticks);
+    this.sanctuaries.update(this.clock.ticks);
     for (const team of ['blue', 'red'] as const) {
       this.stats.collected(team, this.teams[team].coins - beforeEconomy[team].coins,
         this.teams[team].wood - beforeEconomy[team].wood,

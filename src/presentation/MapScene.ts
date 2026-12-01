@@ -109,6 +109,12 @@ function actionLabel(art: string, glyph: string, name: string): string {
   return `<span class="act-art" aria-hidden="true" data-glyph="${glyph}" style="--art: var(--art-${art})"></span><span class="act-name">${name}</span>`;
 }
 
+function colonizeText(offer: { income: { coins: number; wood: number; stone: number } | null; everySeconds: number }): string {
+  return offer.income
+    ? `${offer.income.coins} moedas, ${offer.income.wood} madeira e ${offer.income.stone} pedra a cada ${offer.everySeconds}s`
+    : 'santuário com aura de cura, sem recursos';
+}
+
 function costBadges(coins: number, wood: number, stone: number): HTMLElement {
   const wrap = document.createElement('span');
   wrap.className = 'button-cost';
@@ -1857,10 +1863,27 @@ export class MapScene extends Phaser.Scene {
     }
   }
 
+  /** The player's healing circles; each pulse runs once from the centre to the edge. */
+  private drawSanctuaries(graphics: Phaser.GameObjects.Graphics): void {
+    const circles = this.simulation.sanctuaries.circles('blue');
+    if (circles.length === 0) return;
+    const pulse = this.simulation.sanctuaries.lastPulse.get('blue');
+    const age = pulse === undefined ? 1 : (this.simulation.clock.ticks - pulse) / TICKS_PER_SECOND;
+    for (const circle of circles) {
+      const x = (circle.x + 0.5) * CELL_SIZE;
+      const y = (circle.y + 0.5) * CELL_SIZE;
+      const radius = circle.radius * CELL_SIZE;
+      graphics.fillStyle(0x7ee0b8, 0.05).fillCircle(x, y, radius);
+      graphics.lineStyle(1.5, 0x7ee0b8, 0.5).strokeCircle(x, y, radius);
+      if (age < 1) graphics.lineStyle(2.5, 0xc9ffe8, 0.7 * (1 - age)).strokeCircle(x, y, Math.max(2, radius * age));
+    }
+  }
+
   private drawEntities(): void {
     const graphics = this.entityGraphics;
     graphics.clear();
     this.drawTerrainDetails();
+    this.drawSanctuaries(graphics);
     // Keep sprites that stay on-screen visible; avoid a needless hide/show of
     // every displayed object on each render pass.
     this.visibleSpriteIds.clear();
@@ -3028,11 +3051,11 @@ export class MapScene extends Phaser.Scene {
         } else if (targetMode.startsWith('village:')) {
           const village = (selected.find((e): e is BuildingEntity => e.category === 'building' && e.kind === 'village') ?? selected[0]) as BuildingEntity;
           const state = this.simulation.villages.stateOf(village.id);
-          const config = BALANCE.buildings.village.tiers[state?.tier ?? 'near'];
+          const offer = this.simulation.villages.offerFor(village.id, 'blue');
           actionBar.removeAttribute('hidden');
           if (state?.pending === 'blue') {
             actionBar.innerHTML = `
-              <div class="action-bar-header">Escolha definitiva: aliar (${config.levy.count} tropas repostas) ou colonizar (+${config.income.coins} moedas a cada ${config.income.everySeconds}s)</div>
+              <div class="action-bar-header">Escolha definitiva: aliar (${offer.levy.count} tropas repostas) ou colonizar (${colonizeText(offer)})</div>
               <button id="btn-village-ally" type="button" title="Aliar: tropas da vila se juntam ao seu exército">${actionLabel('blue-soldier', '⚔', 'Aliar')}</button>
               <button id="btn-village-colonize" type="button" title="Colonizar: a vila rende recursos">${actionLabel('blue-house', '⛏', 'Colonizar')}</button>
             `;
@@ -3042,7 +3065,8 @@ export class MapScene extends Phaser.Scene {
                 if (res.accepted) this.soundSystem.play('order');
                 const fb = document.querySelector('#command-feedback');
                 if (fb) fb.textContent = res.accepted
-                  ? (choice === 'ally' ? 'Vila aliada: as tropas dela se juntam ao seu exército.' : 'Vila colonizada: ela passa a render recursos.')
+                  ? (choice === 'ally' ? 'Vila aliada: as tropas dela se juntam ao seu exército.'
+                    : offer.income ? 'Vila colonizada: ela passa a render recursos.' : 'Santuário aberto: a aura cura suas tropas.')
                   : 'Não foi possível escolher agora.';
                 this.refreshSelection();
               }, { signal: this.domListeners.signal });
@@ -3050,8 +3074,8 @@ export class MapScene extends Phaser.Scene {
             bindChoice('#btn-village-ally', 'ally');
             bindChoice('#btn-village-colonize', 'colonize');
           } else {
-            const text = state?.choice === 'ally' ? `Vila aliada: ${state.levy.size}/${config.levy.count} tropas`
-              : state?.choice === 'colonize' ? 'Vila colonizada: rende recursos' : 'Vila';
+            const text = state?.choice === 'ally' ? `Vila aliada: ${state.levy.size}/${offer.levy.count} tropas`
+              : state?.choice === 'colonize' ? `Vila colonizada: ${colonizeText(offer)}` : 'Vila';
             actionBar.innerHTML = `<div class="action-bar-header">${text}</div>`;
           }
         } else if (targetMode.startsWith('tower:')) {

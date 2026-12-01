@@ -1,15 +1,52 @@
 {
   "note": "Valores iniciais das raças, para ajustar nos playtests. Sem raça, nada daqui se aplica.",
   "raffitz": {
-    "economyMultiplier": 1.25
+    "economyMultiplier": 1.25,
+    "village": {
+      "income": {
+        "near": { "coins": 30, "wood": 10, "stone": 9 },
+        "center": { "coins": 60, "wood": 20, "stone": 18 }
+      },
+      "levy": {
+        "near": { "count": 6, "restockSeconds": 15, "kinds": ["soldier"] },
+        "center": { "count": 10, "restockSeconds": 19, "kinds": ["soldier", "archer"] }
+      }
+    }
   },
   "tengui": {
     "toughKinds": ["soldier", "archer", "shieldbearer", "scout"],
     "hpMultiplier": 1.2,
-    "costMultiplier": 1.2
+    "costMultiplier": 1.2,
+    "village": {
+      "income": null,
+      "levy": {
+        "near": { "count": 2, "restockSeconds": 30, "kinds": ["soldier"] },
+        "center": { "count": 4, "restockSeconds": 35, "kinds": ["soldier", "archer"] }
+      },
+      "levyHpMultiplier": 1.5,
+      "levyDamageMultiplier": 1.25
+    },
+    "sanctuary": {
+      "firstRadius": 15,
+      "radiusPerExtraSanctuary": 5,
+      "maxRadius": 30,
+      "pulseSeconds": 10,
+      "healShare": 0.25
+    }
   },
   "puggnas": {
     "buildingCostMultiplier": 0.75,
-    "buildingVisionMultiplier": 1.25
+    "buildingVisionMultiplier": 1.25,
+    "village": {
+      "income": {
+        "near": { "coins": 35, "wood": 10, "stone": 6 },
+        "center": { "coins": 70, "wood": 20, "stone": 12 }
+      },
+      "levy": {
+        "near": { "count": 4, "restockSeconds": 20, "kinds": ["soldier", "archer"] },
+        "center": { "count": 8, "restockSeconds": 25, "kinds": ["soldier", "archer"] }
+      },
+      "levyVisionMultiplier": 1.5
+    }
   }
 }
