@@ -125,16 +125,17 @@ export const BUILDING_VISUALS: Record<BuildingKind, DisplayMetrics> = {
   house: { width: 22, height: 33, visibleWidth: 19.3, visibleHeight: 27, originX: 0.5, originY: 0.901 },
   barracks: { width: 36, height: 48, visibleWidth: 34.5, visibleHeight: 35.1, originX: 0.5, originY: 0.957 },
   tower: { width: 24, height: 48, visibleWidth: 22.5, visibleHeight: 34.5, originX: 0.5, originY: 0.898 },
-  barricade: { width: 16, height: 16, visibleWidth: 15.5, visibleHeight: 10.5, originX: 0.5, originY: 0.8125 },
-  // A village's gold mine borrows the house art; the scene tints it and marks it with a coin.
-  goldmine: { width: 22, height: 33, visibleWidth: 19.3, visibleHeight: 27, originX: 0.5, originY: 0.901 },
+  barricade: { width: 16, height: 18.67, visibleWidth: 15, visibleHeight: 11, originX: 0.5, originY: 0.839 },
+  // Composed by worksArt.ts. Without the pack it borrows the house art, tinted and marked with a coin.
+  goldmine: { width: 28, height: 26, visibleWidth: 24, visibleHeight: 22, originX: 0.5, originY: 0.962 },
   // A village is a small hamlet composed by villageArt.ts, filling a 4x4 footprint.
   village: { width: 56, height: 52.9, visibleWidth: 52, visibleHeight: 47, originX: 0.5, originY: 0.965 },
 };
 
 export const BARRICADE_VISUALS = {
   texturePrefix: 'tiny-barricade-wood-mask-',
-  sourceKey: 'tiny-woodResource',
+  // House3 lends its wood grain.
+  sourceKey: 'tiny-village-blue-house3',
 } as const;
 
 export type BarricadeVariant = 'isolated' | 'horizontal-end' | 'vertical-end'
