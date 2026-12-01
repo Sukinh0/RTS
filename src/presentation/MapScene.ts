@@ -1978,6 +1978,7 @@ export class MapScene extends Phaser.Scene {
     if (unit.kind !== 'hypnotist') return '';
     const tick = this.simulation.clock.ticks;
     if (this.simulation.abilities.channelOf(unit.id, tick)) return ' · Hipnotizando';
+    if (this.simulation.abilities.pursuitOf(unit.id)) return ' · Indo até o alvo';
     const recharge = this.simulation.abilities.rechargeSeconds(unit.id, tick);
     return recharge > 0 ? ` · Recarregando (${Math.ceil(recharge)}s)`
       : ' · Hipnose pronta: clique num inimigo com o botão direito';
@@ -1993,7 +1994,9 @@ export class MapScene extends Phaser.Scene {
       const result = this.simulation.issueCommand({ type: 'hypnotize', team: 'blue', unitId: hypnotist.id, targetId: target.id });
       if (result.accepted) {
         this.soundSystem.play('order');
-        return `Hipnotizando ${LABELS[target.kind]}: mantenha o alvo a até ${RACE_CONFIG.units.hypnotist.range} casas.`;
+        return this.simulation.abilities.pursuitOf(hypnotist.id)
+          ? `Hipnotizador a caminho de ${LABELS[target.kind]}: a hipnose começa a ${RACE_CONFIG.units.hypnotist.range} casas.`
+          : `Hipnotizando ${LABELS[target.kind]}: mantenha o alvo a até ${RACE_CONFIG.units.hypnotist.range} casas.`;
       }
       failure ??= `Hipnose indisponível: ${rejection(result.reason)}.`;
     }
