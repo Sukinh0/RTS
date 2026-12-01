@@ -8,22 +8,22 @@ function advanceSeconds(simulation: Simulation, seconds: number): void {
 }
 
 describe('Fase 5 economy', () => {
-  it('pays passive income once per second for each free worker', () => {
+  it('gives no gold to idle workers', () => {
     const simulation = new Simulation(1);
-    advanceSeconds(simulation, 2);
-    expect(simulation.teams.blue.coins).toBe(BALANCE.startingState.coins + 4);
-    expect(simulation.teams.red.coins).toBe(BALANCE.startingState.coins + 4);
+    advanceSeconds(simulation, 60);
+    expect(simulation.teams.blue.coins).toBe(BALANCE.startingState.coins);
+    expect(simulation.teams.red.coins).toBe(BALANCE.startingState.coins);
   });
 
-  it('pays a mine cycle only after 30 complete seconds, without passive income for its worker', () => {
+  it('pays a mine cycle only after 30 complete seconds', () => {
     const simulation = new Simulation(1);
     expect(simulation.entities.moveUnit('blue-worker-1', 48, 92)).toBe(true);
     simulation.fog.update();
     expect(simulation.issueCommand({ type: 'mine', team: 'blue', unitId: 'blue-worker-1', target: [48, 92] })).toEqual({ accepted: true });
     advanceSeconds(simulation, 29);
-    expect(simulation.teams.blue.coins).toBe(129);
+    expect(simulation.teams.blue.coins).toBe(BALANCE.startingState.coins);
     advanceSeconds(simulation, 1);
-    expect(simulation.teams.blue.coins).toBe(180);
+    expect(simulation.teams.blue.coins).toBe(BALANCE.startingState.coins + 80);
     expect(simulation.economy.taskFor('blue-worker-1')).toMatchObject({ kind: 'mine', phase: 'working', progressTicks: 0 });
   });
 
@@ -36,7 +36,7 @@ describe('Fase 5 economy', () => {
     expect(simulation.issueCommand({ type: 'move', team: 'blue', unitId: 'blue-worker-1', destination: [59, 62] }).accepted).toBe(true);
     expect(simulation.economy.taskFor('blue-worker-1')).toBeNull();
     advanceSeconds(simulation, 15);
-    expect(simulation.teams.blue.coins).toBeLessThan(180);
+    expect(simulation.teams.blue.coins).toBe(BALANCE.startingState.coins);
   });
 
   it('limits each mine to four workers', () => {
@@ -62,7 +62,7 @@ describe('Fase 5 economy', () => {
     advanceSeconds(simulation, 10);
     expect(simulation.entities.get('blue-worker-1')).toMatchObject({ carriedWood: BALANCE.economy.wood.workerCapacity });
     expect(simulation.teams.blue.wood).toBe(BALANCE.startingState.wood);
-    expect(simulation.teams.blue.coins).toBe(110);
+    expect(simulation.teams.blue.coins).toBe(BALANCE.startingState.coins);
     advanceSeconds(simulation, 40);
     expect(simulation.teams.blue.wood).toBeGreaterThanOrEqual(BALANCE.startingState.wood + BALANCE.economy.wood.workerCapacity);
     expect(simulation.stats.snapshot().blue.woodCollected).toBe(simulation.teams.blue.wood - BALANCE.startingState.wood);

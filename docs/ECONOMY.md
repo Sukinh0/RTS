@@ -5,18 +5,15 @@ A V1 possui dois recursos:
 - Moedas
 - Madeira
 
-## Renda passiva
-Cada operário que estiver livre gera:
-- +1 moeda por segundo.
-
-Operários em atividades de trabalho não geram renda passiva.
+## Renda dos operários
+Operários **não geram ouro parados**. Para eles, a única fonte é a mina.
 
 ## Mina
 - Um operário pode receber ordem para trabalhar em uma mina.
-- Enquanto trabalha, não gera +1 moeda/s.
-- Após 30 segundos completos: +50 moedas.
+- Após 30 segundos completos: +80 moedas.
 - Se morrer, sair ou for interrompido antes do ciclo terminar: +0.
-- Default V1: até 4 operários simultâneos por mina, cada um com timer próprio.
+- Até 4 operários simultâneos por mina, cada um com timer próprio.
+- As vilas têm renda própria (ver `VILAS.md`).
 
 ## Madeira
 Fluxo da V1:

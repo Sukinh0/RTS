@@ -16,10 +16,9 @@
     "maxDistanceFromBase": 80
   },
   "economy": {
-    "passiveCoinsPerFreeWorkerPerSecond": 1,
     "mine": {
       "cycleSeconds": 30,
-      "coinsPerCycle": 50,
+      "coinsPerCycle": 80,
       "maxWorkersPerMine": 4
     },
     "wood": {

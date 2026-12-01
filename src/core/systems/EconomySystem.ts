@@ -34,7 +34,7 @@ export type WorkerTask = MineTask | GatherTask;
 const GATHER_AREA = 8;
 const GATHER_SEARCH = 16;
 
-/** Passive income, mine cycles and the forest/stone-to-base hauling loop. */
+/** Mine cycles (the only gold workers make) and the forest/stone-to-base hauling loop. */
 export class EconomySystem {
   private readonly tasks = new Map<string, WorkerTask>();
 
@@ -97,15 +97,6 @@ export class EconomySystem {
       }
       if (task.kind === 'mine') this.updateMine(entity, task, currentTick);
       else this.updateGather(entity, task, currentTick);
-    }
-
-    if (currentTick % TICKS_PER_SECOND === 0) {
-      for (const entity of this.entities.all()) {
-        if (entity.category === 'unit' && entity.kind === 'worker'
-          && !this.tasks.has(entity.id) && !entity.moveTarget && entity.hp > 0) {
-          this.stocks[entity.team].coins += Math.floor(BALANCE.economy.passiveCoinsPerFreeWorkerPerSecond);
-        }
-      }
     }
   }
 
