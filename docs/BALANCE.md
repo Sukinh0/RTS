@@ -35,9 +35,8 @@ A Base revela 40 casas; Casa e Quartel revelam 30 casas, medidos até a borda da
 | Arqueiro | 7s |
 
 ## Economia
-- Operário livre: +1 moeda/s.
-- Operário na mina: não gera renda passiva.
-- Mina: +50 moedas após 30s completos.
+- Operário parado: não gera ouro (a mina é a única fonte dos operários).
+- Mina: +80 moedas após 30s completos.
 - Madeira: capacidade inicial sugerida do operário = 20.
 - Coleta inicial sugerida = 2 madeira/s.
 

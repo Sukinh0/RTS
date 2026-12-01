@@ -14,6 +14,7 @@ import type { AIDebugState, TeamController } from './AIController';
 import { AIMemory } from './AIMemory';
 import { answerTowers, EnemyTowers, stepBack, UnseenFire } from './towerTactics';
 import { EnemyFortification } from './fortification';
+import { mapCenter, nextEnemySearch, scaled } from './mapPoints';
 import { pickVillage, stagingPoint, villageChoiceFor, VILLAGE_CALM_SECONDS } from './villageTactics';
 
 /** The parts of his answers that vary from match to match. */
@@ -633,8 +634,10 @@ export class FabioController implements TeamController {
   private runScout(scout: UnitEntity | undefined, underAttack: boolean): void {
     if (!scout || scout.moveTarget || underAttack) return;
     const far = this.direction === 1 ? 1 : -1;
-    const x = (step: number) => 100 + far * step;
-    const route: Point[] = [[x(-40), 60], [x(0), 55], [x(45), 60], [x(65), 85], [x(45), 140], [x(0), 145], [x(-40), 140]];
+    const centerX = mapCenter(this.simulation)[0];
+    const x = (step: number) => centerX + far * step;
+    const at = (step: number, y: number): Point => { const [, ys] = scaled(this.simulation, 0, y); return [x(step), ys]; };
+    const route: Point[] = [at(-40, 60), at(0, 55), at(45, 60), at(65, 85), at(75, 40), at(75, 160), at(45, 140), at(0, 145), at(-40, 140)];
     for (let i = 0; i < route.length; i += 1) {
       const destination = route[this.scoutStep % route.length];
       this.scoutStep += 1;
@@ -744,7 +747,7 @@ export class FabioController implements TeamController {
       for (const unit of fighters) this.raid.add(unit.id);
     }
 
-    if (this.holderId) this.march([this.holderId], [100, 100]);
+    if (this.holderId) this.march([this.holderId], mapCenter(this.simulation));
     const waiting = fighters.filter((u) => !this.raid.has(u.id) && u.id !== this.holderId);
     const strayed = waiting.filter((u) => distance(u, base) > 14 && !u.moveTarget).map((u) => u.id);
     if (strayed.length > 0) dispatchGroupMove(this.simulation, this.team, strayed, home);
@@ -854,7 +857,7 @@ export class FabioController implements TeamController {
     const route = this.tuning.attackRoute === 3
       ? (this.attacksStarted + this.simulation.seed) % 3 : this.tuning.attackRoute;
     this.attacksStarted += 1;
-    this.via = route === 1 ? [100, 62] : route === 2 ? [100, 138] : null;
+    this.via = route === 1 ? scaled(this.simulation, 100, 62) : route === 2 ? scaled(this.simulation, 100, 138) : null;
   }
 
   /** Targets in his order: fighters in the way, workers, troops and barracks, then the base. */
@@ -882,6 +885,7 @@ export class FabioController implements TeamController {
       this.via = null;
     }
     // Then on towards the enemy base.
-    this.march(ids, this.memory.enemyBaseLocation ?? (this.team === 'blue' ? [175, 100] : [24, 100]));
+    const here: Point = [raiders.reduce((sum, u) => sum + u.x, 0) / raiders.length, raiders.reduce((sum, u) => sum + u.y, 0) / raiders.length];
+    this.march(ids, this.memory.enemyBaseLocation ?? nextEnemySearch(this.simulation, this.team, here));
   }
 }

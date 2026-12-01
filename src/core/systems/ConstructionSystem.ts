@@ -3,7 +3,7 @@ import { TICKS_PER_SECOND } from '../../config/runtime';
 import { findPath } from '../../map/findPath';
 import type { Point, Team } from '../../map/MapGrid';
 import type { BuildCommand, BuildLineCommand, CommandFailureReason, CommandResult, RepairCommand } from '../commands/MoveCommand';
-import { EntityStore, type BuildingEntity, type UnitEntity } from '../entities/EntityStore';
+import { EntityStore, type BuildingKind, type BuildingEntity, type UnitEntity } from '../entities/EntityStore';
 import type { TeamStock } from './EconomySystem';
 import { FogOfWar } from './FogOfWar';
 import { MovementSystem } from './MovementSystem';
@@ -49,6 +49,12 @@ export class ConstructionSystem {
   private readonly reservedCells = new Map<string, string>();
   private planSequence = 1;
   instantBuild = false;
+  private costRule: (team: Team, kind: BuildingKind) => { coins: number; wood: number; stone: number } =
+    (_team, kind) => BALANCE.buildings[kind];
+
+  setCostRule(rule: ConstructionSystem['costRule']): void {
+    this.costRule = rule;
+  }
 
   constructor(
     private readonly entities: EntityStore,
@@ -119,9 +125,9 @@ export class ConstructionSystem {
     // A piece is started only if an actual building entity was created for it
     const startedCount = plan.completedPieces + (plan.activeBuildingId ? 1 : 0);
     const unstartedCount = Math.max(0, plan.cells.length - startedCount);
-    const config = BALANCE.buildings.barricade;
-    const refundWood = unstartedCount * config.wood;
-    const refundStone = unstartedCount * (config.stone ?? 0);
+    const cost = this.costRule(plan.ownerTeam, 'barricade');
+    const refundWood = unstartedCount * cost.wood;
+    const refundStone = unstartedCount * cost.stone;
 
     if (refundWood > 0 || refundStone > 0) {
       const stock = this.stocks[plan.ownerTeam];
@@ -187,10 +193,11 @@ export class ConstructionSystem {
       }
     }
 
-    const stoneCost = (config as { stone?: number }).stone ?? 0;
+    const cost = this.costRule(command.team, command.buildingKind);
+    const stoneCost = cost.stone;
     const stock = this.stocks[command.team];
-    if (stock.coins < config.coins) return { accepted: false, reason: 'insufficient-coins' };
-    if (stock.wood < config.wood) return { accepted: false, reason: 'insufficient-wood' };
+    if (stock.coins < cost.coins) return { accepted: false, reason: 'insufficient-coins' };
+    if (stock.wood < cost.wood) return { accepted: false, reason: 'insufficient-wood' };
     if (stock.stone < stoneCost) return { accepted: false, reason: 'insufficient-stone' };
 
     if (!this.entities.isAreaFreeForBuilding(bx, by, width, height)) {
@@ -207,8 +214,8 @@ export class ConstructionSystem {
 
     const targetCell = perimeterCells[0];
 
-    stock.coins -= config.coins;
-    stock.wood -= config.wood;
+    stock.coins -= cost.coins;
+    stock.wood -= cost.wood;
     stock.stone -= stoneCost;
 
     const building = this.entities.createBuilding(command.team, command.buildingKind, bx, by, true);
@@ -229,8 +236,8 @@ export class ConstructionSystem {
         currentTick,
       );
       if (!moveResult.accepted) {
-        stock.coins += config.coins;
-        stock.wood += config.wood;
+        stock.coins += cost.coins;
+        stock.wood += cost.wood;
         stock.stone += stoneCost;
         this.entities.remove(building.id);
         return { accepted: false, reason: 'no-path' };
@@ -303,8 +310,9 @@ export class ConstructionSystem {
       }
     }
 
-    const woodNeeded = cells.length * config.wood;
-    const stoneNeeded = cells.length * (config.stone ?? 0);
+    const cost = this.costRule(command.team, 'barricade');
+    const woodNeeded = cells.length * cost.wood;
+    const stoneNeeded = cells.length * cost.stone;
     const stock = this.stocks[command.team];
 
     if (stock.wood < woodNeeded) return { valid: false, reason: 'insufficient-wood' };
@@ -341,9 +349,9 @@ export class ConstructionSystem {
 
     const builder = this.entities.get(command.builderId) as UnitEntity;
     const { cells } = command;
-    const config = BALANCE.buildings.barricade;
-    const woodCost = cells.length * config.wood;
-    const stoneCost = cells.length * (config.stone ?? 0);
+    const cost = this.costRule(command.team, 'barricade');
+    const woodCost = cells.length * cost.wood;
+    const stoneCost = cells.length * cost.stone;
     const stock = this.stocks[command.team];
 
     // Atomic upfront resource reservation
@@ -484,8 +492,9 @@ export class ConstructionSystem {
       plan.reservedCells.delete(cellKey);
 
       plan.activeBuildingId = building.id;
-      plan.spentWood += BALANCE.buildings.barricade.wood;
-      plan.spentStone += BALANCE.buildings.barricade.stone ?? 0;
+      const pieceCost = this.costRule(plan.ownerTeam, 'barricade');
+      plan.spentWood += pieceCost.wood;
+      plan.spentStone += pieceCost.stone;
       plan.state = 'CONSTRUINDO';
 
       builder.moveTarget = null;
@@ -540,6 +549,8 @@ export class ConstructionSystem {
     const building = this.entities.get(command.buildingId);
     if (!building || building.category !== 'building') return { accepted: false, reason: 'unknown-building' };
     if (building.team !== command.team) return { accepted: false, reason: 'wrong-owner' };
+    // Village works are raised by the village itself.
+    if (building.underConstruction && building.outpost) return { accepted: false, reason: 'unsupported-building' };
     // The same order on an unfinished building takes the work up again.
     if (building.underConstruction) return this.resume(builder, building, currentTick);
     if (builder.kind !== 'builder') return { accepted: false, reason: 'not-builder' };

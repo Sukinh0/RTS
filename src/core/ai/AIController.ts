@@ -1,3 +1,4 @@
+import { nextEnemySearch, enemySearchPoints } from './mapPoints';
 import { DEFAULT_STRATEGY, type AIStrategy } from './AIStrategy';
 import { BALANCE } from '../../config/balance';
 import type { Point, Team } from '../../map/MapGrid';
@@ -777,7 +778,7 @@ export class AIController implements TeamController {
       return threat ? 'Defend' : 'AttackArmy';
     }
 
-    const defaultMarch: Point = this.team === 'red' ? [24, 100] : [175, 100];
+    const defaultMarch: Point = this.memory.enemyBaseLocation ?? nextEnemySearch(this.simulation, this.team, [base.x, base.y]);
     this.marchRaid(raidIds, defaultMarch);
     this.setDecision(
       threat ? 'Defend' : 'AttackBase',
@@ -1241,7 +1242,7 @@ export class AIController implements TeamController {
 
   /** Point at the configured distance from the base, on the line towards the enemy. */
   private forwardPoint(base: BuildingEntity, distance: number): Point {
-    const enemy = this.memory.enemyBaseLocation ?? (this.team === 'red' ? [24, 100] : [175, 100]);
+    const enemy = this.memory.enemyBaseLocation ?? nextEnemySearch(this.simulation, this.team, [base.x, base.y]);
     const length = Math.hypot(enemy[0] - base.x, enemy[1] - base.y) || 1;
     return [Math.round(base.x + (enemy[0] - base.x) / length * distance),
       Math.round(base.y + (enemy[1] - base.y) / length * distance)];
@@ -1331,17 +1332,12 @@ export class AIController implements TeamController {
 
   private findExplorationTarget(): Point | null {
     // Probe towards opponent's side of the map in strategic corridors
-    const enemyBaseApprox: Point = this.team === 'red' ? [24, 100] : [175, 100];
-    const candidateSectors: Point[] = this.team === 'red'
-      ? [[120, 100], [90, 80], [90, 120], [60, 100], [30, 100], enemyBaseApprox]
-      : [[79, 100], [109, 80], [109, 120], [139, 100], [169, 100], enemyBaseApprox];
-
-    for (const target of candidateSectors) {
-      if (this.simulation.fog.stateAt(this.team, target[0], target[1]) === 'unknown') {
-        return target;
-      }
-    }
-    return enemyBaseApprox;
+    const base = this.simulation.entities.get(`${this.team}-base`);
+    const from: Point = base && base.category === 'building' ? [base.x, base.y] : [100, 100];
+    const points = enemySearchPoints(this.simulation, this.team);
+    const unknown = points.filter(([x, y]) => this.simulation.fog.stateAt(this.team, x, y) === 'unknown');
+    return (unknown.length > 0 ? unknown : points.slice(0, 1))
+      .sort((a, b) => Math.hypot(a[0] - from[0], a[1] - from[1]) - Math.hypot(b[0] - from[0], b[1] - from[1]))[0];
   }
 
   private findClosestPoint(from: { x: number; y: number }, points: Point[]): Point | null {

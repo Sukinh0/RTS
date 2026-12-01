@@ -1432,6 +1432,35 @@ html:not(.has-hud-art) .cost::before { content: attr(data-glyph); width: auto; h
 #bottom-command-hud #action-bar { padding-top: 16px; }
 #hud #action-bar .queue-info { left: auto; width: auto; max-width: calc(100% - 90px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* Race choice, shown before the match starts: three banners on the HUD's timber and parchment. */
+#race-picker { position: fixed; inset: 0; z-index: 100; display: grid; overflow: auto; padding: 16px; background: #0b161acc; }
+#race-picker .race-card { box-sizing: border-box; display: grid; gap: 10px; width: min(900px, 100%); margin: auto; padding: 18px; border: 3px solid var(--timber-dark); border-radius: 10px; background: repeating-linear-gradient(180deg, #754c34 0 22px, #6b442f 22px 24px); box-shadow: inset 0 2px 0 #b98a5c, 0 14px 40px #000a; }
+#race-picker .race-title { margin: 0; color: #ffe8ad; font: 700 26px/1.2 Georgia, serif; text-align: center; text-shadow: 0 2px 0 var(--timber-dark); }
+#race-picker .race-hint { margin: -6px 0 2px; color: #f2e0bd; font-size: 13px; text-align: center; }
+#race-picker .race-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+#race-picker button { font-family: inherit; cursor: var(--cursor-pointer, pointer); }
+#race-picker .race-option { --accent: #8a5a2e; display: flex; flex-direction: column; align-items: stretch; gap: 10px; padding: 0 0 12px; overflow: hidden; border: 2px solid var(--timber-dark); border-radius: 8px; background: var(--parchment); box-shadow: 0 3px 10px #1b100a99; color: var(--ink); text-align: center; transition: transform .12s, box-shadow .12s; }
+/* Race accents avoid the two team colours (yellow and red art). */
+#race-picker .race-option[data-race="raffitz"] { --accent: #9a501f; }
+#race-picker .race-option[data-race="tengui"] { --accent: #644488; }
+#race-picker .race-option[data-race="puggnas"] { --accent: #44693a; }
+#race-picker .race-option:hover, #race-picker .race-option:focus-visible { transform: translateY(-3px); box-shadow: 0 0 0 3px var(--accent), 0 8px 18px #1b100acc; }
+#race-picker .race-option:focus-visible { outline: 3px solid #ffe8ad; outline-offset: 4px; }
+#race-picker .race-banner { display: grid; padding: 8px; background: var(--accent); color: #fff6dc; }
+#race-picker .race-name { font: 700 22px/1.2 Georgia, serif; }
+#race-picker .race-motto { font-size: 11px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
+#race-picker .race-portrait { position: relative; align-self: center; width: 78px; height: 78px; border: 3px solid var(--accent); border-radius: 50%; background: #d8c497; }
+#race-picker .race-portrait::after { content: ''; position: absolute; inset: 8px; background: var(--art) center / contain no-repeat; image-rendering: pixelated; }
+html:not(.has-hud-art) #race-picker .race-portrait::after { content: attr(data-glyph); display: grid; place-items: center; background: none; color: var(--accent); font: 700 34px Georgia, serif; }
+#race-picker .race-block { display: grid; gap: 2px; padding: 0 12px; }
+#race-picker .race-heading { color: var(--accent); font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+#race-picker .race-text { font-size: 13px; line-height: 1.4; }
+#race-picker .race-choose { margin: auto 12px 0; padding: 8px; border-radius: 5px; background: var(--accent); color: #fff6dc; font-size: 13px; font-weight: 700; }
+#race-picker .race-none { justify-self: center; padding: 7px 14px; border: 2px solid #c9a06a; border-radius: 6px; background: var(--timber-dark); color: #f2e0bd; font-size: 12px; }
+#race-picker .race-none:hover, #race-picker .race-none:focus-visible { background: #55382a; }
+@media (max-width: 720px) { #race-picker .race-list { grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-reduced-motion: reduce) { #race-picker .race-option { transition: none; } }
+
 /* Combat stances: a compact column, so the formation buttons keep their room. */
 #hud #action-bar .stance-buttons { display: flex; flex: 0 0 auto; flex-direction: column; gap: 3px; }
 #hud #action-bar .stance-buttons button { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 6px; width: 86px; min-width: 0; height: 24px; min-height: 0; padding: 0 7px; font-size: 11px; }

@@ -41,7 +41,7 @@ test('browser loads and navigates the map', async ({ page }) => {
   await expect.poll(async () => {
     const status = await page.locator('#team-status').textContent();
     return Number(status?.match(/(\d+) moedas/)?.[1] ?? 0);
-  }).toBeGreaterThan(100);
+  }).toBe(100); // idle workers earn nothing
   const afterKeyboard = await page.locator('#game').getAttribute('data-camera-x');
   const bounds = await canvas.boundingBox();
   if (!bounds) throw new Error('Canvas is not visible');

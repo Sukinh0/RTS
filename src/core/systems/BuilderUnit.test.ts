@@ -51,9 +51,9 @@ describe('Fase 2 — Unidade Construtor', () => {
     expect(simulation.production.queueFor(house.id).length).toBe(0);
   });
 
-  it('builder does not generate passive gold', () => {
+  it('builder does not generate gold', () => {
     const simulation = new Simulation(1);
-    // Remove initial workers to isolate builder passive income
+    // Remove initial workers to isolate the builder
     const workers = simulation.entities.all().filter((e) => e.category === 'unit' && e.team === 'blue');
     for (const w of workers) {
       simulation.entities.remove(w.id);
@@ -65,7 +65,7 @@ describe('Fase 2 — Unidade Construtor', () => {
     simulation.teams.blue.coins = 100;
     advanceSeconds(simulation, 5);
 
-    // Coins should remain exactly 100 because builders do not generate passive gold
+    // Coins should remain exactly 100 because builders do not generate gold
     expect(simulation.teams.blue.coins).toBe(100);
   });
 

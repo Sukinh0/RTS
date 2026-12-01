@@ -41,14 +41,11 @@ export const WORLD_VISUAL_METRICS = {
   unitSelectionEllipseHeight: 7,
   terrainViewportMarginCells: 4,
   mountainCliffHeightCells: 2,
-  hiddenMountainAlpha: 0.3,
-  hiddenWaterAlpha: 0.3,
 } as const;
 
 export const WORLD_LAYER_DEPTHS = {
   contour: 0.15,
   ground: 0.2,
-  fogRelief: 0.4,
   entityOverlays: 3,
   combat: 4,
   worldEffects: 5,
@@ -95,6 +92,17 @@ export const UNIT_VISUALS: Record<UnitKind, UnitVisualDefinition> = {
     guard: { file: 'Warrior_Guard', frames: 6 },
     attack: { file: 'Warrior_Attack2', frames: 4 },
   } },
+  // The unique units borrow existing sheets; the scene tints them and draws a badge over each.
+  ambusher: { family: 'Warrior', frameDisplaySize: 35, visibleWidth: 14, visibleHeight: 16.2, originY: 0.714, states: {
+    idle: { file: 'Warrior_Idle', frames: 8 }, move: { file: 'Warrior_Run', frames: 6 },
+    attack: { file: 'Warrior_Attack1', frames: 4 },
+  } },
+  hypnotist: { family: 'Pawn', frameDisplaySize: 45, visibleWidth: 12.6, visibleHeight: 17.4, originY: 0.703, states: {
+    idle: { file: 'Pawn_Idle', frames: 8 }, move: { file: 'Pawn_Run', frames: 6 },
+  } },
+  strategist: { family: 'Warrior', frameDisplaySize: 40, visibleWidth: 16, visibleHeight: 18.6, originY: 0.714, states: {
+    idle: { file: 'Warrior_Guard', frames: 6 }, move: { file: 'Warrior_Run', frames: 6 },
+  } },
   // Foot scout: the Lancer's spear creates a distinct exploration silhouette without implying magic or a mount.
   // Unlike the other units, its sheets use 320 px frames, with the feet at y=198.
   scout: { family: 'Lancer', frameDisplaySize: 74, visibleWidth: 16.5, visibleHeight: 34.5, originY: 0.619, states: {
@@ -116,6 +124,8 @@ export const BUILDING_VISUALS: Record<BuildingKind, DisplayMetrics> = {
   barracks: { width: 36, height: 48, visibleWidth: 34.5, visibleHeight: 35.1, originX: 0.5, originY: 0.957 },
   tower: { width: 24, height: 48, visibleWidth: 22.5, visibleHeight: 34.5, originX: 0.5, originY: 0.898 },
   barricade: { width: 16, height: 16, visibleWidth: 15.5, visibleHeight: 10.5, originX: 0.5, originY: 0.8125 },
+  // A village's gold mine borrows the house art; the scene tints it and marks it with a coin.
+  goldmine: { width: 22, height: 33, visibleWidth: 19.3, visibleHeight: 27, originX: 0.5, originY: 0.901 },
   // A village is a house drawn larger, since it fills a 4x4 footprint.
   village: { width: 36, height: 54, visibleWidth: 31.6, visibleHeight: 44.2, originX: 0.5, originY: 0.901 },
 };
@@ -248,7 +258,7 @@ const staticAssets = {
 const buildingFiles: Record<BuildingKind, string> = {
   base: 'Castle', house: 'House1', barracks: 'Barracks', tower: 'Tower',
   // No wall/fence/palisade exists in this free pack. A rock keeps the 1x1 footprint legible.
-  barricade: '', village: 'House1',
+  barricade: '', village: 'House1', goldmine: 'House1',
 };
 
 export function unitSheetKey(team: Team, kind: UnitKind, state: UnitVisualState): string {
