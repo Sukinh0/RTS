@@ -35,13 +35,9 @@ export interface MinimapOptions {
 /** Precomputed 32-bit little-endian RGBA color table (0xAABBGGRR). */
 const FOG_BASE = { r: 112, g: 148, b: 144 };
 
-/** A deterministic low-frequency tint gives unexplored cells a soft fog look without exposing terrain. */
-function unknownFogColor(x: number, y: number, terrain: Terrain | null): number {
-  const base = terrain === 'mountain'
-    ? { r: 104, g: 138, b: 130 }
-    : terrain === 'water'
-      ? { r: 108, g: 154, b: 159 }
-      : FOG_BASE;
+/** A deterministic low-frequency tint gives unexplored cells a soft fog look; it never depends on terrain. */
+function unknownFogColor(x: number, y: number): number {
+  const base = FOG_BASE;
   const haze = Math.sin(x * 0.075 + Math.cos(y * 0.047) * 1.4) * 0.52
     + Math.cos(y * 0.068 - x * 0.039) * 0.34
     + Math.sin((x + y) * 0.031) * 0.14;
@@ -318,7 +314,7 @@ export class Minimap {
         for (let x = 0; x < width; x += 1) {
           const st = this.fog.rawState(x, y);
           if (st === 0) {
-            pixels[ptr] = unknownFogColor(x, y, this.map.cellAt(x, y)?.terrain ?? null);
+            pixels[ptr] = unknownFogColor(x, y);
           } else if (st === 2) {
             const terr = this.fog.rawTerrain(x, y);
             pixels[ptr] = terr ? COLORS_VISIBLE[terr] : COLORS_VISIBLE.plain;

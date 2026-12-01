@@ -10,5 +10,7 @@ export default defineConfig({
     url: 'http://127.0.0.1:4173',
     reuseExistingServer: !process.env.CI,
     timeout: 30_000,
+    // The specs place units by position, so they play on the fixed scenario.
+    env: { VITE_MAP_LAYOUT: 'fixo' },
   },
 });

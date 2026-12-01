@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { MAP_DEFINITION } from '../config/map';
+import { mapLayout } from '../config/map';
 import { BALANCE } from '../config/balance';
 import { Simulation } from '../core/game/Simulation';
 import { dispatchGroupMove, dispatchGroupAttackMove } from '../core/commands/dispatchGroupMove';
@@ -215,6 +215,14 @@ declare const __RTS_RECORD__: boolean;
 /** Effects and visibility checks know two sides; a neutral village counts as an enemy to both. */
 const asTeam = (owner: Owner): Team => (owner === 'neutral' ? 'red' : owner);
 
+/** Picks the layout before the match is built (`?mapa=fixo` or `?mapa=sorteado`) and returns its seed. */
+function chooseMapLayout(search: string): number {
+  const asked = new URLSearchParams(search).get('mapa');
+  const fallback = import.meta.env.VITE_MAP_LAYOUT === 'fixo' ? 'fixo' : 'sorteado';
+  mapLayout.mode = (asked ?? fallback) === 'fixo' ? 'fixed' : 'random';
+  return resolveMatchSeed(search);
+}
+
 export class MapScene extends Phaser.Scene {
   // All DOM controls are scoped to this scene instance and removed on shutdown.
   private readonly domListeners = new AbortController();
@@ -223,7 +231,7 @@ export class MapScene extends Phaser.Scene {
   private readonly trainedFabio = wantsTrainedFabio(window.location.search);
   private readonly leagueProfile = wantedProfile(window.location.search);
   private readonly simulation = new Simulation(
-    resolveMatchSeed(window.location.search),
+    chooseMapLayout(window.location.search),
     !this.trainedAI && !this.fabio && !this.trainedFabio && !this.leagueProfile && !new URLSearchParams(window.location.search).has('noai'),
   );
   private readonly map = this.simulation.map;
@@ -257,7 +265,6 @@ export class MapScene extends Phaser.Scene {
   private entityGraphics!: Phaser.GameObjects.Graphics;
   private worldGraphics!: Phaser.GameObjects.Graphics;
   private fogGraphics!: Phaser.GameObjects.Graphics;
-  private fogReliefGraphics!: Phaser.GameObjects.Graphics;
   private groundGraphics!: Phaser.GameObjects.Graphics;
   private contour: ContourLayer | null = null;
   private placementGhostGraphics!: Phaser.GameObjects.Graphics;
@@ -415,7 +422,8 @@ export class MapScene extends Phaser.Scene {
     registerBarricadeTextures(this);
     this.cameras.main.setBounds(0, 0, worldWidth, worldHeight);
     this.cameras.main.setZoom(Math.max(START_ZOOM, this.getMapCoverZoom()));
-    this.cameras.main.centerOn((MAP_DEFINITION.teamStarts.blue.base[0] + 6) * CELL_SIZE, (MAP_DEFINITION.teamStarts.blue.base[1] + 2) * CELL_SIZE);
+    const [baseX, baseY] = this.map.definition.teamStarts.blue.base;
+    this.cameras.main.centerOn((baseX + 6) * CELL_SIZE, (baseY + 2) * CELL_SIZE);
     const handleResize = () => {
       const camera = this.cameras.main;
       const minZoom = this.getMapCoverZoom();
@@ -453,7 +461,6 @@ export class MapScene extends Phaser.Scene {
     this.fogGraphics = this.add.graphics();
     this.drawFog();
     this.groundGraphics = this.add.graphics().setDepth(WORLD_LAYER_DEPTHS.ground);
-    this.fogReliefGraphics = this.add.graphics().setDepth(WORLD_LAYER_DEPTHS.fogRelief);
     this.entityGraphics = this.add.graphics();
     this.entityGraphics.setDepth(WORLD_LAYER_DEPTHS.entityOverlays);
     this.worldGraphics = this.add.graphics();
@@ -2362,24 +2369,16 @@ export class MapScene extends Phaser.Scene {
     if (!this.detailsDirty && bounds === this.lastDetailBounds) return;
     this.detailsDirty = false;
     this.lastDetailBounds = bounds;
-    this.fogReliefGraphics.clear();
     this.groundGraphics.clear();
     const terrainAt = (x: number, y: number): Terrain | null => this.map.cellAt(x, y)?.terrain ?? null;
     let used = 0;
     let foliageUsed = 0;
     for (let y = minY; y <= maxY; y += 1) {
       for (let x = minX; x <= maxX; x += 1) {
-        const hidden = this.visualFog.rawState(x, y) === 0;
-        const terrain = this.visualFog.rawTerrain(x, y) ?? (hidden ? terrainAt(x, y) : null);
+        // Unexplored ground shows nothing: a base clearing must not give the enemy away.
+        const terrain = this.visualFog.rawTerrain(x, y);
         if (!terrain) continue;
-        // Fogged resources and forests stay concealed; only broad elevation and water shapes show faintly.
-        if (hidden && terrain !== 'mountain' && terrain !== 'water') continue;
-        if (hidden && terrain === 'water') {
-          this.fogReliefGraphics.fillStyle(COLORS.water, WORLD_VISUAL_METRICS.hiddenWaterAlpha)
-            .fillRect(x * CELL_SIZE, y * CELL_SIZE, CELL_SIZE, CELL_SIZE);
-          continue;
-        }
-        if (!hidden && terrain === 'mine' && this.terrainTiles) paintMineGround(this.groundGraphics, x, y, CELL_SIZE);
+        if (terrain === 'mine' && this.terrainTiles) paintMineGround(this.groundGraphics, x, y, CELL_SIZE);
         const hash = visualHash(x, y);
         let key = '';
         let frame: number | string = 0;
@@ -2430,7 +2429,7 @@ export class MapScene extends Phaser.Scene {
             height = CELL_SIZE * WORLD_VISUAL_METRICS.mountainCliffHeightCells;
           } else {
             // The contour layer already paints the rounded plateau top.
-            if (!hidden && this.contour) continue;
+            if (this.contour) continue;
             height = CELL_SIZE;
             frame = plateauFrame(northEdge, false, westEdge, eastEdge);
           }
@@ -2473,12 +2472,12 @@ export class MapScene extends Phaser.Scene {
         const wallOverhang = mountainWall ? CELL_SIZE : 0;
         sprite.setFlipX(false);
         sprite.setFlipY(false);
-        sprite.setAlpha(hidden ? WORLD_VISUAL_METRICS.hiddenMountainAlpha : 1);
+        sprite.setAlpha(1);
         sprite.setPosition((x + 0.5) * CELL_SIZE + offsetX, (y + 1) * CELL_SIZE + offsetY + wallOverhang);
         sprite.setDepth(mountainCell && !mountainWall ? WORLD_LAYER_DEPTHS.ground + 0.1 : ySortedWorldDepth((y + 1) + wallOverhang / CELL_SIZE));
         sprite.setVisible(true);
         used += 1;
-        if (!hidden && terrain === 'mountain' && typeof frame === 'number' && hash % 19 === 0 && this.textures.exists('tiny-bush3')) {
+        if (terrain === 'mountain' && typeof frame === 'number' && hash % 19 === 0 && this.textures.exists('tiny-bush3')) {
           let bush = this.mountainFoliage[foliageUsed];
           if (!bush) {
             bush = this.add.image(0, 0, 'tiny-bush3');
