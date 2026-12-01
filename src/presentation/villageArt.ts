@@ -3,9 +3,9 @@ import type { VillageChoice } from '../core/commands/MoveCommand';
 import type { Race } from '../core/races/races';
 import type { Owner } from '../core/entities/EntityStore';
 import { RACE_EMBLEMS } from './raceEmblems';
-import { commandPost, den, excavation, vassalBanners } from './villageRaceArt';
+import { commandPost, den, excavation, vassalBanners, type Crop, type Kit, type StampPiece } from './villageRaceArt';
 import { buildingKey } from './VisualRegistry';
-import { INK, pole, shape } from './villageDraw';
+import { grainAlong, paint, strip, tiled, type Sample } from './villageDraw';
 
 /**
  * O desenho das vilas, montado em tempo de execução com peças do pacote (nenhum PNG derivado é
@@ -14,7 +14,7 @@ import { INK, pole, shape } from './villageDraw';
  */
 export type VillagePiece =
   | 'house1' | 'house2' | 'house3' | 'monastery' | 'archery' | 'tower' | 'barracks'
-  | 'goldSmall';
+  | StampPiece;
 
 export interface VillageLook {
   owner: Owner;
@@ -34,10 +34,10 @@ const HAMLET: Placement[] = [
 ];
 
 const COLONIZED: Record<Race | 'none', Placement[]> = {
-  // Escavação: o guincho da mina, desenhado por cima, é o centro; as casas ficam à sombra dele.
+  // Escavação: o guincho da mina é o centro; as casas ficam à sombra dele.
   raffitz: [
-    { piece: 'house3', x: 66, y: 262, scale: 0.8 },
-    { piece: 'house1', x: 58, y: 326, scale: 0.8 },
+    { piece: 'house3', x: 66, y: 252 },
+    { piece: 'house1', x: 60, y: 322 },
   ],
   // Santuário: o templo domina a vila.
   tengui: [
@@ -47,9 +47,9 @@ const COLONIZED: Record<Race | 'none', Placement[]> = {
   ],
   // Tributo: a torre de comando vigia a cobrança.
   puggnas: [
-    { piece: 'tower', x: 180, y: 286, scale: 1.08 },
-    { piece: 'house1', x: 66, y: 320, scale: 0.8 },
-    { piece: 'house2', x: 296, y: 320, scale: 0.8 },
+    { piece: 'tower', x: 180, y: 292 },
+    { piece: 'house1', x: 62, y: 320 },
+    { piece: 'house2', x: 298, y: 320 },
   ],
   none: [...HAMLET, { piece: 'goldSmall', x: 180, y: 324, scale: 1.2 }],
 };
@@ -63,15 +63,15 @@ const COMMON_ALLIED: Placement[] = [
 const ALLIED: Record<Race | 'none', Placement[]> = {
   // Bando: um covil com vigia torta e paliçada.
   raffitz: [
-    { piece: 'house3', x: 100, y: 244, scale: 0.95 },
-    { piece: 'house1', x: 70, y: 310, scale: 0.8 },
+    { piece: 'house3', x: 100, y: 236 },
+    { piece: 'house1', x: 70, y: 312 },
   ],
   tengui: COMMON_ALLIED,
   // Vassalos: quartel sob os estandartes dos senhores.
   puggnas: [
     { piece: 'barracks', x: 180, y: 262 },
-    { piece: 'house1', x: 64, y: 322, scale: 0.72 },
-    { piece: 'house2', x: 300, y: 320, scale: 0.72 },
+    { piece: 'house1', x: 62, y: 324 },
+    { piece: 'house2', x: 300, y: 320 },
   ],
   none: COMMON_ALLIED,
 };
@@ -99,6 +99,12 @@ const BUILDING_PIECES: Partial<Record<VillagePiece, string>> = {
 };
 const PROP_PIECES: Partial<Record<VillagePiece, string>> = {
   goldSmall: 'Terrain/Resources/Gold/Gold Stones/Gold Stone 3.png',
+  goldBig: 'Terrain/Resources/Gold/Gold Stones/Gold Stone 6.png',
+  log: 'Terrain/Resources/Wood/Wood Resource/Wood Resource.png',
+  rock1: 'Terrain/Decorations/Rocks/Rock1.png',
+  rock2: 'Terrain/Decorations/Rocks/Rock2.png',
+  rock4: 'Terrain/Decorations/Rocks/Rock4.png',
+  pickaxe: 'Terrain/Resources/Tools/Tool_04.png',
 };
 
 export function preloadVillagePieces(scene: Phaser.Scene, root: string, colors: Record<'blue' | 'red', string>): void {
@@ -154,6 +160,25 @@ export function weather(pixels: Uint8ClampedArray): void {
   }
 }
 
+const INK = '#161c2e';
+
+/** Smooth shapes of the flag and of the approved Tengui and generic details. */
+function shape(context: CanvasRenderingContext2D, points: [number, number][], fill: string): void {
+  context.beginPath();
+  points.forEach(([x, y], index) => (index ? context.lineTo(x, y) : context.moveTo(x, y)));
+  context.closePath();
+  context.lineWidth = 6;
+  context.lineJoin = 'round';
+  context.strokeStyle = INK;
+  context.stroke();
+  context.fillStyle = fill;
+  context.fill();
+}
+
+function pole(context: CanvasRenderingContext2D, x: number, top: number, bottom: number): void {
+  shape(context, [[x - 3, top], [x + 3, top], [x + 3, bottom], [x - 3, bottom]], '#8a5a34');
+}
+
 /** Planted spears: the mark of a village that hands over fighters. */
 function spears(context: CanvasRenderingContext2D, cloth: string): void {
   for (const [x, top] of [[158, 232], [184, 218], [210, 236]] as const) {
@@ -174,15 +199,15 @@ function lanterns(context: CanvasRenderingContext2D): void {
 
 interface RaceArt {
   /** Painted before the pack pieces. */
-  behind?: (context: CanvasRenderingContext2D, team: string) => void;
+  behind?: (kit: Kit, team: string) => void;
   /** Painted over them. */
-  front: (context: CanvasRenderingContext2D, team: string) => void;
+  front: (kit: Kit, team: string) => void;
 }
 
 const RACE_ART: Partial<Record<`${Race}-${VillageChoice}`, RaceArt>> = {
   'raffitz-colonize': { front: excavation },
   'raffitz-ally': { front: den },
-  'tengui-colonize': { front: lanterns },
+  'tengui-colonize': { front: ({ context }) => lanterns(context) },
   'puggnas-colonize': { front: commandPost },
   'puggnas-ally': { front: vassalBanners },
 };
@@ -215,6 +240,36 @@ function banner(context: CanvasRenderingContext2D, look: VillageLook, onArt: () 
   emblem.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
+/** Pixels of a crop of a pack piece, used as a material. */
+function sample(scene: Phaser.Scene, key: string, [sx, sy, width, height]: Crop): Sample {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext('2d', { willReadFrequently: true })!;
+  context.drawImage(scene.textures.get(key).getSourceImage() as HTMLImageElement, sx, sy, width, height, 0, 0, width, height);
+  return { data: context.getImageData(0, 0, width, height).data, width, height };
+}
+
+/** Wood samples come from House3. */
+function villageKit(scene: Phaser.Scene, context: CanvasRenderingContext2D, team: 'blue' | 'red'): Kit {
+  const house = pieceKey('house3', team);
+  const grain = sample(scene, house, [101, 131, 7, 28]);
+  const planks = tiled(sample(scene, house, [43, 149, 44, 9]), [151, 117, 62]);
+  return {
+    context,
+    stamp: (piece, x, y, crop) => {
+      const key = pieceKey(piece, team);
+      const source = crop
+        ? { image: scene.textures.get(key).getSourceImage() as HTMLImageElement, sx: crop[0], sy: crop[1], width: crop[2], height: crop[3] }
+        : trimmed(scene, key);
+      context.drawImage(source.image, source.sx, source.sy, source.width, source.height,
+        Math.round(x - source.width / 2), Math.round(y - source.height), source.width, source.height);
+    },
+    timber: (a, b, width, tip) => paint(context, strip(a, b, width, tip), grainAlong(grain, a, b, width)),
+    planks: (points) => paint(context, points, planks),
+  };
+}
+
 /**
  * The texture for a village in this state, painted the first time it is asked for. Without the
  * pack it falls back to the plain building key, which the scene already knows how to miss.
@@ -224,7 +279,8 @@ export function villageTexture(scene: Phaser.Scene, look: VillageLook): string {
   if (scene.textures.exists(key)) return key;
   const team = look.owner === 'red' ? 'red' : 'blue';
   const placements = villagePlacements(look);
-  if (placements.some(({ piece }) => !scene.textures.exists(pieceKey(piece, team)))) {
+  const needed = [...placements.map(({ piece }) => piece), ...(Object.keys(PROP_PIECES) as VillagePiece[])];
+  if (needed.some((piece) => !scene.textures.exists(pieceKey(piece, team)))) {
     return buildingKey(look.owner, 'village');
   }
   const canvas = document.createElement('canvas');
@@ -239,7 +295,8 @@ export function villageTexture(scene: Phaser.Scene, look: VillageLook): string {
   if (flies) banner(context, look, () => texture.refresh());
   const trim: RaceArt | null = look.owner !== 'neutral' && look.choice && look.race
     ? RACE_ART[`${look.race}-${look.choice}`] ?? null : null;
-  trim?.behind?.(context, TEAM_BANNER[look.owner as 'blue' | 'red']);
+  const kit = trim ? villageKit(scene, context, team) : null;
+  if (kit) trim?.behind?.(kit, TEAM_BANNER[team]);
   for (const { piece, x, y, scale = 1 } of placements) {
     const source = trimmed(scene, pieceKey(piece, team));
     const width = source.width * scale;
@@ -247,9 +304,10 @@ export function villageTexture(scene: Phaser.Scene, look: VillageLook): string {
     context.drawImage(source.image, source.sx, source.sy, source.width, source.height,
       Math.round(x - width / 2), Math.round(y - height), width, height);
   }
-  trim?.front(context, TEAM_BANNER[look.owner as 'blue' | 'red']);
-  // Raffitz fence themselves in with their own crooked stakes; the rest plant spears.
-  if (look.owner !== 'neutral' && look.choice === 'ally' && look.race !== 'raffitz') {
+  if (kit) trim?.front(kit, TEAM_BANNER[team]);
+  // Raffitz fence themselves in with their own crooked stakes; the others plant spears.
+  // Puggnas bring their own, in the pack's style.
+  if (look.owner !== 'neutral' && look.choice === 'ally' && look.race !== 'raffitz' && look.race !== 'puggnas') {
     spears(context, look.race ? RACE_BANNER[look.race] : TEAM_BANNER[look.owner]);
   }
   if (look.owner === 'neutral') {

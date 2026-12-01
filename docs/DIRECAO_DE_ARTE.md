@@ -80,6 +80,9 @@ verde com cruzes corre do centro à borda. Segue mostrando só os círculos do j
 1. **A seguir:** mina de vila, barricada, desenho das obras de melhoria e tela de resultado.
 2. **Regra aprovada:** cada povo precisa de um marco visual grande, legível de longe; pode redesenhar por
    cima das peças do pacote. Os Tengui são a referência.
+3. **Regra aprovada:** redesenho preserva o traço do Tiny Swords: pixel duro na escala nativa, contorno
+   azul-escuro de 3 px, sombreado chapado, e madeira, pedra, ouro e telhado vindos das peças do pacote
+   (`villageDraw.ts`). Formas lisas e cor chapada sem textura foram rejeitadas.
 
 ## Convivência com outras frentes
 
