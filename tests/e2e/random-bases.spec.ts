@@ -29,3 +29,10 @@ test('bases são sorteadas pela semente, a câmera começa na sua e o inimigo fi
   expect(await open(21)).toEqual(first);
   expect(await open(77)).not.toEqual(first);
 });
+
+test('o endereço abre uma versão de água específica', async ({ page }) => {
+  await page.goto('/?noai=1&mapa=sorteado&seed=21&agua=3C');
+  await expect(page.locator('#game')).toHaveAttribute('data-ready', 'true');
+  expect(await page.evaluate(() => (window as Window & { __simulation?: Simulation }).__simulation!.map.definition?.waterId)).toBe('3C');
+  await page.screenshot({ path: 'test-results/agua-3c.png' });
+});

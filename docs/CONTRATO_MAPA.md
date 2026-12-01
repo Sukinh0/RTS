@@ -19,6 +19,21 @@ posicionamento; as posições saem delas no começo de cada partida.
 `MAP_DEFINITION.teamStarts` é só o cenário fixo dos testes de mecânica. `near` em uma vila indica de que
 lado do mapa ela está, não que fica perto da base.
 
+## Água hoje
+
+- 6 modelos com 3 versões cada (`1A` a `6C`): golfo sul, golfo norte, golfo diagonal, dois mares, mares nos
+  cantos e rio. A semente sorteia o modelo (mesma chance para os 6) e depois a versão.
+- Cada versão traz a água e as manchas de floresta, pedra e montanha já acomodadas em volta dela. A posição
+  das montanhas é provisória: elas serão revistas em uma etapa própria.
+- `?agua=3C` abre uma versão específica para teste (a semente continua valendo para bases, vilas e minas).
+  Gravações guardam só a semente: uma partida aberta com `?agua=` não se reproduz só por ela.
+- A água é pintada depois das clareiras: base e vila nunca abrem buraco no mar. A base fica a pelo menos 6
+  células da água e a vila a pelo menos 1.
+- Dados em `config/water-maps.v1.json`, gerados por `python3 scripts/generate-water-maps.py` (requer numpy e
+  scipy). Não edite o JSON à mão. A versão da partida está em `simulation.map.definition.waterId`.
+- O cenário fixo de testes não muda.
+- Pontos que a IA procura por posição proporcional ao mapa (`src/core/ai/mapPoints.ts`) podem cair na água.
+
 ## Bases hoje
 
 - Faixa de 40 colunas por lado (azul à esquerda, vermelho à direita), margem lateral 6 e vertical 12.
@@ -58,7 +73,7 @@ Arquivos com risco de conflito entre as frentes: `config/map-test-01.json`, `src
 - Ids: `village-blue`, `village-blue-2`, `village-red`, `village-red-2`, `village-center`. O número não
   indica norte ou sul.
 - As 4 vilas do arquivo (com `village-center-1` e `village-center-2`) valem só para o cenário fixo dos testes.
-- Ordem do sorteio: bases, vilas, minas e, por último, os reforços de madeira e pedra.
+- Ordem do sorteio: água, bases, vilas, minas e, por último, os reforços de madeira e pedra.
 
 ## Ouro
 
