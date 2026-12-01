@@ -90,6 +90,7 @@ const WORKER_DANGER = 8;
 const TOWER_ALERT = 16;
 /** Fighters he has before spending on an archer for a tower: forcing it earlier cost matches. */
 const ARCHER_FOR_TOWER_ARMY = 3;
+export const ECONOMY_FIRST = 6;
 
 const distance = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
 const isFighter = (entity: GameEntity): entity is UnitEntity => entity.category === 'unit' && entity.damage > 0
@@ -113,6 +114,12 @@ export class FabioController implements TeamController {
   private readonly unseenFire = new UnseenFire();
   /** Off only to compare how much its own archer towers are worth. */
   usesTowers = true;
+  /**
+   * Workers he wants before the builder and more troops while nobody comes. The league leader with
+   * it against itself without: 24 wins, 7 losses, 9 draws in 40; against Muralha its losses fell
+   * from 16 to 5 of 40, and against Muralha with 200 extra coins it won 12 of 40 instead of none.
+   */
+  economyFirst = ECONOMY_FIRST;
 
   constructor(
     readonly simulation: Simulation, readonly team: Team,
@@ -347,10 +354,16 @@ export class FabioController implements TeamController {
       capacity.civilianUnits + capacity.civilianQueued >= capacity.civilianCapacity
         ? { type: 'building', kind: 'house' } : { type: 'unit', kind };
 
-    // Opening: house, worker, barracks, builder, two soldiers, second house.
+    // Opening: house, worker, barracks, a soldier, more workers, builder, two soldiers, second house.
     if (count('house') === 0) return { type: 'building', kind: 'house' };
     if (workers < 3) return civilians('worker');
     if (count('barracks') === 0) return { type: 'building', kind: 'barracks' };
+    // A worker pays itself back in about a minute and a half: with the first soldier out and nobody
+    // come for a minute, he grows to six workers before the builder and more troops. Measured: the
+    // order he described (builder and two soldiers first) lost 7 of 40 to this; later growth did worse.
+    if (trained >= 1 && tick - this.lastThreatTick > 60 * 30 && workers < this.economyFirst) {
+      return civilians('worker');
+    }
     if (trained < this.habits.soldiersBeforeBuilder) return null;
     if (builders === 0) return civilians('builder');
     if (trained < 2) return null;

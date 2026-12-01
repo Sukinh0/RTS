@@ -57,3 +57,15 @@ No jogo: `?ia=lider`, `?ia=liga-fabio`, `?ia=economista`, `?ia=muralha`, `?ia=ca
 - Contra torre inimiga ocupada: com 4 ou mais (mais 1 por soldado guardando), derruba; com menos, sai do alcance.
 - Tropa que perde vida sem ver quem atira recua. Operários evitam coletar ao alcance de torre conhecida.
 - A IA antiga (`?ia=treinada` e o modo padrão) não guarnece torres.
+
+## Economia antes do exército
+
+Depois do quartel e do primeiro soldado, se ninguém atacou no último minuto, a IA chega a 6 operários antes do construtor e das próximas tropas. Medido com o líder da liga (40 partidas por linha, vitórias/derrotas/empates):
+
+| Adversário | Sem | Com |
+|---|---|---|
+| Ele mesmo sem a regra | — | 24/7/9 e 26/5/9 (dois conjuntos de sementes) |
+| Muralha | 23/16/1 e 22/15/3 | 25/5/10 e 29/5/6 |
+| Muralha com 200 moedas a mais | 0/40/0 | 12/28/0 |
+
+Crescer só depois da segunda casa piorou (14/26 contra ele mesmo). Uma estimativa de força dos exércitos (lei quadrática) foi testada para decidir ataque e recuo e não mudou os resultados; não entrou.

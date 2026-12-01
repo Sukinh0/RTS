@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Simulation } from '../game/Simulation';
 import { DEFAULT_STRATEGY } from './AIStrategy';
-import { FABIO_ORIGINAL, habitsFor, MIN_ATTACK_GROUP, MIN_REINFORCEMENT } from './FabioController';
+import { FABIO_ORIGINAL, habitsFor, ECONOMY_FIRST, MIN_ATTACK_GROUP, MIN_REINFORCEMENT } from './FabioController';
 
 function run(seed: number, seconds: number) {
   const simulation = new Simulation(seed);
@@ -26,16 +26,15 @@ function run(seed: number, seconds: number) {
 
 describe('Fabio opponent', () => {
   it('follows the opening from the questionnaire', () => {
-    const { order } = run(100, 480);
+    const { order } = run(100, 720);
     const first = (kind: string) => order.indexOf(kind);
     const workers = order.map((kind, index) => (kind === 'worker' ? index : -1)).filter((index) => index >= 0);
-    // The two starting workers, then: house, third worker, barracks.
+    // The two starting workers, then: house, third worker, barracks, a soldier.
     expect(first('house')).toBeLessThan(workers[2]);
     expect(workers[2]).toBeLessThan(first('barracks'));
-    expect(first('barracks')).toBeLessThan(first('builder'));
     expect(first('barracks')).toBeLessThan(first('soldier'));
-    const secondHouse = order.indexOf('house', first('house') + 1);
-    expect(order.slice(0, secondHouse).filter((kind) => kind === 'soldier')).toHaveLength(2);
+    // Then, with nobody coming, he grows to six workers before the builder.
+    expect(workers[ECONOMY_FIRST - 1]).toBeLessThan(first('builder'));
   });
 
   it('varies its habits by seed within what he described, and repeats for the same seed', () => {
@@ -81,4 +80,19 @@ describe('Fabio opponent', () => {
     expect(Math.min(...launches)).toBeGreaterThanOrEqual(MIN_ATTACK_GROUP);
     for (const size of reinforcements) expect(size).toBeGreaterThanOrEqual(MIN_REINFORCEMENT);
   }, 60_000);
+
+  it('keeps adding workers after the first soldier while nobody comes', () => {
+    const simulation = new Simulation(1);
+    simulation.enableFabio('red');
+    const workers = () => simulation.entities.all().filter((e) => e.team === 'red' && e.kind === 'worker').length;
+    const troops = () => simulation.entities.all()
+      .filter((e) => e.team === 'red' && (e.kind === 'soldier' || e.kind === 'archer' || e.kind === 'shieldbearer')).length;
+    let troopsAtSixWorkers = -1;
+    for (let second = 0; second < 900 && troopsAtSixWorkers < 0; second += 1) {
+      simulation.advance(1000);
+      if (workers() >= ECONOMY_FIRST) troopsAtSixWorkers = troops();
+    }
+    expect(troopsAtSixWorkers).toBeGreaterThanOrEqual(0);
+    expect(troopsAtSixWorkers).toBeLessThanOrEqual(2);
+  });
 });
