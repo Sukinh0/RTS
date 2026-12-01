@@ -14,6 +14,7 @@ import { ConstructionSystem } from '../systems/ConstructionSystem';
 import { ProductionSystem } from '../systems/ProductionSystem';
 import { CombatSystem } from '../systems/CombatSystem';
 import { GarrisonSystem } from '../systems/GarrisonSystem';
+import { VillageSystem } from '../systems/VillageSystem';
 import { MarchEngagementSystem, findBlockingEnemyStructure } from '../systems/MarchEngagementSystem';
 import { FormationController } from '../formations/FormationController';
 import { DEFAULT_STRATEGY, type AIStrategy } from '../ai/AIStrategy';
@@ -73,6 +74,15 @@ export class Simulation {
       if (this.fog.isEntityVisible(ai.team, unit)) ai.memory.lastSeenEnemies.delete(unit.id);
     }
   });
+  readonly villages = new VillageSystem(
+    this.entities, this.teams,
+    (team, coins, wood, stone) => this.stats.collected(team, coins, wood, stone),
+    (unit) => {
+      this.fog.update();
+      const base = this.entities.get(`${unit.team}-base`);
+      if (base && base.category === 'building') dispatchGroupMove(this, unit.team, [unit.id], [base.x + (unit.team === 'blue' ? base.width + 2 : -2), base.y + 1]);
+    },
+  );
   readonly aiControllers = new Map<Team, TeamController>();
   readonly stats = new MatchStats();
   result: GameResult | null = null;
@@ -94,7 +104,7 @@ export class Simulation {
       this.garrisons.cancel(entity.id);
       // The archer inside falls with the tower.
       if (entity.category === 'building' && entity.garrison) {
-        this.stats.killed(entity.team, entity.garrison.kind);
+        this.stats.killed(entity.team as Team, entity.garrison.kind);
         entity.garrison = null;
       }
       this.economy.cancel(entity.id);
@@ -105,7 +115,7 @@ export class Simulation {
         const winner: Team = entity.team === 'blue' ? 'red' : 'blue';
         const units = this.entities.all().filter((item) => item.category === 'unit');
         this.result = {
-          winner, loser: entity.team, elapsedTicks: this.clock.ticks,
+          winner, loser: entity.team as Team, elapsedTicks: this.clock.ticks,
           blueUnits: units.filter((item) => item.team === 'blue').length,
           redUnits: units.filter((item) => item.team === 'red').length,
           blueCoins: Math.round(this.teams.blue.coins),
@@ -118,6 +128,12 @@ export class Simulation {
         };
       }
     }, () => this.result !== null);
+    this.combat.setVillages({
+      shotOf: (village) => this.villages.shotOf(village),
+      fall: (village, team) => { this.villages.fall(village, team, this.clock.ticks); this.fog.update(); },
+    });
+    this.production.setFreeOfCapacity((id) => this.villages.isLevy(id));
+    this.villages.create(MAP_DEFINITION);
     this.production.setOnUnitSpawned((unit, _building, rally) => {
       dispatchGroupMove(this, unit.team, [unit.id], rally);
     });
@@ -222,6 +238,7 @@ export class Simulation {
 
   issueCommand(command: GameCommand): CommandResult {
     if (this.result) return { accepted: false, reason: 'game-over' };
+    if (command.type === 'village-choice') return this.villages.choose(command, this.clock.ticks);
     if (command.type === 'ungarrison') {
       const result = this.garrisons.leave(command);
       if (result.accepted) this.fog.update();
@@ -416,6 +433,7 @@ export class Simulation {
     if (this.movement.update(this.clock.ticks) > 0) this.fog.update();
     const beforeEconomy = { blue: { ...this.teams.blue }, red: { ...this.teams.red } };
     this.economy.update(this.clock.ticks);
+    this.villages.update(this.clock.ticks);
     for (const team of ['blue', 'red'] as const) {
       this.stats.collected(team, this.teams[team].coins - beforeEconomy[team].coins,
         this.teams[team].wood - beforeEconomy[team].wood,

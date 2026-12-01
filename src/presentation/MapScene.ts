@@ -9,7 +9,7 @@ import type { BuildingEntity, BuildingKind, GameEntity, UnitEntity, UnitKind } f
 import type { MovementEvent } from '../core/systems/MovementSystem';
 import { TICKS_PER_SECOND } from '../config/runtime';
 import { SelectionModel } from '../input/SelectionModel';
-import type { Point, Team, Terrain } from '../map/MapGrid';
+import type { Owner, Point, Team, Terrain } from '../map/MapGrid';
 import { VisualFog } from './VisualFog';
 import { Minimap } from './Minimap';
 import { SoundSystem } from './SoundSystem';
@@ -69,7 +69,7 @@ function hasDifferentTerrainNeighbor(getTerrain: (x: number, y: number) => Terra
 const LABELS: Record<string, string> = {
   base: 'Base', worker: 'Operário', builder: 'Construtor', soldier: 'Soldado', shieldbearer: 'Escudeiro',
   scout: 'Batedor', archer: 'Arqueiro', house: 'Casa', barracks: 'Quartel', barricade: 'Barricada',
-  tower: 'Torre de Vigilância',
+  tower: 'Torre de Vigilância', village: 'Vila',
 };
 const REJECTION_REASONS: Record<string, string> = {
   'not-archer': 'só arqueiros entram na torre', 'tower-occupied': 'a torre já tem um arqueiro', 'tower-empty': 'a torre está vazia',
@@ -166,6 +166,9 @@ interface WorldEffect {
 declare const __RTS_RECORD__: boolean;
 
 /** Map rendering and camera input; logical terrain remains in MapGrid. */
+/** Effects and visibility checks know two sides; a neutral village counts as an enemy to both. */
+const asTeam = (owner: Owner): Team => (owner === 'neutral' ? 'red' : owner);
+
 export class MapScene extends Phaser.Scene {
   // All DOM controls are scoped to this scene instance and removed on shutdown.
   private readonly domListeners = new AbortController();
@@ -1361,6 +1364,23 @@ export class MapScene extends Phaser.Scene {
     }
   }
 
+  private readonly promptedVillages = new Set<string>();
+
+  /** A village just won asks its choice once: it is selected and its two options appear. */
+  private promptVillageChoice(): void {
+    for (const village of this.simulation.villages.all()) {
+      const pending = this.simulation.villages.stateOf(village.id)?.pending === 'blue';
+      if (!pending) { this.promptedVillages.delete(village.id); continue; }
+      if (this.promptedVillages.has(village.id)) continue;
+      this.promptedVillages.add(village.id);
+      this.selection.clear();
+      this.selection.selectAt(village.x, village.y);
+      this.refreshSelection();
+      const fb = document.querySelector('#command-feedback');
+      if (fb) fb.textContent = 'Vila conquistada! Escolha: Aliar (tropas) ou Colonizar (recursos). A escolha é definitiva.';
+    }
+  }
+
   update(_time: number, delta: number): void {
     let barricadeCompleted = false;
     if (this.simulation.diagnostics.enabled) {
@@ -1374,6 +1394,7 @@ export class MapScene extends Phaser.Scene {
       if (timer) timer.textContent = formatMatchTime(this.simulation.clock.ticks);
     }
     if (this.simulation.result && !this.resultShown) this.showResult();
+    this.promptVillageChoice();
     const movementEvents = this.simulation.movement.drainEvents();
     const movementFailures = this.simulation.movement.drainFailures().filter((event) => this.simulation.entities.get(event.unitId)?.team === 'blue');
     if (movementFailures.length > 0) {
@@ -1423,8 +1444,8 @@ export class MapScene extends Phaser.Scene {
       const attackerY = (event.attackerY + 0.5) * CELL_SIZE;
       const targetX = (event.targetX + 0.5) * CELL_SIZE;
       const targetY = (event.targetY + 0.5) * CELL_SIZE;
-      if (!this.isWorldPointVisible(event.attackerTeam, attackerX, attackerY)
-        || !this.isWorldPointVisible(event.targetTeam, targetX, targetY)) continue;
+      if (!this.isWorldPointVisible(asTeam(event.attackerTeam), attackerX, attackerY)
+        || !this.isWorldPointVisible(asTeam(event.targetTeam), targetX, targetY)) continue;
 
       this.attackVisualUntil.set(event.attackerId, this.time.now + 420);
       this.attackVisualStartedAt.set(event.attackerId, this.time.now);
@@ -1435,7 +1456,7 @@ export class MapScene extends Phaser.Scene {
       if (event.reflectedDamage > 0 && !event.attackerDied) {
         this.damageFlashUntil.set(event.attackerId, this.time.now + 115);
       }
-      const arrowKey = event.attackerTeam === 'blue' ? 'tiny-arrowYellow' : 'tiny-arrowRed';
+      const arrowKey = asTeam(event.attackerTeam) === 'blue' ? 'tiny-arrowYellow' : 'tiny-arrowRed';
       const isArrow = event.attackerKind === 'archer';
       const projectile = isArrow
         ? this.acquireProjectile(this.textures.exists(arrowKey) ? arrowKey : this.fallbackArrowKey()) : undefined;
@@ -1452,7 +1473,7 @@ export class MapScene extends Phaser.Scene {
           projectile,
           impactKind: event.targetDied ? 'dust' : event.targetCategory === 'building' ? 'debris' : 'hit',
           targetId: event.targetDied ? undefined : event.targetId,
-          targetTeam: event.targetTeam,
+          targetTeam: asTeam(event.targetTeam),
           targetCategory: event.targetCategory,
           targetKind: event.targetKind,
         });
@@ -1467,22 +1488,22 @@ export class MapScene extends Phaser.Scene {
         if (isArrow && !event.targetDied) this.damageFlashUntil.set(event.targetId, this.time.now + 115);
         if (event.targetDied) {
           const deathScale = event.targetKind === 'barricade' ? 0.75 : event.targetCategory === 'building' ? 1.45 : 1.15;
-          this.addWorldEffect('dust', targetX, targetY, event.targetTeam, 0xd9c69a,
+          this.addWorldEffect('dust', targetX, targetY, asTeam(event.targetTeam), 0xd9c69a,
             FX_VISUALS.deathDurationMs, 3, deathScale);
           if (event.targetCategory === 'building') this.addStructureDestructionEffect(
-            targetX, targetY, event.targetTeam, event.targetKind);
+            targetX, targetY, asTeam(event.targetTeam), event.targetKind);
         } else if (event.targetCategory === 'unit') {
-          this.addWorldEffect('hit', targetX, targetY, event.targetTeam, 0xfff1cc,
+          this.addWorldEffect('hit', targetX, targetY, asTeam(event.targetTeam), 0xfff1cc,
             FX_VISUALS.hitDurationMs, 4, 0.8);
         } else {
-          this.addWorldEffect('debris', targetX, targetY, event.targetTeam, 0xb9a98a,
+          this.addWorldEffect('debris', targetX, targetY, asTeam(event.targetTeam), 0xb9a98a,
             FX_VISUALS.structureImpactDurationMs, 2, 1);
         }
       }
       if (event.reflectedDamage > 0) {
-        if (event.attackerDied) this.addWorldEffect('dust', attackerX, attackerY, event.attackerTeam,
+        if (event.attackerDied) this.addWorldEffect('dust', attackerX, attackerY, asTeam(event.attackerTeam),
           0xd9c69a, FX_VISUALS.deathDurationMs, 3, 1.1);
-        else this.addWorldEffect('hit', attackerX, attackerY, event.attackerTeam, 0xeccf74,
+        else this.addWorldEffect('hit', attackerX, attackerY, asTeam(event.attackerTeam), 0xeccf74,
           FX_VISUALS.hitDurationMs, 4, 0.8);
       }
     }
@@ -1511,7 +1532,7 @@ export class MapScene extends Phaser.Scene {
           this.underConstructionBuildingIds.delete(entity.id);
           if (entity.kind === 'barricade') barricadeCompleted = true;
           this.addWorldEffect('dust', (entity.x + entity.width / 2) * CELL_SIZE,
-            (entity.y + entity.height / 2) * CELL_SIZE, entity.team, 0xcdbb91,
+            (entity.y + entity.height / 2) * CELL_SIZE, asTeam(entity.team), 0xcdbb91,
             FX_VISUALS.completionDurationMs, 3, entity.kind === 'barricade' ? 0.75 : 1.1);
           if (entity.team === 'blue') {
             this.soundSystem.play('buildingComplete');
@@ -2074,6 +2095,8 @@ export class MapScene extends Phaser.Scene {
     const opacity = building.underConstruction ? 0.52 : 1;
     if (sprite.alpha !== opacity) sprite.setAlpha(opacity);
     this.applyDamageFlash(sprite, building.id);
+    // A village nobody holds is drawn grey.
+    if (building.team === 'neutral' && !sprite.isTinted) sprite.setTint(0x9a9a9a);
     return sprite;
   }
 
@@ -2446,13 +2469,13 @@ export class MapScene extends Phaser.Scene {
       } else if (entity.category === 'building' && entity.underConstruction) {
         if (emitted >= FX_LIMITS.ambientEffectsPerSecond) break;
         this.addWorldEffect('dust', (entity.x + entity.width - 0.3) * CELL_SIZE,
-          (entity.y + entity.height - 0.25) * CELL_SIZE, entity.team, 0xcdbb91,
+          (entity.y + entity.height - 0.25) * CELL_SIZE, asTeam(entity.team), 0xcdbb91,
           FX_VISUALS.constructionIntervalMs, 1, entity.kind === 'barricade' ? 0.6 : 0.85);
         emitted += 1;
       } else if (entity.category === 'building' && this.simulation.construction.isBeingRepaired(entity.id)) {
         if (emitted >= FX_LIMITS.ambientEffectsPerSecond) break;
         this.addWorldEffect('spark', (entity.x + entity.width / 2) * CELL_SIZE,
-          (entity.y + entity.height / 2) * CELL_SIZE, entity.team, 0x52c41a, 400);
+          (entity.y + entity.height / 2) * CELL_SIZE, asTeam(entity.team), 0x52c41a, 400);
         emitted += 1;
       }
     }
@@ -2764,7 +2787,10 @@ export class MapScene extends Phaser.Scene {
         const rallyKey = building.rallyPoint ? `${building.rallyPoint[0]},${building.rallyPoint[1]}` : 'none';
         const rallyModeKey = this.rallyPlacementMode && this.rallyBuildingId === building.id ? 'active' : 'idle';
         const garrisonKey = building.garrison ? ':manned' : '';
-        targetMode = `${building.kind}:${building.id}:${building.underConstruction ? 'building' : 'ready'}:${rallyKey}:${rallyModeKey}${garrisonKey}`;
+        const village = building.kind === 'village' ? this.simulation.villages.stateOf(building.id) : undefined;
+        targetMode = village
+          ? `village:${building.id}:${village.pending ? 'pending' : village.choice ?? 'none'}`
+          : `${building.kind}:${building.id}:${building.underConstruction ? 'building' : 'ready'}:${rallyKey}:${rallyModeKey}${garrisonKey}`;
       } else if (blueUnits.some((u) => isMilitaryKind(u.kind))) {
         const militaryCount = blueUnits.filter((u) => isMilitaryKind(u.kind)).length;
         targetMode = `units:${blueUnits.length}:${militaryCount}:${this.attackMoveMode ? 'on' : 'off'}:${this.selection.formation ?? 'none'}`;
@@ -2972,6 +2998,35 @@ export class MapScene extends Phaser.Scene {
               if (fb) fb.textContent = res.accepted ? 'Ponto de reunião removido.' : 'Erro ao remover ponto de reunião.';
               this.refreshSelection();
             }, { signal: this.domListeners.signal });
+          }
+        } else if (targetMode.startsWith('village:')) {
+          const village = (selected.find((e): e is BuildingEntity => e.category === 'building' && e.kind === 'village') ?? selected[0]) as BuildingEntity;
+          const state = this.simulation.villages.stateOf(village.id);
+          const config = BALANCE.buildings.village.tiers[state?.tier ?? 'near'];
+          actionBar.removeAttribute('hidden');
+          if (state?.pending === 'blue') {
+            actionBar.innerHTML = `
+              <div class="action-bar-header">Escolha definitiva: aliar (${config.levy.count} tropas repostas) ou colonizar (+${config.income.coins} moedas a cada ${config.income.everySeconds}s)</div>
+              <button id="btn-village-ally" type="button" title="Aliar: tropas da vila se juntam ao seu exército">${actionLabel('blue-soldier', '⚔', 'Aliar')}</button>
+              <button id="btn-village-colonize" type="button" title="Colonizar: a vila rende recursos">${actionLabel('blue-house', '⛏', 'Colonizar')}</button>
+            `;
+            const bindChoice = (id: string, choice: 'ally' | 'colonize') => {
+              document.querySelector(id)?.addEventListener('click', () => {
+                const res = this.simulation.issueCommand({ type: 'village-choice', team: 'blue', villageId: village.id, choice });
+                if (res.accepted) this.soundSystem.play('order');
+                const fb = document.querySelector('#command-feedback');
+                if (fb) fb.textContent = res.accepted
+                  ? (choice === 'ally' ? 'Vila aliada: as tropas dela se juntam ao seu exército.' : 'Vila colonizada: ela passa a render recursos.')
+                  : 'Não foi possível escolher agora.';
+                this.refreshSelection();
+              }, { signal: this.domListeners.signal });
+            };
+            bindChoice('#btn-village-ally', 'ally');
+            bindChoice('#btn-village-colonize', 'colonize');
+          } else {
+            const text = state?.choice === 'ally' ? `Vila aliada: ${state.levy.size}/${config.levy.count} tropas`
+              : state?.choice === 'colonize' ? 'Vila colonizada: rende recursos' : 'Vila';
+            actionBar.innerHTML = `<div class="action-bar-header">${text}</div>`;
           }
         } else if (targetMode.startsWith('tower:')) {
           const tower = (selected.find((e): e is BuildingEntity => e.category === 'building' && e.kind === 'tower' && e.team === 'blue') ?? selected[0]) as BuildingEntity;

@@ -13,6 +13,7 @@ import type { Simulation } from '../game/Simulation';
 import type { AIDebugState, TeamController } from './AIController';
 import { AIMemory } from './AIMemory';
 import { answerTowers, EnemyTowers, stepBack, UnseenFire } from './towerTactics';
+import { pickVillage, stagingPoint, villageChoiceFor, VILLAGE_CALM_SECONDS } from './villageTactics';
 
 /** The parts of his answers that vary from match to match. */
 export interface FabioHabits {
@@ -105,6 +106,11 @@ export class FabioController implements TeamController {
   private defendedOnce = false;
   private readonly raid = new Set<string>();
   private holderId: string | null = null;
+  /** The group sent to win a village over, and the village it is after. */
+  private readonly villageGroup = new Set<string>();
+  private villageTarget: string | null = null;
+  /** Off, the opponent ignores villages: a yardstick for what they are worth. */
+  usesVillages = true;
   private retreating = false;
   private scoutStep = 0;
   private lastThreatTick = -Infinity;
@@ -583,6 +589,7 @@ export class FabioController implements TeamController {
     if (busy.size > 0) fighters = fighters.filter((u) => !busy.has(u.id));
 
     if (threats.length > 0) {
+      this.endVillageMission();
       const target = [...threats].sort((a, b) => distance(a, base) - distance(b, base))[0];
       // Troops far away only come back when the home guard is outnumbered.
       const near = fighters.filter((u) => distance(u, target) <= HOME_RADIUS + 10);
@@ -592,6 +599,9 @@ export class FabioController implements TeamController {
       this.decision = 'Defendendo';
       return;
     }
+
+    const villageBusy = this.runVillages(tick, fighters, enemyFighters, home);
+    if (villageBusy.size > 0) fighters = fighters.filter((u) => !villageBusy.has(u.id));
 
     const raiders = fighters.filter((u) => this.raid.has(u.id));
     if (raiders.length > 0) {
@@ -659,6 +669,70 @@ export class FabioController implements TeamController {
     if (strayed.length > 0) dispatchGroupMove(this.simulation, this.team, strayed, home);
     if (this.raid.size === 0) return;
     this.attack([...this.raid], fighters.filter((u) => this.raid.has(u.id)), enemies, enemyFighters);
+  }
+
+  // ---- Villages --------------------------------------------------------
+
+  private endVillageMission(): void {
+    this.villageGroup.clear();
+    this.villageTarget = null;
+  }
+
+  private villageList() {
+    return this.simulation.villages.all().flatMap((entity) => {
+      const state = this.simulation.villages.stateOf(entity.id);
+      return state ? [{ entity, state }] : [];
+    });
+  }
+
+  /**
+   * "Before the enemy, the villages": a calm army with a group to spare wins the nearest village,
+   * picks what it gives (the first allied, then colonized) and goes home. Returns the units busy with it.
+   */
+  private runVillages(tick: number, fighters: UnitEntity[], enemyFighters: UnitEntity[], home: Point): Set<string> {
+    const busy = new Set<string>();
+    if (!this.usesVillages) return busy;
+    const villages = this.villageList();
+    if (this.villageTarget) {
+      const entry = villages.find((v) => v.entity.id === this.villageTarget);
+      if (!entry) { this.endVillageMission(); return busy; }
+      if (entry.entity.team === this.team) {
+        if (entry.state.pending === this.team) {
+          this.simulation.issueCommand({
+            type: 'village-choice', team: this.team, villageId: entry.entity.id, choice: villageChoiceFor(this.team, villages),
+          });
+        }
+        this.endVillageMission();
+        return busy;
+      }
+      const group = fighters.filter((u) => this.villageGroup.has(u.id));
+      const foes = enemyFighters.filter((e) => group.some((u) => distance(u, e) <= 10));
+      if (group.length < SPENT_GROUP || foes.length >= group.length + 2) {
+        dispatchGroupMove(this.simulation, this.team, group.map((u) => u.id), home);
+        this.retreating = true;
+        this.decision = 'Recuando da vila';
+        this.endVillageMission();
+        return busy;
+      }
+      for (const unit of group) busy.add(unit.id);
+      const ids = group.map((u) => u.id);
+      const village = entry.entity;
+      if (this.simulation.fog.isEntityVisible(this.team, village)) {
+        dispatchGroupAttack(this.simulation, this.team, ids, village.id);
+        this.decision = 'Tomando vila';
+      } else {
+        this.march(ids, stagingPoint(village, home, 7));
+        this.decision = 'Indo a uma vila';
+      }
+      return busy;
+    }
+    if (this.raid.size > 0 || this.retreating || tick - this.lastThreatTick < VILLAGE_CALM_SECONDS * 30) return busy;
+    const free = fighters.filter((u) => u.id !== this.holderId && !this.simulation.garrisons.isHeadingTo(u.id));
+    const target = pickVillage(villages, this.team, home, free.length);
+    if (!target) return busy;
+    this.villageTarget = target.id;
+    for (const unit of free) { this.villageGroup.add(unit.id); busy.add(unit.id); }
+    return busy;
   }
 
   /**

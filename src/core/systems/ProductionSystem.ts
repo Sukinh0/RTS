@@ -90,6 +90,13 @@ export class ProductionSystem {
     return { accepted: true };
   }
 
+  /** Fighters that do not use barracks room, such as those an allied village hands over. */
+  private freeOfCapacity: (unitId: string) => boolean = () => false;
+
+  setFreeOfCapacity(predicate: (unitId: string) => boolean): void {
+    this.freeOfCapacity = predicate;
+  }
+
   getCapacity(team: Team): TeamCapacity {
     let civilianUnits = 0;
     let militaryUnits = 0;
@@ -103,7 +110,7 @@ export class ProductionSystem {
       if (entity.category === 'unit') {
         if (isCivilianUnit(entity.kind)) {
           civilianUnits += 1;
-        } else {
+        } else if (!this.freeOfCapacity(entity.id)) {
           militaryUnits += 1;
         }
       } else if (entity.category === 'building') {
@@ -215,7 +222,7 @@ export class ProductionSystem {
       if (active.progressTicks >= active.totalTicks) {
         const spawnCell = this.findSpawnCell(building);
         if (spawnCell) {
-          const unit = this.entities.spawnUnit(building.team, active.unitKind, spawnCell[0], spawnCell[1]);
+          const unit = this.entities.spawnUnit(building.team as Team, active.unitKind, spawnCell[0], spawnCell[1]);
           queue.shift();
           this.fog.update();
           const rally = this.getRallyPoint(building.id);

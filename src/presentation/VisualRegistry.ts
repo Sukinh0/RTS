@@ -8,7 +8,7 @@ function warnMissingAsset(message: string): void {
   console.warn(message);
 }
 import type { BuildingKind, UnitKind } from '../core/entities/EntityStore';
-import type { Team } from '../map/MapGrid';
+import type { Owner, Team } from '../map/MapGrid';
 
 // Tiny Swords is a presentation set. Neither its frame count nor its size affects the simulation.
 export type UnitVisualState = 'idle' | 'move' | 'attack' | 'guard' | 'gatherWood'
@@ -116,6 +116,8 @@ export const BUILDING_VISUALS: Record<BuildingKind, DisplayMetrics> = {
   barracks: { width: 36, height: 48, visibleWidth: 34.5, visibleHeight: 35.1, originX: 0.5, originY: 0.957 },
   tower: { width: 24, height: 48, visibleWidth: 22.5, visibleHeight: 34.5, originX: 0.5, originY: 0.898 },
   barricade: { width: 16, height: 16, visibleWidth: 15.5, visibleHeight: 10.5, originX: 0.5, originY: 0.8125 },
+  // A village is a house drawn larger, since it fills a 4x4 footprint.
+  village: { width: 36, height: 54, visibleWidth: 31.6, visibleHeight: 44.2, originX: 0.5, originY: 0.901 },
 };
 
 export const BARRICADE_VISUALS = {
@@ -246,7 +248,7 @@ const staticAssets = {
 const buildingFiles: Record<BuildingKind, string> = {
   base: 'Castle', house: 'House1', barracks: 'Barracks', tower: 'Tower',
   // No wall/fence/palisade exists in this free pack. A rock keeps the 1x1 footprint legible.
-  barricade: '',
+  barricade: '', village: 'House1',
 };
 
 export function unitSheetKey(team: Team, kind: UnitKind, state: UnitVisualState): string {
@@ -261,8 +263,9 @@ export function builderUnitSheetKey(team: Team, state: UnitVisualState): string 
   return `tiny-builder-${team}-${definition.family}-${file.replace(/[^a-zA-Z0-9]/g, '')}`;
 }
 
-export function buildingKey(team: Team, kind: BuildingKind): string {
-  return kind === 'barricade' ? 'tiny-stone' : `tiny-building-${team}-${kind}`;
+export function buildingKey(team: Owner, kind: BuildingKind): string {
+  // A neutral village borrows the blue house; the scene greys it out.
+  return kind === 'barricade' ? 'tiny-stone' : `tiny-building-${team === 'neutral' ? 'blue' : team}-${kind}`;
 }
 
 

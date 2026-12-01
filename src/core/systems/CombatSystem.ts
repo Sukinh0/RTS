@@ -4,18 +4,18 @@ import { TICKS_PER_SECOND } from '../../config/runtime';
 import type { AttackCommand, CommandResult } from '../commands/MoveCommand';
 import { EntityStore, type BuildingKind, type GameEntity, type UnitEntity, type UnitKind, type BuildingEntity } from '../entities/EntityStore';
 import { FogOfWar } from './FogOfWar';
-import type { Team } from '../../map/MapGrid';
+import type { Owner, Team } from '../../map/MapGrid';
 
 export interface CombatEvent {
   type: 'attack';
   tick: number;
   attackerId: string;
-  attackerTeam: Team;
+  attackerTeam: Owner;
   attackerKind: UnitKind;
   attackerX: number;
   attackerY: number;
   targetId: string;
-  targetTeam: Team;
+  targetTeam: Owner;
   targetCategory: GameEntity['category'];
   targetKind: UnitKind | BuildingKind;
   targetX: number;
@@ -39,6 +39,8 @@ export function towerDistance(tower: BuildingEntity, unit: { x: number; y: numbe
 export class CombatSystem {
   private readonly events: CombatEvent[] = [];
   private readonly manualTargets = new Map<string, string>();
+  private villages: Parameters<CombatSystem['setVillages']>[0] | null = null;
+  private readonly villageCooldown = new Map<string, number>();
 
   constructor(
     private readonly entities: EntityStore,
@@ -127,6 +129,7 @@ export class CombatSystem {
     }
 
     for (const shot of this.towerShots(currentTick)) planned.push(shot);
+    for (const shot of this.villageShots(currentTick)) planned.push(shot);
 
     for (const { attacker, target } of planned) this.executeAttack(attacker, target, currentTick, true);
     for (const entity of this.entities.all()) {
@@ -145,7 +148,7 @@ export class CombatSystem {
       const target = this.entities.nearby(tower.x, tower.y, TOWER_GARRISON.range + Math.max(tower.width, tower.height))
         .filter((entity): entity is UnitEntity => entity.category === 'unit' && entity.team !== tower.team
           && entity.hp > 0 && towerDistance(tower, entity) <= TOWER_GARRISON.range
-          && this.fog.isEntityVisible(tower.team, entity))
+          && this.fog.isEntityVisible(tower.team as Team, entity))
         .sort((a, b) => towerDistance(tower, a) - towerDistance(tower, b) || a.hp - b.hp || a.id.localeCompare(b.id))[0];
       if (!target) continue;
       // The shot leaves the middle of the tower. The cooldown stays with the archer.
@@ -157,6 +160,45 @@ export class CombatSystem {
         target,
       });
       archer.cooldownUntilTick = currentTick + Math.round(archer.cooldownSeconds * TICKS_PER_SECOND);
+    }
+    return shots;
+  }
+
+  /** Hooks the village rules in: who may be shot at, and what happens when the life bar is gone. */
+  setVillages(villages: {
+    shotOf: (village: BuildingEntity) => { damage: number; range: number; cooldownSeconds: number } | null;
+    fall: (village: BuildingEntity, team: Team) => void;
+  }): void {
+    this.villages = villages;
+  }
+
+  /** Every village, neutral or owned, shoots the closest enemy unit in range. */
+  private villageShots(currentTick: number): Array<{ attacker: UnitEntity; target: GameEntity }> {
+    const shots: Array<{ attacker: UnitEntity; target: GameEntity }> = [];
+    if (!this.villages) return shots;
+    for (const village of this.entities.all()) {
+      if (village.category !== 'building' || village.kind !== 'village' || village.hp <= 0) continue;
+      const shot = this.villages.shotOf(village);
+      if (!shot || currentTick < (this.villageCooldown.get(village.id) ?? 0)) continue;
+      const owner = village.team;
+      const target = this.entities.nearby(village.x, village.y, shot.range + Math.max(village.width, village.height))
+        .filter((entity): entity is UnitEntity => entity.category === 'unit' && entity.team !== owner
+          && entity.hp > 0 && towerDistance(village, entity) <= shot.range
+          && (owner === 'neutral' || this.fog.isEntityVisible(owner, entity)))
+        .sort((a, b) => towerDistance(village, a) - towerDistance(village, b) || a.hp - b.hp || a.id.localeCompare(b.id))[0];
+      if (!target) continue;
+      this.villageCooldown.set(village.id, currentTick + Math.round(shot.cooldownSeconds * TICKS_PER_SECOND));
+      // A stand-in attacker: it shoots from the middle of the village and is not an entity of the map.
+      shots.push({
+        attacker: {
+          id: village.id, category: 'unit', kind: 'soldier', team: owner as Team,
+          x: village.x + (village.width - 1) / 2, y: village.y + (village.height - 1) / 2,
+          hp: 1, maxHp: 1, vision: 0, movement: 0, movementCooldownSeconds: 1,
+          cooldownSeconds: shot.cooldownSeconds, cooldownUntilTick: 0, moveTarget: null, attackMoveTarget: null,
+          carriedWood: 0, carriedStone: 0, damage: shot.damage, range: shot.range,
+        },
+        target,
+      });
     }
     return shots;
   }
@@ -177,6 +219,12 @@ export class CombatSystem {
   private executeAttack(attacker: UnitEntity, target: GameEntity, currentTick: number, deferDeath = false): void {
     const damage = attacker.damage;
     target.hp = Math.max(0, target.hp - damage);
+    // A village whose life bar runs out changes hands instead of dying.
+    if (target.category === 'building' && target.kind === 'village' && target.hp <= 0 && this.villages
+      && (attacker.team as Owner) !== 'neutral' && attacker.team !== target.team) {
+      target.hp = 1;
+      this.villages.fall(target, attacker.team);
+    }
     attacker.cooldownUntilTick = currentTick + Math.round(attacker.cooldownSeconds * TICKS_PER_SECOND);
 
     let reflectedDamage = 0;

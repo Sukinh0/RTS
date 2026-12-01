@@ -573,5 +573,33 @@
       "height": 13,
       "mirrorX": false
     }
+  ],
+  "villages": [
+    {
+      "id": "village-blue",
+      "x": 49,
+      "y": 68,
+      "tier": "near",
+      "near": "blue"
+    },
+    {
+      "id": "village-red",
+      "x": 147,
+      "y": 68,
+      "tier": "near",
+      "near": "red"
+    },
+    {
+      "id": "village-center-1",
+      "x": 98,
+      "y": 140,
+      "tier": "center"
+    },
+    {
+      "id": "village-center-2",
+      "x": 98,
+      "y": 36,
+      "tier": "center"
+    }
   ]
 }

@@ -4,7 +4,7 @@ import type { VisualFog, VisualPoint } from './VisualFog';
 
 export interface MinimapEntity {
   id: string;
-  team: 'blue' | 'red';
+  team: 'blue' | 'red' | 'neutral';
   category: 'unit' | 'building';
   kind: string;
   x: number;
@@ -352,7 +352,7 @@ export class Minimap {
       else enemyCount += 1;
 
       if (entity.category === 'building') {
-        this.ctx.fillStyle = entity.team === 'blue' ? '#3b82f6' : '#ef4444';
+        this.ctx.fillStyle = entity.team === 'blue' ? '#3b82f6' : entity.team === 'neutral' ? '#d4d4d8' : '#ef4444';
         this.ctx.fillRect(entity.x, entity.y, entity.width, entity.height);
       } else {
         // Unit dot

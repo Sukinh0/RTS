@@ -81,6 +81,16 @@ export interface UngarrisonCommand {
   buildingId: string;
 }
 
+/** What a side does with a village it has just won. The first choice a side makes is final. */
+export type VillageChoice = 'colonize' | 'ally';
+
+export interface VillageChoiceCommand {
+  type: 'village-choice';
+  team: Team;
+  villageId: string;
+  choice: VillageChoice;
+}
+
 export type GameCommand =
   | MoveCommand
   | AttackMoveCommand
@@ -92,7 +102,8 @@ export type GameCommand =
   | RepairCommand
   | SetRallyPointCommand
   | GarrisonCommand
-  | UngarrisonCommand;
+  | UngarrisonCommand
+  | VillageChoiceCommand;
 
 export type CommandFailureReason =
   | 'game-over'
@@ -129,7 +140,9 @@ export type CommandFailureReason =
   | 'target-not-found'
   | 'target-friendly'
   | 'target-not-visible'
-  | 'out-of-range';
+  | 'out-of-range'
+  | 'not-a-village'
+  | 'no-choice-pending';
 
 export type CommandResult =
   | { accepted: true }

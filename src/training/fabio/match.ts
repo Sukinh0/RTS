@@ -46,7 +46,7 @@ export function playFabioMatch({ challenger, opponent, seed, side, maxSeconds, e
     simulation.combat.drainEvents();
     const alive = new Set<string>();
     for (const entity of simulation.entities.all()) {
-      if (entity.category !== 'building' || entity.kind === 'barricade') continue;
+      if (entity.category !== 'building' || entity.kind === 'barricade' || entity.team === 'neutral') continue;
       alive.add(entity.id);
       standing.add(entity.id);
       teamOf.set(entity.id, entity.team);

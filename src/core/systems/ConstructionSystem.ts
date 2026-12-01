@@ -719,7 +719,7 @@ export class ConstructionSystem {
         const repairRate = (config as { repairRateHpPerSecond?: number }).repairRateHpPerSecond ?? 4;
         const hpPerTick = repairRate / TICKS_PER_SECOND;
         const costConfig = (config as { repairCostPerSecond?: { wood?: number; stone?: number; coins?: number } }).repairCostPerSecond;
-        const stock = this.stocks[building.team];
+        const stock = this.stocks[building.team as Team];
         const woodRate = costConfig?.wood ?? 0;
         const stoneRate = costConfig?.stone ?? 0;
         const coinsRate = costConfig?.coins ?? 0;

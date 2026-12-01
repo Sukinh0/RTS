@@ -1,3 +1,4 @@
+import type { Team } from '../../map/MapGrid';
 import { describe, expect, it } from 'vitest';
 import type { BuildingEntity, UnitKind } from '../entities/EntityStore';
 import { Simulation } from '../game/Simulation';
@@ -10,7 +11,7 @@ function run(simulation: Simulation, seconds: number, until: () => boolean = () 
 }
 
 function man(simulation: Simulation, tower: BuildingEntity, x: number, y: number) {
-  const archer = simulation.entities.spawnUnit(tower.team, 'archer', x, y);
+  const archer = simulation.entities.spawnUnit(tower.team as Team, 'archer', x, y);
   simulation.entities.remove(archer.id);
   tower.garrison = archer;
   simulation.fog.update();
