@@ -68,21 +68,31 @@ export class MapGrid {
       labels.fill(0);
       const queue = new Int32Array(labels.length);
       let component = 0;
+      const { width, height } = this;
+      // The map is flooded often during a match, so cells are read straight from the arrays.
+      const open = new Uint8Array(labels.length);
       for (let index = 0; index < labels.length; index++) {
-        if (labels[index] || !this.isPassable(index % this.width, Math.floor(index / this.width))) continue;
+        open[index] = this.terrain[index] !== 1 && this.terrain[index] !== 2 && this.structures[index] === 0 ? 1 : 0;
+      }
+      let tail = 0;
+      const visit = (next: number) => {
+        if (!open[next] || labels[next]) return;
+        labels[next] = component;
+        queue[tail++] = next;
+      };
+      for (let index = 0; index < labels.length; index++) {
+        if (labels[index] || !open[index]) continue;
         component++;
-        let head = 0, tail = 0;
-        queue[tail++] = index;
-        labels[index] = component;
+        let head = 0;
+        tail = 0;
+        visit(index);
         while (head < tail) {
           const cell = queue[head++];
-          const x = cell % this.width, y = Math.floor(cell / this.width);
-          for (const next of [cell - this.width, cell + 1, cell + this.width, cell - 1]) {
-            const nx = next % this.width, ny = Math.floor(next / this.width);
-            if (Math.abs(nx - x) + Math.abs(ny - y) !== 1 || !this.isPassable(nx, ny) || labels[next]) continue;
-            labels[next] = component;
-            queue[tail++] = next;
-          }
+          const x = cell % width;
+          if (cell >= width) visit(cell - width);
+          if (x < width - 1) visit(cell + 1);
+          if (cell < width * (height - 1)) visit(cell + width);
+          if (x > 0) visit(cell - 1);
         }
       }
       this.componentRevision = this.navigationRevision;

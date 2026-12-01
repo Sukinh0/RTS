@@ -18,6 +18,8 @@ interface TeamFog {
   visible: Uint8Array;
   terrain: Array<Terrain | null>;
   buildings: Map<number, BuildingMemory>;
+  /** The map revision the remembered terrain was last read at. */
+  terrainRevision: number;
 }
 
 const TOWER_HALF_SPAN = 9;
@@ -34,6 +36,7 @@ export class FogOfWar {
       visible: new Uint8Array(map.width * map.height),
       terrain: Array<Terrain | null>(map.width * map.height).fill(null),
       buildings: new Map(),
+      terrainRevision: -1,
     });
     this.teams = { blue: makeFog(), red: makeFog() };
   }
@@ -132,10 +135,11 @@ export class FogOfWar {
       if (entity.team !== team) continue;
       if (entity.category === 'unit') {
         const radius = entity.vision;
+        // A disc is one run of cells per row, so each row is filled at once.
         for (let y = Math.max(0, entity.y - radius); y <= Math.min(this.map.height - 1, entity.y + radius); y += 1) {
-          for (let x = Math.max(0, entity.x - radius); x <= Math.min(this.map.width - 1, entity.x + radius); x += 1) {
-            if ((x - entity.x) ** 2 + (y - entity.y) ** 2 <= radius ** 2) visible[this.index(x, y)] = 1;
-          }
+          const half = Math.floor(Math.sqrt(radius ** 2 - (y - entity.y) ** 2));
+          visible.fill(1, this.index(Math.max(0, entity.x - half), y),
+            this.index(Math.min(this.map.width - 1, entity.x + half), y) + 1);
         }
       } else {
         if (entity.kind === 'tower') {
@@ -164,11 +168,17 @@ export class FogOfWar {
       }
     }
 
-    // This pass runs after every movement tick, so it must not look up each cell's occupant.
+    // This pass runs after every movement tick, so it must not look up each cell's occupant,
+    // and it reads terrain only for newly revealed cells unless the map has changed.
+    const mapChanged = fog.terrainRevision !== this.map.navigationRevision;
+    fog.terrainRevision = this.map.navigationRevision;
+    const state = fog.state;
     for (let index = 0; index < visible.length; index += 1) {
-      if (visible[index]) fog.state[index] = 2;
-      else if (fog.state[index] !== 0) fog.state[index] = 1;
-      if (fog.state[index] !== 0) fog.terrain[index] = this.map.terrainAtIndex(index);
+      const before = state[index];
+      if (visible[index]) state[index] = 2;
+      else if (before !== 0) state[index] = 1;
+      else continue;
+      if (before === 0 || mapChanged) fog.terrain[index] = this.map.terrainAtIndex(index);
     }
     this.rememberBuildings(fog);
   }
