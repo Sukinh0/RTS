@@ -8,8 +8,9 @@ describe('race sheets', () => {
   });
 
   it('quotes the configured percentages', () => {
-    expect(RACE_SHEETS.raffitz.bonus).toContain('25%');
-    expect(RACE_SHEETS.tengui.bonus).toContain('20% mais vida');
-    expect(RACE_SHEETS.puggnas.bonus).toContain('25% mais baratas');
+    const values = (race: 'raffitz' | 'tengui' | 'puggnas') => RACE_SHEETS[race].stats.map((stat) => stat.value);
+    expect(values('raffitz')).toEqual(['+25%']);
+    expect(values('tengui')).toEqual(['+20%', '+20%']);
+    expect(values('puggnas')).toEqual(['−25%', '+25%']);
   });
 });

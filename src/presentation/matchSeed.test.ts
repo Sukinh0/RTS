@@ -19,7 +19,7 @@ describe('applyUiArtVariables', () => {
   it('prefixa o subcaminho da publicação', () => {
     const values = new Map<string, string>();
     applyUiArtVariables({ setProperty: (name: string, value: string | null) => { values.set(name, value ?? ''); } }, '/RTS/');
-    expect(values.size).toBe(4);
+    expect(values.size).toBe(5);
     expect(values.get('--ui-ribbon')).toBe('url("/RTS/assets/tiny-swords/UI%20Elements/UI%20Elements/Ribbons/BigRibbons.png")');
   });
 });

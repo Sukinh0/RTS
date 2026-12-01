@@ -4,6 +4,8 @@
  * peças são costuradas e os quadros recortados em um canvas, e o resultado vira variável CSS.
  * Sem o pacote (ou se um arquivo faltar), o CSS usa as cores e os símbolos de reserva.
  */
+import { paintUnitFrame, type UniqueKind } from './unitVariants';
+
 export type Run = readonly [start: number, length: number];
 
 /** Trechos contínuos ocupados, em ordem. */
@@ -45,7 +47,7 @@ const PANELS: Record<string, string> = {
   paper: `${UI}Papers/RegularPaper.png`,
 };
 
-interface Crop { file: string; frame?: number }
+interface Crop { file: string; frame?: number; variant?: UniqueKind }
 
 const units = (color: string): Record<string, Crop> => ({
   worker: { file: `Units/${color} Units/Pawn/Pawn_Idle.png`, frame: 192 },
@@ -53,9 +55,9 @@ const units = (color: string): Record<string, Crop> => ({
   soldier: { file: `Units/${color} Units/Warrior/Warrior_Idle.png`, frame: 192 },
   shieldbearer: { file: `Units/${color} Units/Warrior/Warrior_Guard.png`, frame: 192 },
   archer: { file: `Units/${color} Units/Archer/Archer_Idle.png`, frame: 192 },
-  ambusher: { file: `Units/${color} Units/Warrior/Warrior_Idle.png`, frame: 192 },
-  hypnotist: { file: `Units/${color} Units/Pawn/Pawn_Idle.png`, frame: 192 },
-  strategist: { file: `Units/${color} Units/Warrior/Warrior_Guard.png`, frame: 192 },
+  ambusher: { file: `Units/${color} Units/Pawn/Pawn_Idle Knife.png`, frame: 192, variant: 'ambusher' },
+  hypnotist: { file: `Units/${color} Units/Monk/Idle.png`, frame: 192, variant: 'hypnotist' },
+  strategist: { file: `Units/${color} Units/Pawn/Pawn_Idle.png`, frame: 192, variant: 'strategist' },
   scout: { file: `Units/${color} Units/Lancer/Lancer_Idle.png`, frame: 320 },
 });
 
@@ -106,11 +108,16 @@ function canvasOf(width: number, height: number): [HTMLCanvasElement, CanvasRend
   return [canvas, context];
 }
 
-function cropped(image: HTMLImageElement, frame?: number): HTMLCanvasElement {
+function cropped(image: HTMLImageElement, frame?: number, variant?: UniqueKind): HTMLCanvasElement {
   const width = frame ?? image.width;
   const height = frame ?? image.height;
   const [source, context] = canvasOf(width, height);
   context.drawImage(image, 0, 0, width, height, 0, 0, width, height);
+  if (variant) {
+    const pixels = context.getImageData(0, 0, width, height);
+    paintUnitFrame(variant, { data: pixels.data, stride: width, left: 0, size: width });
+    context.putImageData(pixels, 0, 0);
+  }
   const data = context.getImageData(0, 0, width, height).data;
   const box = opaqueBounds((x, y) => data[(y * width + x) * 4 + 3], width, height) ?? { x: 0, y: 0, width, height };
   const [out, outContext] = canvasOf(box.width, box.height);
@@ -160,7 +167,7 @@ export async function applyHudArt(root: HTMLElement, base: string): Promise<void
       root.classList.add(`has-panel-${name}`);
     })),
     ...Object.entries(hudIconSources()).map(([name, crop]) => attempt(async () => {
-      set(`--art-${name}`, `url("${cropped(await loadImage(url(crop.file)), crop.frame).toDataURL()}")`);
+      set(`--art-${name}`, `url("${cropped(await loadImage(url(crop.file)), crop.frame, crop.variant).toDataURL()}")`);
     })),
     ...Object.entries(CURSORS).map(([name, cursor]) => attempt(async () => {
       const art = cropped(await loadImage(url(cursor.file)));

@@ -56,7 +56,7 @@ Treinadas no quartel só pela raça dona; ocupam uma vaga; 8 s de treino; movime
 - **Hipnotizador (Tengui):** 400 de ouro, vida 10, não ataca. Com ele selecionado, clique com o botão direito num inimigo a até 2 casas. Leva 2 s e o controle é permanente, mesmo que o Hipnotizador morra. Recarrega em 30 s; se falhar (alvo saiu do alcance, ele se moveu ou faltou vaga), em 5 s. Com o alvo fora do alcance, ele anda até lá e começa a hipnose ao chegar; outra ordem cancela a caminhada, e ela também é abandonada se o alvo sair de vista, trocar de lado ou faltar vaga, sem gastar a recarga. Não vale contra Hipnotizador nem Estrategista. Alvo que ocupa vaga exige uma vaga livre sua; tropa de vila continua sem ocupar vaga. O bônus de vida Tengui não se aplica a ele.
 - **Estrategista (Puggnas):** 300 de ouro, vida 12, não ataca. Suas unidades a até 5 casas atacam 20% mais rápido. Não acumula.
 
-Raças e unidades únicas usam a arte já existente com marcadores desenhados por código. Nenhum PNG ou ZIP novo entra no repositório.
+As unidades únicas têm visual próprio, pintado por código sobre a arte do pacote (veja [DIRECAO_DE_ARTE.md](DIRECAO_DE_ARTE.md)); sem o pacote, valem marcadores desenhados. Nenhum PNG ou ZIP novo entra no repositório.
 
 ## Pendências
 
