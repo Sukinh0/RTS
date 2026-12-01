@@ -1,4 +1,5 @@
 import { BALANCE } from '../config/balance';
+import { RACE_CONFIG } from '../core/races/races';
 import type { MapGrid, Point, Team, Terrain } from '../map/MapGrid';
 import type { BuildingEntity, EntityStore, GameEntity } from '../core/entities/EntityStore';
 import type { BuildingMemory, FogState } from '../core/systems/FogOfWar';
@@ -141,8 +142,10 @@ export class VisualFog {
     if (entity.category === 'unit') {
       const position = this.position(entity);
       if (!this.isRevealed(Math.round(position.x), Math.round(position.y))) return false;
+      if (entity.hidden) return this.enemyWithin(position, entity.team, RACE_CONFIG.units.ambusher.revealDistance);
       if (entity.kind === 'scout') {
-        return this.isWithinTowerVision(position.x, position.y) || this.scoutDetected(position, entity.team);
+        return this.isWithinTowerVision(position.x, position.y)
+          || this.enemyWithin(position, entity.team, BALANCE.units.scout.stealthDetectionDistance);
       }
       return true;
     }
@@ -216,8 +219,7 @@ export class VisualFog {
     }
   }
 
-  private scoutDetected(position: VisualPoint, scoutTeam: Team): boolean {
-    const radius = BALANCE.units.scout.stealthDetectionDistance;
+  private enemyWithin(position: VisualPoint, scoutTeam: Team, radius: number): boolean {
     return this.entities.all().some((enemy) => {
       if (enemy.team === scoutTeam) return false;
       if (enemy.category === 'unit') {

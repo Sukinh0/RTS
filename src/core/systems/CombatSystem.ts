@@ -180,6 +180,13 @@ export class CombatSystem {
     return shots;
   }
 
+  private attackSpeed: (attacker: UnitEntity) => number = () => 1;
+
+  /** How much faster a unit attacks, such as under a strategist's aura. */
+  setAttackSpeedRule(rule: (attacker: UnitEntity) => number): void {
+    this.attackSpeed = rule;
+  }
+
   /** Hooks the village rules in: who may be shot at, and what happens when the life bar is gone. */
   setVillages(villages: {
     shotOf: (village: BuildingEntity) => { damage: number; range: number; cooldownSeconds: number } | null;
@@ -200,6 +207,8 @@ export class CombatSystem {
       const target = this.entities.nearby(village.x, village.y, shot.range + Math.max(village.width, village.height))
         .filter((entity): entity is UnitEntity => entity.category === 'unit' && entity.team !== owner
           && entity.hp > 0 && towerDistance(village, entity) <= shot.range
+          // A neutral village has no fog of its own, but a hidden ambusher still fools it from afar.
+          && (!entity.hidden || towerDistance(village, entity) <= RACE_CONFIG.units.ambusher.revealDistance)
           && (owner === 'neutral' || this.fog.isEntityVisible(owner, entity)))
         .sort((a, b) => towerDistance(village, a) - towerDistance(village, b) || a.hp - b.hp || a.id.localeCompare(b.id))[0];
       if (!target) continue;
@@ -244,7 +253,13 @@ export class CombatSystem {
   }
 
   private executeAttack(attacker: UnitEntity, target: GameEntity, currentTick: number, deferDeath = false): void {
-    const damage = attacker.damage;
+    const damage = attacker.hidden
+      ? attacker.damage * RACE_CONFIG.units.ambusher.ambushDamageMultiplier : attacker.damage;
+    // Striking gives the ambusher away, and it has to stand still again to hide.
+    if (attacker.kind === 'ambusher') {
+      attacker.hidden = false;
+      attacker.restingSince = currentTick;
+    }
     target.hp = Math.max(0, target.hp - damage);
     this.lastHitBy.set(target.id, attacker.team as Owner);
     // A village whose life bar runs out changes hands instead of dying.
@@ -253,7 +268,8 @@ export class CombatSystem {
       target.hp = 1;
       this.villages.fall(target, attacker.team);
     }
-    attacker.cooldownUntilTick = currentTick + Math.round(attacker.cooldownSeconds * TICKS_PER_SECOND);
+    attacker.cooldownUntilTick = currentTick
+      + Math.round(attacker.cooldownSeconds * TICKS_PER_SECOND / this.attackSpeed(attacker));
 
     let reflectedDamage = 0;
     if (target.category === 'unit' && target.kind === 'shieldbearer') {

@@ -8,6 +8,14 @@
     "barracks": { "buildSeconds": 12, "hp": 80, "levyBonus": { "near": 3, "center": 4 } },
     "goldmine": { "buildSeconds": 10, "hp": 80, "coins": 20, "everySeconds": 10 }
   },
+  "units": {
+    "ambusher": { "race": "raffitz", "hideSeconds": 3, "revealDistance": 3, "ambushDamageMultiplier": 2 },
+    "hypnotist": {
+      "race": "tengui", "range": 2, "channelSeconds": 2, "cooldownSeconds": 30, "failCooldownSeconds": 5,
+      "immuneKinds": ["hypnotist", "strategist"]
+    },
+    "strategist": { "race": "puggnas", "auraRadius": 5, "attackSpeedBonus": 0.2 }
+  },
   "raffitz": {
     "economyMultiplier": 1.25,
     "village": {

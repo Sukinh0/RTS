@@ -103,7 +103,16 @@ export class VillageSystem {
     return this.states.get(id);
   }
 
+  /** Hypnotized village fighters leave their village but still take no barracks room. */
+  private readonly released = new Set<string>();
+
+  release(unitId: string): void {
+    for (const state of this.states.values()) state.levy.delete(unitId);
+    this.released.add(unitId);
+  }
+
   isLevy(unitId: string): boolean {
+    if (this.released.has(unitId)) return true;
     for (const state of this.states.values()) if (state.levy.has(unitId)) return true;
     return false;
   }

@@ -1,4 +1,5 @@
 import { BALANCE } from '../../config/balance';
+import { RACE_CONFIG } from '../races/races';
 import { MapGrid, type Owner, type Point, type Team, type Terrain } from '../../map/MapGrid';
 import { EntityStore, type BuildingEntity, type GameEntity, type UnitEntity } from '../entities/EntityStore';
 
@@ -93,8 +94,11 @@ export class FogOfWar {
     if (entity.team === team) return true;
     if (entity.category === 'unit') {
       if (!this.isRevealed(team, entity.x, entity.y)) return false;
+      // A hidden ambusher stays out of sight even on revealed ground, towers included.
+      if (entity.hidden) return this.enemyWithin(entity, RACE_CONFIG.units.ambusher.revealDistance);
       if (entity.kind !== 'scout') return true;
-      return this.isWithinTowerVision(team, entity.x, entity.y) || this.scoutDetected(entity);
+      return this.isWithinTowerVision(team, entity.x, entity.y)
+        || this.enemyWithin(entity, BALANCE.units.scout.stealthDetectionDistance);
     }
     for (let y = entity.y; y < entity.y + entity.height; y += 1) {
       for (let x = entity.x; x < entity.x + entity.width; x += 1) {
@@ -190,8 +194,7 @@ export class FogOfWar {
     for (const [index, snapshot] of seen.sort((a, b) => a[0] - b[0])) fog.buildings.set(index, snapshot);
   }
 
-  private scoutDetected(scout: UnitEntity): boolean {
-    const maxDistance = BALANCE.units.scout.stealthDetectionDistance;
+  private enemyWithin(scout: UnitEntity, maxDistance: number): boolean {
     return this.entities.nearby(scout.x, scout.y, maxDistance).some((enemy) => {
       if (enemy.team === scout.team) return false;
       const nearestX = enemy.category === 'building'

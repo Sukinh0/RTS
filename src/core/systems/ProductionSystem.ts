@@ -96,6 +96,13 @@ export class ProductionSystem {
     return { accepted: true };
   }
 
+  private uniqueUnit: (team: Team) => UnitKind | null = () => null;
+
+  /** The one extra unit a side's barracks trains. */
+  setUniqueUnitRule(rule: (team: Team) => UnitKind | null): void {
+    this.uniqueUnit = rule;
+  }
+
   /** Fighters that do not use barracks room, such as those an allied village hands over. */
   private freeOfCapacity: (unitId: string) => boolean = () => false;
 
@@ -178,7 +185,8 @@ export class ProductionSystem {
     if (building.kind === 'house') {
       if (command.unitKind !== 'worker' && command.unitKind !== 'builder') return { accepted: false, reason: 'invalid-unit-kind' };
     } else if (building.kind === 'barracks') {
-      if (!['soldier', 'archer', 'shieldbearer', 'scout'].includes(command.unitKind)) {
+      if (!['soldier', 'archer', 'shieldbearer', 'scout'].includes(command.unitKind)
+        && command.unitKind !== this.uniqueUnit(command.team)) {
         return { accepted: false, reason: 'invalid-unit-kind' };
       }
     } else {

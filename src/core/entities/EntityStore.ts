@@ -29,6 +29,10 @@ export interface UnitEntity extends EntityBase {
   carriedStone: number;
   damage: number;
   range: number;
+  /** An ambusher that has stood still long enough: enemies only see it up close. */
+  hidden?: boolean;
+  /** Since which tick that unit has been standing still without attacking. */
+  restingSince?: number;
 }
 
 export interface BuildingEntity extends Omit<EntityBase, 'team'> {
@@ -170,6 +174,13 @@ export class EntityStore {
     this.map.clearStructure(building.x, building.y, building.width, building.height);
     this.map.occupyStructure(building.x, building.y, building.width, building.height, team);
     this.revision++;
+  }
+
+  /** A unit changes sides for good, keeping its id. */
+  changeUnitOwner(unit: UnitEntity, team: Team): void {
+    unit.team = team;
+    this.revision++;
+    this.spatialRevision++;
   }
 
   /** Puts back a unit that had left the map, keeping its id and state. */

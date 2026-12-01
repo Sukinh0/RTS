@@ -95,6 +95,42 @@
       "productionSeconds": 6,
       "stealthDetectionDistance": 5
     },
+    "ambusher": {
+      "hp": 12,
+      "damage": 5,
+      "range": 1,
+      "vision": 6,
+      "movement": 3,
+      "movementCooldownSeconds": 1,
+      "cooldownSeconds": 3,
+      "coins": 180,
+      "wood": 0,
+      "productionSeconds": 8
+    },
+    "hypnotist": {
+      "hp": 10,
+      "damage": 0,
+      "range": 0,
+      "vision": 6,
+      "movement": 3,
+      "movementCooldownSeconds": 1,
+      "cooldownSeconds": 3,
+      "coins": 400,
+      "wood": 0,
+      "productionSeconds": 8
+    },
+    "strategist": {
+      "hp": 12,
+      "damage": 0,
+      "range": 0,
+      "vision": 6,
+      "movement": 3,
+      "movementCooldownSeconds": 1,
+      "cooldownSeconds": 3,
+      "coins": 300,
+      "wood": 0,
+      "productionSeconds": 8
+    },
     "archer": {
       "hp": 10,
       "damage": 8,

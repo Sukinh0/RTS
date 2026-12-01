@@ -18,7 +18,7 @@ import { registerBarricadeTextures } from './BarricadeVisuals';
 import { TooltipManager } from './TooltipManager';
 import { resolveMatchSeed } from './matchSeed';
 import { openRacePicker, shouldAskRace, wantedRace } from './racePicker';
-import { buildingCost, buildingSight, raceOf, RACE_CONFIG, RACE_NAMES, unitCost, unitMaxHp, type Race } from '../core/races/races';
+import { buildingCost, buildingSight, raceOf, RACE_CONFIG, RACE_NAMES, unitCost, unitMaxHp, uniqueUnitOf, type Race } from '../core/races/races';
 import type { UpgradeKind } from '../core/races/VillageUpgradeSystem';
 import { CLICK_SLOP, pickEntity } from './pointerPicking';
 import { TOWER_GARRISON } from '../core/systems/GarrisonSystem';
@@ -51,6 +51,7 @@ const START_ZOOM = 1.5;
 const UNIT_COLORS: Record<UnitKind, number> = {
   worker: 0xe8bb77, soldier: 0xf27769, archer: 0xa4d96c,
   shieldbearer: 0xb69ce3, scout: 0x69d7d5, builder: 0xdd8833,
+  ambusher: 0x4b4f6b, hypnotist: 0xb06ee8, strategist: 0xf2c14e,
 };
 const COLORS: Record<Terrain, number> = {
   plain: 0x659653,
@@ -71,10 +72,11 @@ function hasDifferentTerrainNeighbor(getTerrain: (x: number, y: number) => Terra
 }
 const LABELS: Record<string, string> = {
   base: 'Base', worker: 'Operário', builder: 'Construtor', soldier: 'Soldado', shieldbearer: 'Escudeiro',
-  scout: 'Batedor', archer: 'Arqueiro', house: 'Casa', barracks: 'Quartel', barricade: 'Barricada',
+  scout: 'Batedor', archer: 'Arqueiro', ambusher: 'Emboscador', hypnotist: 'Hipnotizador', strategist: 'Estrategista', house: 'Casa', barracks: 'Quartel', barricade: 'Barricada',
   tower: 'Torre de Vigilância', village: 'Vila', goldmine: 'Mina da vila',
 };
 const REJECTION_REASONS: Record<string, string> = {
+  'not-hypnotist': 'só o Hipnotizador hipnotiza', 'target-immune': 'Hipnotizadores e Estrategistas não podem ser hipnotizados',
   'upgrade-unavailable': 'esta melhoria não está disponível', 'upgrade-in-progress': 'a vila já está erguendo uma obra',
   'not-archer': 'só arqueiros entram na torre', 'tower-occupied': 'a torre já tem um arqueiro', 'tower-empty': 'a torre está vazia',
   cooldown: 'aguarde a próxima ação',
@@ -118,6 +120,15 @@ const UPGRADE_TEXT: Record<UpgradeKind, string> = {
   tower: 'Dá visão e atira sozinha.',
   barracks: 'Colonizada: treina tropas e dá vagas. Aliada: a vila sustenta mais tropas.',
   goldmine: `Rende ${RACE_CONFIG.villageUpgrades.goldmine.coins} de ouro a cada ${RACE_CONFIG.villageUpgrades.goldmine.everySeconds}s.`,
+};
+
+const UNIQUE_UNIT_TEXT: Partial<Record<UnitKind, string>> = {
+  ambusher: `Parado por ${RACE_CONFIG.units.ambusher.hideSeconds}s, se esconde: só é visto a até ${RACE_CONFIG.units.ambusher.revealDistance} casas. `
+    + 'O primeiro golpe escondido causa dano dobrado.',
+  hypnotist: `Toma o controle de um inimigo a até ${RACE_CONFIG.units.hypnotist.range} casas, para sempre. `
+    + `Leva ${RACE_CONFIG.units.hypnotist.channelSeconds}s e recarrega em ${RACE_CONFIG.units.hypnotist.cooldownSeconds}s.`,
+  strategist: `Suas unidades a até ${RACE_CONFIG.units.strategist.auraRadius} casas atacam `
+    + `${Math.round(RACE_CONFIG.units.strategist.attackSpeedBonus * 100)}% mais rápido. Não acumula.`,
 };
 
 function colonizeText(offer: { income: { coins: number; wood: number; stone: number } | null; everySeconds: number }): string {
@@ -924,7 +935,23 @@ export class MapScene extends Phaser.Scene {
                 || (archers.length > 0 && e.kind === 'tower'))));
         const isEnemyVisible = clickedEntity && clickedEntity.team !== 'blue' && this.visualFog.isEntityVisible(clickedEntity);
         if (isEnemyVisible && clickedEntity) {
-          const results = dispatchGroupAttack(this.simulation, 'blue', this.selection.selectedIds, clickedEntity.id,
+          const hypnotism = clickedEntity.category === 'unit' ? this.orderHypnosis(clickedEntity) : null;
+          const attackers = this.selection.selectedIds.filter((id) => {
+            const unit = this.simulation.entities.get(id);
+            return !(unit?.category === 'unit' && unit.kind === 'hypnotist');
+          });
+          if (hypnotism && attackers.length === 0) {
+            const feedback = document.querySelector('#command-feedback');
+            if (feedback) feedback.textContent = hypnotism;
+            this.refreshSelection();
+            this.refreshTeamStatus();
+            this.dragStart = null;
+            this.lastPointer = null;
+            this.dragMode = null;
+            this.selectionBoxGraphics.clear();
+            return;
+          }
+          const results = dispatchGroupAttack(this.simulation, 'blue', attackers, clickedEntity.id,
             { queueOnCooldown: true });
           const accepted = results.filter((item) => item.result.accepted).length;
           if (accepted > 0) {
@@ -935,7 +962,8 @@ export class MapScene extends Phaser.Scene {
               'blue', 0xe76d5e, FX_VISUALS.orderDurationMs, 1);
           }
           const feedback = document.querySelector('#command-feedback');
-          if (feedback) feedback.textContent = results.length === 0
+          if (feedback && hypnotism) feedback.textContent = hypnotism;
+          else if (feedback) feedback.textContent = results.length === 0
             ? 'Selecione uma unidade azul para atacar.'
             : accepted > 0 ? `${accepted} ordem(ns) de ataque contra ${LABELS[clickedEntity.kind]} enviada(s).`
               : `Ataque indisponível: ${results[0].result.accepted ? '' : rejection(results[0].result.reason)}.`;
@@ -1890,6 +1918,71 @@ export class MapScene extends Phaser.Scene {
     }
   }
 
+  private abilityStatus(unit: UnitEntity): string {
+    if (unit.kind === 'ambusher') return unit.hidden ? ' · Escondido' : ' · À vista';
+    if (unit.kind !== 'hypnotist') return '';
+    const tick = this.simulation.clock.ticks;
+    if (this.simulation.abilities.channelOf(unit.id, tick)) return ' · Hipnotizando';
+    const recharge = this.simulation.abilities.rechargeSeconds(unit.id, tick);
+    return recharge > 0 ? ` · Recarregando (${Math.ceil(recharge)}s)`
+      : ' · Hipnose pronta: clique num inimigo com o botão direito';
+  }
+
+  /** The nearest selected hypnotist that can takes the target; returns what to tell the player. */
+  private orderHypnosis(target: UnitEntity): string | null {
+    const hypnotists = this.selection.selectedEntities
+      .filter((e): e is UnitEntity => e.category === 'unit' && e.team === 'blue' && e.kind === 'hypnotist')
+      .sort((a, b) => Math.hypot(a.x - target.x, a.y - target.y) - Math.hypot(b.x - target.x, b.y - target.y));
+    let failure: string | null = null;
+    for (const hypnotist of hypnotists) {
+      const result = this.simulation.issueCommand({ type: 'hypnotize', team: 'blue', unitId: hypnotist.id, targetId: target.id });
+      if (result.accepted) {
+        this.soundSystem.play('order');
+        return `Hipnotizando ${LABELS[target.kind]}: mantenha o alvo a até ${RACE_CONFIG.units.hypnotist.range} casas.`;
+      }
+      failure ??= `Hipnose indisponível: ${rejection(result.reason)}.`;
+    }
+    return failure;
+  }
+
+  /** Badges that tell the unique units apart, the strategist's aura and a hypnosis under way. */
+  private drawUniqueUnit(graphics: Phaser.GameObjects.Graphics, unit: UnitEntity, position: { x: number; y: number }): void {
+    const x = (position.x + 0.5) * CELL_SIZE;
+    const top = (position.y + 1) * CELL_SIZE - UNIT_VISUALS[unit.kind].visibleHeight - 6;
+    if (unit.kind === 'ambusher') {
+      graphics.fillStyle(0x15172b, 1).fillTriangle(x - 4, top, x, top - 4, x + 4, top);
+      graphics.fillTriangle(x - 4, top, x, top + 4, x + 4, top);
+      graphics.fillStyle(0xff5d5d, 1).fillCircle(x, top, 1.3);
+    } else if (unit.kind === 'hypnotist') {
+      graphics.lineStyle(1.2, UNIT_COLORS.hypnotist, 1).strokeCircle(x, top, 4);
+      graphics.fillStyle(UNIT_COLORS.hypnotist, 1).fillCircle(x, top, 1.6);
+      const channel = this.simulation.abilities.channelOf(unit.id, this.simulation.clock.ticks);
+      const target = channel ? this.simulation.entities.get(channel.targetId) : null;
+      if (channel && target && this.visualFog.isEntityVisible(target)) {
+        const to = this.displayPositions.get(target.id) ?? target;
+        const tx = (to.x + 0.5) * CELL_SIZE;
+        const ty = (to.y + 0.5) * CELL_SIZE;
+        graphics.lineStyle(1.5, UNIT_COLORS.hypnotist, 0.85)
+          .lineBetween(x, (position.y + 0.5) * CELL_SIZE, tx, ty);
+        graphics.lineStyle(2, 0xf0d9ff, 1).beginPath();
+        graphics.arc(tx, ty, 8, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * channel.progress).strokePath();
+      }
+    } else if (unit.kind === 'strategist') {
+      graphics.lineStyle(1, 0x5a4310, 1).lineBetween(x - 3, top - 4, x - 3, top + 4);
+      graphics.fillStyle(UNIT_COLORS.strategist, 1).fillTriangle(x - 3, top - 4, x + 5, top - 1.5, x - 3, top + 1);
+      if (unit.team === 'blue') {
+        graphics.lineStyle(1, UNIT_COLORS.strategist, 0.28)
+          .strokeCircle(x, (position.y + 0.5) * CELL_SIZE, RACE_CONFIG.units.strategist.auraRadius * CELL_SIZE);
+      }
+    }
+  }
+
+  private uniqueUnitButton(): string {
+    const kind = uniqueUnitOf(this.simulation.races.blue);
+    return kind
+      ? `<button id="btn-produce-unique" type="button">${actionLabel(`blue-${kind}`, '★', LABELS[kind])}</button>` : '';
+  }
+
   private villageWorksKey(villageId: string): string {
     const job = this.simulation.upgrades.jobOf(villageId);
     return `${this.simulation.upgrades.nextKind(villageId) ?? 'done'}:${job ? (job.delivering ? 'delivery' : 'work') : 'idle'}`;
@@ -1966,6 +2059,7 @@ export class MapScene extends Phaser.Scene {
           graphics.fillStyle(color).fillRect(position.x * CELL_SIZE + 1, position.y * CELL_SIZE + 1, CELL_SIZE - 2, CELL_SIZE - 2);
           graphics.fillStyle(UNIT_COLORS[entity.kind]).fillRect(position.x * CELL_SIZE + 3, position.y * CELL_SIZE + 3, CELL_SIZE - 6, CELL_SIZE - 6);
         }
+        this.drawUniqueUnit(graphics, entity, position);
         if (!sprite && entity.kind === 'builder') {
           graphics.fillStyle(0xffe600, 1).fillRect(position.x * CELL_SIZE + 3, position.y * CELL_SIZE + 1, CELL_SIZE - 6, 2.5);
           graphics.fillStyle(0xffffff, 0.9).fillRect(position.x * CELL_SIZE + 5, position.y * CELL_SIZE + 4, 2, 3);
@@ -2141,7 +2235,9 @@ export class MapScene extends Phaser.Scene {
       sprite.setFlipX(motion.path[motion.path.length - 1][0] < motion.path[0][0]);
     }
     if (!sprite.visible) sprite.setVisible(true);
-    if (sprite.alpha !== 1) sprite.setAlpha(1);
+    // A hidden ambusher is drawn faded.
+    const alpha = unit.hidden ? 0.45 : 1;
+    if (sprite.alpha !== alpha) sprite.setAlpha(alpha);
     this.applyDamageFlash(sprite, unit.id);
     this.spriteVisualCache.set(unit.id, { key, frame, x: px, y: py, size, depth });
     return sprite;
@@ -2842,7 +2938,7 @@ export class MapScene extends Phaser.Scene {
             : buildTask ? 'Construindo'
               : task ? task.kind === 'mine' ? 'Minerando ouro' : `Coletando ${task.resourceKind === 'stone' ? 'pedra' : 'madeira'}`
                 : first.moveTarget ? 'Movendo' : 'Parado';
-          details.textContent = `${health} · ${state}`;
+          details.textContent = `${health} · ${state}${this.abilityStatus(first)}`;
         } else {
           const build = first.underConstruction
             ? ` · ${Math.round(first.buildProgressTicks / Math.max(1, first.buildTotalTicks) * 100)}% concluída`
@@ -3075,6 +3171,7 @@ export class MapScene extends Phaser.Scene {
               <button id="btn-produce-archer" type="button">${actionLabel('blue-archer', '➶', 'Arqueiro')}</button>
               <button id="btn-produce-shieldbearer" type="button">${actionLabel('blue-shieldbearer', '🛡', 'Escudeiro')}</button>
               <button id="btn-produce-scout" type="button">${actionLabel('blue-scout', '◉', 'Batedor')}</button>
+              ${this.uniqueUnitButton()}
               <div class="secondary-actions">
                 <button id="btn-set-rally" type="button" aria-label="Definir ponto de reunião" class="btn-set-rally ${this.rallyPlacementMode && this.rallyBuildingId === barracks.id ? 'active' : ''}">${actionLabel('rally', '⚑', 'Reunião')}</button>
                 ${barracks.rallyPoint ? `<button id="btn-clear-rally" type="button" aria-label="Remover ponto de reunião" class="btn-clear-rally">${actionLabel('clear', '×', 'Remover')}</button>` : ''}
@@ -3095,6 +3192,8 @@ export class MapScene extends Phaser.Scene {
             bindProduce('#btn-produce-archer', 'archer');
             bindProduce('#btn-produce-shieldbearer', 'shieldbearer');
             bindProduce('#btn-produce-scout', 'scout');
+            const unique = uniqueUnitOf(this.simulation.races.blue);
+            if (unique) bindProduce('#btn-produce-unique', unique);
             document.querySelector('#btn-set-rally')?.addEventListener('click', () => {
               this.soundSystem.play('click');
               this.toggleRallyPlacementMode(barracks.id);
@@ -3241,6 +3340,8 @@ export class MapScene extends Phaser.Scene {
       'btn-build-barricade': { kind: 'barricade', description: 'Defesa fixa que bloqueia passagem.' },
       'btn-build-tower': { kind: 'tower', description: `Revela ${BALANCE.buildings.tower.vision} casas de visão e detecta batedores; não ataca.` },
     };
+    const unique = uniqueUnitOf(this.simulation.races.blue);
+    if (unique) unitDetails['btn-produce-unique'] = { kind: unique, description: UNIQUE_UNIT_TEXT[unique] ?? '' };
     for (const [id, item] of Object.entries(unitDetails)) {
       const button = actionBar.querySelector<HTMLButtonElement>(`#${id}`);
       if (!button) continue;

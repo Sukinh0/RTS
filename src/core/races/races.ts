@@ -20,6 +20,12 @@ export function raceOf(races: TeamRaces, owner: Owner): Race | null {
   return owner === 'neutral' ? null : races[owner];
 }
 
+/** The unit only this race trains, at its barracks. */
+export function uniqueUnitOf(race: Race | null): UnitKind | null {
+  return race === null ? null
+    : (Object.keys(RACE_CONFIG.units) as Array<keyof typeof RACE_CONFIG.units>).find((kind) => RACE_CONFIG.units[kind].race === race) ?? null;
+}
+
 const isTough = (kind: UnitKind) => (RACE_CONFIG.tengui.toughKinds as string[]).includes(kind);
 
 export function unitCost(race: Race | null, kind: UnitKind): { coins: number; wood: number } {

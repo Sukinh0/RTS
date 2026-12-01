@@ -98,6 +98,14 @@ export interface VillageUpgradeCommand {
   villageId: string;
 }
 
+/** A hypnotist takes control of one enemy unit. */
+export interface HypnotizeCommand {
+  type: 'hypnotize';
+  team: Team;
+  unitId: string;
+  targetId: string;
+}
+
 export type GameCommand =
   | MoveCommand
   | AttackMoveCommand
@@ -111,7 +119,8 @@ export type GameCommand =
   | GarrisonCommand
   | UngarrisonCommand
   | VillageChoiceCommand
-  | VillageUpgradeCommand;
+  | VillageUpgradeCommand
+  | HypnotizeCommand;
 
 export type CommandFailureReason =
   | 'game-over'
@@ -152,7 +161,9 @@ export type CommandFailureReason =
   | 'not-a-village'
   | 'no-choice-pending'
   | 'upgrade-unavailable'
-  | 'upgrade-in-progress';
+  | 'upgrade-in-progress'
+  | 'not-hypnotist'
+  | 'target-immune';
 
 export type CommandResult =
   | { accepted: true }
