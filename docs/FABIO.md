@@ -83,3 +83,9 @@ Medido em 40 partidas por adversário (seeds 500 a 519, os dois lados): empates 
 ## Mortes por vila neutra
 
 Unidades mortas pelos tiros de uma vila neutra não contam como baixa para nenhum time (`CombatSystem.killerOf`).
+
+## Genes de construção (para a liga explorar)
+
+Cinco genes novos no fim da lista, todos neutros por padrão (o Fabio original joga igual): `outposts` (torres avançadas além das da base), `wallRing` (barricadas também nos lados das torres), `builders` (construtores vivos), `villageGuard` (torre ao lado de cada vila conquistada) e `buildHands` (operários em madeira e em pedra ao mesmo tempo; antes era sempre 1). Uma liga salva com 16 genes recebe os novos nos valores iniciais do perfil (migração em `leagueCli.ts`).
+
+Medido (40 partidas por adversário, V/D/E) com a Muralha ajustada à mão contra a antiga: Fabio 9/17/14 contra 10/15/15; Economista 9/18/13 contra 13/13/14; Caçador 3/32/5 contra 7/24/9; líder 0/40 nas duas. Com mais operários em pedra e madeira (`buildHands` 2, mais operários) piorou ainda: 3/22/15, 3/24/13, 3/33/4. A causa é o ouro: tirar operários da mina deixa a IA sem moedas para tropas, e a torre custa 200 moedas. Por isso a Muralha segue com o início antigo e os limites do perfil não forçam os genes novos; a liga decide.

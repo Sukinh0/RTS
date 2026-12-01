@@ -29,7 +29,7 @@ export const PROFILES: readonly Profile[] = [
     limits: { workersMid: [7, 10], workersLate: [10, 12], maxBarracks: [3, 4] },
   },
   {
-    id: 'muralha', name: 'Muralha', idea: 'Defende com torres e barricadas espaçadas, usa arqueiros e contra-ataca.',
+    id: 'muralha', name: 'Muralha', idea: 'Defende com torres e barricadas espaçadas, usa arqueiros e contra-ataca; pode evoluir torres avançadas, anel de barricadas e torre nas vilas.',
     start: from({ towers: 2, barricadeScreen: 5, barricadeSpacing: 4, archerRatio: 1, shieldShift: 1, counterArmy: 5, attackRoute: 3 }),
     limits: { towers: [2, 3], barricadeScreen: [3, 6], barricadeSpacing: [3, 6], archerRatio: [0.6, 1.5], counterArmy: [5, 8] },
   },

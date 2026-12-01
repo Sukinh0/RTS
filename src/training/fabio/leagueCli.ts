@@ -3,11 +3,12 @@ import { availableParallelism } from 'node:os';
 import { join, resolve } from 'node:path';
 import { BALANCE } from '../../config/balance';
 import { createPool, save, saveOptional } from '../train';
-import { FABIO_GENES } from './genome';
+import type { FabioTuning } from '../../core/ai/FabioController';
+import { encodeFabio, FABIO_GENES } from './genome';
 import { createLeagueState, runLeagueGeneration, type LeagueConfig, type LeagueState } from './league';
 import { renderLeagueReport } from './leagueReport';
 import type { FabioJob, FabioOutcome } from './match';
-import { profileById } from './profiles';
+import { PROFILES, profileById } from './profiles';
 
 interface SavedLeague { balanceVersion: string; genes: string[]; config: LeagueConfig; state: LeagueState }
 
@@ -41,6 +42,18 @@ export async function runLeagueCli(args: string[], workerScript: string): Promis
   const existing = await readFile(statePath, 'utf8').catch(() => null);
   if (existing !== null) {
     saved = JSON.parse(existing) as SavedLeague;
+    // Genes added at the end of the list join a saved league at their profile's starting values.
+    if (saved.genes.length < genes.length && saved.genes.join() === genes.slice(0, saved.genes.length).join()) {
+      for (const profile of PROFILES) {
+        const contender = saved.state.contenders[profile.id];
+        const missing = genes.slice(saved.genes.length) as Array<keyof FabioTuning>;
+        for (const key of missing) contender.tuning[key] = profile.start[key];
+        contender.mean = encodeFabio(contender.tuning);
+        contender.spread = [...contender.spread, ...missing.map(() => 0.2)];
+      }
+      saved.genes = genes;
+      console.log('Genes novos acrescentados à liga salva.');
+    }
     if (saved.balanceVersion !== BALANCE.version || saved.genes.join() !== genes.join()) {
       throw new Error('A liga salva é de outra versão do jogo. Escolha outra pasta com --out ou apague estado.json.');
     }
