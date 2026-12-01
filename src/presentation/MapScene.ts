@@ -3172,7 +3172,7 @@ export class MapScene extends Phaser.Scene {
 
   private decorateActionBar(actionBar: Element): void {
     const unitDetails: Record<string, { kind: UnitKind; description: string }> = {
-      'btn-produce-worker': { kind: 'worker', description: `Coleta madeira e pedra, minera ouro (${BALANCE.economy.mine.coinsPerCycle} moedas a cada ${BALANCE.economy.mine.cycleSeconds}s) e gera ${BALANCE.economy.passiveCoinsPerFreeWorkerPerSecond} moeda/s enquanto livre.` },
+      'btn-produce-worker': { kind: 'worker', description: `Coleta madeira e pedra e minera ouro (${BALANCE.economy.mine.coinsPerCycle} moedas a cada ${BALANCE.economy.mine.cycleSeconds}s). É a única forma de o operário gerar ouro.` },
       'btn-produce-builder': { kind: 'builder', description: 'Constrói casas e quartéis; também ergue barricadas e torres.' },
       'btn-produce-soldier': { kind: 'soldier', description: 'Infantaria de combate corpo a corpo.' },
       'btn-produce-archer': { kind: 'archer', description: 'Ataca à distância com alcance superior.' },

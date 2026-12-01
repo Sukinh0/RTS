@@ -39,9 +39,10 @@ describe('Fase 9: fim de partida', () => {
       coinsSpent: BALANCE.buildings.house.coins + BALANCE.units.worker.coins + BALANCE.units.soldier.coins,
       woodSpent: BALANCE.buildings.house.wood,
     });
-    expect(simulation.result?.stats.blue.coinsCollected).toBeGreaterThan(0);
+    // Nobody mined, and there is no other income for workers.
+    expect(simulation.result?.stats.blue.coinsCollected).toBe(0);
     expect(simulation.result?.stats.red.troopsKilled).toBe(0);
-    expect(simulation.result?.stats.red.coinsCollected).toBeGreaterThan(0);
+    expect(simulation.result?.stats.red.coinsCollected).toBe(0);
   });
   it.each([
     ['blue', 'red', 174, 100],
