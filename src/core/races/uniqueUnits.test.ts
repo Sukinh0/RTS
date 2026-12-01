@@ -84,11 +84,11 @@ describe('ambusher', () => {
     ambusher.cooldownUntilTick = 0;
     // The shield sends part of the blow back, so only the damage dealt is measured.
     seconds(simulation, 0.1);
-    expect(enemy.hp).toBe(25 - 10);
+    expect(enemy.hp).toBe(enemy.maxHp - 10);
     expect(ambusher.hidden).toBe(false);
     ambusher.hp = ambusher.maxHp;
     seconds(simulation, 3.1);
-    expect(enemy.hp).toBe(25 - 15);
+    expect(enemy.hp).toBe(enemy.maxHp - 15);
     // With the enemy still in reach it cannot hide again; once alone, it can.
     ambusher.hp = ambusher.maxHp;
     seconds(simulation, 2);

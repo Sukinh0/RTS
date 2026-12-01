@@ -1,5 +1,5 @@
 import type { Point, Team } from '../../map/MapGrid';
-import type { BuildingKind, UnitKind } from '../entities/EntityStore';
+import type { BuildingKind, Stance, UnitKind } from '../entities/EntityStore';
 
 export interface MoveCommand {
   type: 'move';
@@ -106,7 +106,15 @@ export interface HypnotizeCommand {
   targetId: string;
 }
 
+export interface SetStanceCommand {
+  type: 'set-stance';
+  team: Team;
+  unitId: string;
+  stance: Stance;
+}
+
 export type GameCommand =
+  | SetStanceCommand
   | MoveCommand
   | AttackMoveCommand
   | WorkCommand

@@ -1399,7 +1399,7 @@ html:not(.has-hud-art) .cost::before { content: attr(data-glyph); width: auto; h
 #bottom-command-hud .action-panel { position: relative; justify-content: stretch; }
 #bottom-command-hud #action-bar { height: 100%; padding: 14px 3px 1px; box-sizing: border-box; }
 #hud #action-bar .action-bar-header { position: absolute; top: 3px; left: 8px; writing-mode: horizontal-tb; transform: none; }
-#hud #action-bar #btn-attack-move + .action-bar-header { width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#hud #action-bar #btn-attack-move ~ .action-bar-header { width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 #bottom-command-hud #action-placeholder { margin: auto; }
 .act-art { flex-basis: 42px; }
 #hud #action-bar button, #hud #action-bar .secondary-actions button { height: 94px; }
@@ -1439,3 +1439,10 @@ html:not(.has-hud-art) .cost::before { content: attr(data-glyph); width: auto; h
 #race-picker button { display: grid; gap: 2px; padding: 10px 12px; border: 1px solid #7d6a45; border-radius: 6px; background: #2c261e; color: inherit; text-align: left; cursor: pointer; }
 #race-picker button:hover, #race-picker button:focus-visible { background: #40372a; }
 #race-picker button span { font-size: 12px; opacity: 0.85; }
+
+/* Combat stances: a compact column, so the formation buttons keep their room. */
+#hud #action-bar .stance-buttons { display: flex; flex: 0 0 auto; flex-direction: column; gap: 3px; }
+#hud #action-bar .stance-buttons button { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 6px; width: 86px; min-width: 0; height: 24px; min-height: 0; padding: 0 7px; font-size: 11px; }
+#hud #action-bar .stance-buttons kbd { opacity: .75; font-size: 9px; }
+#hud #action-bar .stance-buttons button.active { outline: 2px solid #b4741f; outline-offset: -2px; }
+@media (max-height: 760px) { #hud #action-bar .stance-buttons button { height: 20px; font-size: 10px; } }
