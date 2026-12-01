@@ -134,7 +134,9 @@ describe('vilas sorteadas', () => {
       for (const team of TEAMS) {
         const side = villages.filter((v) => v.near === team);
         expect(side.map((v) => v.tier)).toEqual(['near', 'near']);
-        expect(rectGap(rectOf(side[0]), rectOf(side[1]))).toBeGreaterThanOrEqual(VILLAGE_RULES.sameSideGap);
+        const pairGap = rectGap(rectOf(side[0]), rectOf(side[1]));
+        expect(pairGap).toBeGreaterThanOrEqual(VILLAGE_RULES.sameSideMinGap);
+        expect(pairGap).toBeLessThanOrEqual(VILLAGE_RULES.sameSideMaxGap);
         for (const v of side) {
           const fromEdge = team === 'blue' ? v.x : MAP_DEFINITION.width - village.width - v.x;
           expect(fromEdge).toBeGreaterThanOrEqual(VILLAGE_RULES.sideFrom);

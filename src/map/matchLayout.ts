@@ -31,8 +31,9 @@ export const VILLAGE_RULES = {
   sideFrom: 40,
   sideEnd: 80,
   edgeMargin: 6,
-  /** Distância mínima entre as duas vilas do mesmo lado. Não vale entre lados nem para a central. */
-  sameSideGap: 100,
+  /** Distância entre as duas vilas do mesmo lado. Não vale entre lados nem para a central. */
+  sameSideMinGap: 60,
+  sameSideMaxGap: 80,
   baseGap: 20,
   /** Terreno limpo ao redor da vila, para ela poder nascer em qualquer altura. */
   clearingRadius: 4,
@@ -188,7 +189,7 @@ const villageRect = ({ x, y }: { x: number; y: number }): Rect => ({ x, y, width
 
 /** Draws the five villages after the bases: two on each side and one on the dividing line. */
 function placeVillages(definition: MapDefinition, seed: number): MapDefinition {
-  const { perSide, sideFrom, sideEnd, edgeMargin, sameSideGap, baseGap, clearingRadius } = VILLAGE_RULES;
+  const { perSide, sideFrom, sideEnd, edgeMargin, sameSideMinGap, sameSideMaxGap, baseGap, clearingRadius } = VILLAGE_RULES;
   const rng = new SeededRng((Math.imul(seed ^ (seed >>> 13), 0x5bd1e995) ^ 0x7111a) >>> 0);
   const between = (min: number, max: number) => min + Math.floor(rng.next() * (max - min + 1));
   const height = () => between(edgeMargin, definition.height - edgeMargin - VILLAGE.height);
@@ -217,7 +218,10 @@ function placeVillages(definition: MapDefinition, seed: number): MapDefinition {
     };
     const spots = draw(
       () => Array.from({ length: perSide }, () => ({ x: column(), y: height() })),
-      ([first, second]) => rectGap(villageRect(first), villageRect(second)) >= sameSideGap,
+      ([first, second]) => {
+        const gap = rectGap(villageRect(first), villageRect(second));
+        return gap >= sameSideMinGap && gap <= sameSideMaxGap;
+      },
     );
     spots.forEach((spot, i) => villages.push({
       id: i === 0 ? `village-${team}` : `village-${team}-${i + 1}`, ...spot, tier: 'near', near: team,
