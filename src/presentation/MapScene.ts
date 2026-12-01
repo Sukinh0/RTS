@@ -21,6 +21,8 @@ import { openMainMenu } from './mainMenu';
 import { openRacePicker, shouldAskRace, wantedRace } from './racePicker';
 import { buildingCost, buildingSight, raceOf, RACE_CONFIG, RACE_NAMES, unitCost, unitMaxHp, uniqueUnitOf, type Race } from '../core/races/races';
 import type { UpgradeKind } from '../core/races/VillageUpgradeSystem';
+import { villageTexture } from './villageArt';
+import { drawSanctuary } from './sanctuaryArt';
 import { CLICK_SLOP, pickEntity } from './pointerPicking';
 import { TOWER_GARRISON } from '../core/systems/GarrisonSystem';
 import { recordMatch } from '../recording/MatchRecorder';
@@ -1973,13 +1975,10 @@ export class MapScene extends Phaser.Scene {
     if (circles.length === 0) return;
     const pulse = this.simulation.sanctuaries.lastPulse.get('blue');
     const age = pulse === undefined ? 1 : (this.simulation.clock.ticks - pulse) / TICKS_PER_SECOND;
+    const seconds = this.simulation.clock.ticks / TICKS_PER_SECOND;
     for (const circle of circles) {
-      const x = (circle.x + 0.5) * CELL_SIZE;
-      const y = (circle.y + 0.5) * CELL_SIZE;
-      const radius = circle.radius * CELL_SIZE;
-      graphics.fillStyle(0x7ee0b8, 0.05).fillCircle(x, y, radius);
-      graphics.lineStyle(1.5, 0x7ee0b8, 0.5).strokeCircle(x, y, radius);
-      if (age < 1) graphics.lineStyle(2.5, 0xc9ffe8, 0.7 * (1 - age)).strokeCircle(x, y, Math.max(2, radius * age));
+      drawSanctuary(graphics, (circle.x + 0.5) * CELL_SIZE, (circle.y + 0.5) * CELL_SIZE,
+        circle.radius * CELL_SIZE, seconds, age);
     }
   }
 
@@ -2182,7 +2181,8 @@ export class MapScene extends Phaser.Scene {
         if (entity.garrison) this.drawGarrison(entity, entity.garrison);
         if (entity.kind === 'goldmine') this.drawCoin(graphics, entity);
         if (sprite && !entity.underConstruction) {
-          graphics.lineStyle(1, entity.team === 'blue' ? 0x3a9f67 : 0xa84b4c, 0.8);
+          graphics.lineStyle(1, entity.team === 'neutral' ? 0xd8d2c0 : entity.team === 'blue' ? 0x3a9f67 : 0xa84b4c,
+            entity.team === 'neutral' ? 0.45 : 0.8);
           graphics.strokeRect(entity.x * CELL_SIZE, entity.y * CELL_SIZE,
             entity.width * CELL_SIZE, entity.height * CELL_SIZE);
         }
@@ -2376,9 +2376,18 @@ export class MapScene extends Phaser.Scene {
     }
   }
 
+  private villageKey(village: BuildingEntity): string {
+    return villageTexture(this, {
+      owner: village.team,
+      choice: this.simulation.villages.stateOf(village.id)?.choice ?? null,
+      race: raceOf(this.simulation.races, village.team),
+    });
+  }
+
   private updateBuildingSprite(building: BuildingEntity): Phaser.GameObjects.Image | null {
     const key = building.kind === 'barricade'
       ? barricadeTextureKey(building.underConstruction ? 0 : this.barricadeTopology.maskFor(building.id))
+      : building.kind === 'village' ? this.villageKey(building)
       : buildingKey(building.team, building.kind);
     const resolvedKey = this.textures.exists(key) ? key : buildingKey(building.team, building.kind);
     if (!this.textures.exists(resolvedKey)) return null;
@@ -2402,8 +2411,10 @@ export class MapScene extends Phaser.Scene {
     const opacity = building.underConstruction ? 0.52 : 1;
     if (sprite.alpha !== opacity) sprite.setAlpha(opacity);
     this.applyDamageFlash(sprite, building.id);
-    // A village nobody holds is drawn grey.
-    if (building.team === 'neutral' && !sprite.isTinted) sprite.setTint(0x9a9a9a);
+    // Village art fades itself; the plain house it falls back to still needs greying.
+    if (building.team === 'neutral' && resolvedKey === buildingKey('neutral', building.kind) && !sprite.isTinted) {
+      sprite.setTint(0x9a9a9a);
+    }
     if (building.kind === 'goldmine' && !sprite.isTinted) sprite.setTint(0xffd36b);
     return sprite;
   }

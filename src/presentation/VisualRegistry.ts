@@ -10,6 +10,7 @@ function warnMissingAsset(message: string): void {
 import type { BuildingKind, UnitKind } from '../core/entities/EntityStore';
 import type { Owner, Team } from '../map/MapGrid';
 import { isUniqueKind, paintedSheet, UNIQUE_KINDS } from './unitVariants';
+import { preloadVillagePieces } from './villageArt';
 
 // Tiny Swords is a presentation set. Neither its frame count nor its size affects the simulation.
 export type UnitVisualState = 'idle' | 'move' | 'attack' | 'guard' | 'gatherWood'
@@ -127,8 +128,8 @@ export const BUILDING_VISUALS: Record<BuildingKind, DisplayMetrics> = {
   barricade: { width: 16, height: 16, visibleWidth: 15.5, visibleHeight: 10.5, originX: 0.5, originY: 0.8125 },
   // A village's gold mine borrows the house art; the scene tints it and marks it with a coin.
   goldmine: { width: 22, height: 33, visibleWidth: 19.3, visibleHeight: 27, originX: 0.5, originY: 0.901 },
-  // A village is a house drawn larger, since it fills a 4x4 footprint.
-  village: { width: 36, height: 54, visibleWidth: 31.6, visibleHeight: 44.2, originX: 0.5, originY: 0.901 },
+  // A village is a small hamlet composed by villageArt.ts, filling a 4x4 footprint.
+  village: { width: 56, height: 52.9, visibleWidth: 52, visibleHeight: 47, originX: 0.5, originY: 0.965 },
 };
 
 export const BARRICADE_VISUALS = {
@@ -285,6 +286,7 @@ export function preloadTinySwords(scene: Phaser.Scene): void {
   // fallback rendering or the private ZIP importer instead of fetching 100+ 404s.
   if (!__TINY_SWORDS_INSTALLED__) return;
   const loaded = new Set<string>();
+  preloadVillagePieces(scene, root, teamColor);
   for (const [key, file] of Object.entries(staticAssets)) {
     const id = `tiny-${key}`;
     if (scene.textures.exists(id)) continue;

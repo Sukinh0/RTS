@@ -55,11 +55,28 @@ A pintura se ancora no rosto (no Monk, no topo da cabeça). Se uma versão futur
 paleta e a cabeça não for encontrada, o quadro fica sem alteração. Sem o pacote, valem os marcadores
 desenhados por código. A aparência Raffitz ainda será revista.
 
+## Vilas e santuário
+
+`src/presentation/villageArt.ts` compõe a vila em tempo de execução com peças do pacote. O estado se lê
+pela silhueta; a bandeira (cor e emblema) diz a raça. O telhado segue a cor do time.
+
+| Estado | Desenho |
+| --- | --- |
+| Neutra | três casas cor de pedra, sem bandeira, contorno claro |
+| Tomada, sem escolha | três casas na cor do time e bandeira com "?" |
+| Aliada | campo de arco, casas e lanças fincadas |
+| Raffitz colonizada (Escavação) | boca de mina escorada na rocha, ouro e picareta |
+| Tengui colonizada (Santuário) | templo ao centro com lanternas violeta |
+| Puggnas colonizada (Tributo) | aldeia de pé com madeira e ouro empilhados |
+| Sem raça, colonizada | aldeia com um monte de ouro |
+
+O círculo de cura (`sanctuaryArt.ts`) tem borda violeta com chamas espirituais; a cada pulso uma onda
+verde com cruzes corre do centro à borda. Segue mostrando só os círculos do jogador.
+
 ## Lacunas, em ordem combinada
 
-1. **Vilas e santuário:** a vila é uma casa ampliada (cinza se neutra). Falta compor vila, santuário e
-   estado (neutra, colonizada, aliada).
-2. **Depois:** mina de vila, barricada, desenho das obras de melhoria e tela de resultado.
+1. **A seguir:** mina de vila, barricada, desenho das obras de melhoria e tela de resultado.
+2. **A rever:** visual dos Raffitz (emblema e Emboscador).
 
 ## Convivência com outras frentes
 
