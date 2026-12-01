@@ -250,8 +250,13 @@ function sample(scene: Phaser.Scene, key: string, [sx, sy, width, height]: Crop)
   return { data: context.getImageData(0, 0, width, height).data, width, height };
 }
 
+export function villagePiecesReady(scene: Phaser.Scene, team: 'blue' | 'red'): boolean {
+  return (Object.keys({ ...BUILDING_PIECES, ...PROP_PIECES }) as VillagePiece[])
+    .every((piece) => scene.textures.exists(pieceKey(piece, team)));
+}
+
 /** Wood samples come from House3. */
-function villageKit(scene: Phaser.Scene, context: CanvasRenderingContext2D, team: 'blue' | 'red'): Kit {
+export function villageKit(scene: Phaser.Scene, context: CanvasRenderingContext2D, team: 'blue' | 'red'): Kit {
   const house = pieceKey('house3', team);
   const grain = sample(scene, house, [101, 131, 7, 28]);
   const planks = tiled(sample(scene, house, [43, 149, 44, 9]), [151, 117, 62]);

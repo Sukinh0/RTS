@@ -75,14 +75,26 @@ pela silhueta (as peças próprias de cada povo, desenhadas por cima, ficam em `
 O círculo de cura (`sanctuaryArt.ts`) tem borda violeta com chamas espirituais; a cada pulso uma onda
 verde com cruzes corre do centro à borda. Segue mostrando só os círculos do jogador.
 
-## Lacunas, em ordem combinada
+## Barricada, mina de vila e obras
 
-1. **A seguir:** mina de vila, barricada, desenho das obras de melhoria e tela de resultado.
-2. **Regra aprovada:** cada povo precisa de um marco visual grande, legível de longe; pode redesenhar por
-   cima das peças do pacote. Os Tengui são a referência.
-3. **Regra aprovada:** redesenho preserva o traço do Tiny Swords: pixel duro na escala nativa, contorno
-   azul-escuro de 3 px, sombreado chapado, e madeira, pedra, ouro e telhado vindos das peças do pacote
-   (`villageDraw.ts`). Formas lisas e cor chapada sem textura foram rejeitadas.
+- **Barricada** (`BarricadeVisuals.ts`): estacas afiadas com o veio da House3, uma textura por combinação de
+  vizinhos, na escala de pixel do pacote.
+- **Mina de vila** (`worksArt.ts`): boca escorada entre rochas do pacote, ouro e flâmula na cor do time.
+- **Obras de melhoria:** três construtores com a animação de martelo do pacote, andaime aberto no meio e
+  barra de progresso, sem a moldura amarela.
+
+## Regras aprovadas
+
+- Cada povo precisa de um marco visual grande, legível de longe; pode redesenhar por cima das peças do
+  pacote. Os Tengui são a referência.
+- O redesenho preserva o traço do Tiny Swords: pixel duro, contorno azul-escuro de 3 px, sombreado chapado,
+  e madeira, pedra, ouro e telhado vindos das peças do pacote (`villageDraw.ts`). Formas lisas em cor
+  chapada, sem textura, foram rejeitadas nas vilas.
+
+## Lacunas
+
+- Tela de resultado.
+- Lista de produção de um pacote de arte próprio (ainda sem decisão de sair do Tiny Swords).
 
 ## Convivência com outras frentes
 

@@ -22,6 +22,7 @@ import { openRacePicker, shouldAskRace, wantedRace } from './racePicker';
 import { buildingCost, buildingSight, raceOf, RACE_CONFIG, RACE_NAMES, unitCost, unitMaxHp, uniqueUnitOf, type Race } from '../core/races/races';
 import type { UpgradeKind } from '../core/races/VillageUpgradeSystem';
 import { villageTexture } from './villageArt';
+import { mineTexture, scaffoldTexture, WORKS_SCALE } from './worksArt';
 import { drawSanctuary } from './sanctuaryArt';
 import { CLICK_SLOP, pickEntity } from './pointerPicking';
 import { TOWER_GARRISON } from '../core/systems/GarrisonSystem';
@@ -250,6 +251,8 @@ export class MapScene extends Phaser.Scene {
   private terrainTiles?: Phaser.GameObjects.TileSprite;
   private readonly entitySprites = new Map<string, Phaser.GameObjects.Image>();
   private readonly visibleSpriteIds = new Set<string>();
+  private readonly worksCrews = new Map<string, Phaser.GameObjects.Image[]>();
+  private readonly visibleCrews = new Set<string>();
   private readonly spriteVisualCache = new Map<string, { key: string; frame: number; x: number; y: number; size: number; depth?: number }>();
   private readonly terrainDetails: Phaser.GameObjects.Image[] = [];
   private readonly mountainFoliage: Phaser.GameObjects.Image[] = [];
@@ -2104,32 +2107,54 @@ export class MapScene extends Phaser.Scene {
   }
 
   /**
-   * The villagers raising a village work. Only a picture: they take no room, cannot be hit and
-   * leave when the work is done.
+   * The villagers raising a village work, with the pack's own hammering animation and a scaffold.
+   * Only a picture: they take no room, cannot be hit and leave when the work is done.
+   * Without the pack the work shows just its frame and progress bar.
    */
-  private drawVillageBuilders(graphics: Phaser.GameObjects.Graphics, works: BuildingEntity): void {
+  private drawVillageBuilders(works: BuildingEntity): void {
+    if (works.team === 'neutral') return;
+    const team = works.team;
+    const key = [builderUnitSheetKey(team, 'build'), availableUnitKey(this, team, 'builder', 'build')]
+      .find((candidate): candidate is string => !!candidate && this.textures.exists(candidate));
+    if (!key) return;
     const left = works.x * CELL_SIZE;
     const right = (works.x + works.width) * CELL_SIZE;
     const ground = (works.y + works.height) * CELL_SIZE;
+    let crew = this.worksCrews.get(works.id);
+    if (!crew) {
+      crew = [0, 1, 2].map(() => this.add.image(0, 0, key));
+      const scaffold = scaffoldTexture(this, team, works.width);
+      if (scaffold) crew.push(this.add.image(0, 0, scaffold).setOrigin(0.5, 0.93).setScale(WORKS_SCALE));
+      this.worksCrews.set(works.id, crew);
+    }
     const spots = [
-      { x: left - 3, y: ground - 2, facing: 1 },
-      { x: right + 3, y: ground - 6, facing: -1 },
-      { x: (left + right) / 2 + 3, y: ground + 5, facing: -1 },
+      { x: left - 7, y: ground - 1, flip: false },
+      { x: right + 7, y: ground - 4, flip: true },
+      { x: (left + right) / 2 + 5, y: ground + 8, flip: true },
     ];
-    spots.forEach(({ x, y, facing }, index) => {
-      // Each one swings at its own pace, driven by the match clock.
-      const swing = Math.abs(Math.sin(this.simulation.clock.ticks / 5 + index * 1.3));
-      graphics.fillStyle(0x1c120b, 0.35).fillEllipse(x, y + 1, 9, 3);
-      graphics.fillStyle(0x4a2f1b, 1).fillRect(x - 3, y - 7, 6, 7);
-      graphics.fillStyle(0x9c6b3f, 1).fillRect(x - 2, y - 6, 4, 5);
-      graphics.fillStyle(0xf0c9a0, 1).fillCircle(x, y - 9.5, 2.6);
-      graphics.fillStyle(0xd9a441, 1).fillRect(x - 3.5, y - 12.5, 7, 2);
-      const handX = x + facing * 3;
-      const headX = handX + facing * (2 + 4 * swing);
-      const headY = y - 11 + 7 * swing;
-      graphics.lineStyle(1.4, 0x6b4a2a, 1).lineBetween(handX, y - 5, headX, headY);
-      graphics.fillStyle(0xcfd6dc, 1).fillRect(headX - 2, headY - 1.5, 4, 3);
+    const visual = UNIT_VISUALS.builder;
+    spots.forEach(({ x, y, flip }, index) => {
+      // Each one swings at its own pace, driven by the match clock, so it pauses with the game.
+      const frame = Math.floor(this.simulation.clock.ticks / 5 + index) % frameCount('builder', 'build');
+      crew[index]!.setTexture(key, frame).setOrigin(0.5, visual.originY).setFlipX(flip)
+        .setDisplaySize(visual.frameDisplaySize, visual.frameDisplaySize)
+        .setPosition(x, y).setDepth(ySortedWorldDepth(y / CELL_SIZE, 1)).setVisible(true);
     });
+    crew[3]?.setPosition((left + right) / 2, ground).setDepth(ySortedWorldDepth(works.y + works.height, 2)).setVisible(true);
+    this.visibleCrews.add(works.id);
+  }
+
+  /** Hides the crews that were not drawn this frame and drops those whose work is over. */
+  private tidyVillageBuilders(): void {
+    for (const [id, crew] of this.worksCrews) {
+      const works = this.simulation.entities.get(id);
+      if (!works || works.category !== 'building' || !works.underConstruction) {
+        for (const image of crew) image.destroy();
+        this.worksCrews.delete(id);
+      } else if (!this.visibleCrews.has(id)) {
+        for (const image of crew) image.setVisible(false);
+      }
+    }
   }
 
   private drawEntities(): void {
@@ -2140,6 +2165,7 @@ export class MapScene extends Phaser.Scene {
     // Keep sprites that stay on-screen visible; avoid a needless hide/show of
     // every displayed object on each render pass.
     this.visibleSpriteIds.clear();
+    this.visibleCrews.clear();
     Object.assign(this.lastEntityView, this.cameras.main.worldView);
     const visibleEntities = this.visualFog.visibleEntities();
     this.barricadeTopology.sync(this.simulation.entities.revision, visibleEntities
@@ -2179,7 +2205,10 @@ export class MapScene extends Phaser.Scene {
         const sprite = this.updateBuildingSprite(entity);
         if (sprite) this.visibleSpriteIds.add(entity.id);
         if (entity.garrison) this.drawGarrison(entity, entity.garrison);
-        if (entity.kind === 'goldmine') this.drawCoin(graphics, entity);
+        // The coin only marks the plain house that stands in when the mine art is missing.
+        if (entity.kind === 'goldmine' && sprite?.texture.key === buildingKey(entity.team, 'goldmine')) {
+          this.drawCoin(graphics, entity);
+        }
         if (sprite && !entity.underConstruction) {
           graphics.lineStyle(1, entity.team === 'neutral' ? 0xd8d2c0 : entity.team === 'blue' ? 0x3a9f67 : 0xa84b4c,
             entity.team === 'neutral' ? 0.45 : 0.8);
@@ -2187,11 +2216,12 @@ export class MapScene extends Phaser.Scene {
             entity.width * CELL_SIZE, entity.height * CELL_SIZE);
         }
         if (entity.underConstruction) {
-          graphics.lineStyle(2, 0xeccf74, 0.85).strokeRect(
+          if (!entity.outpost) graphics.lineStyle(2, 0xeccf74, 0.85).strokeRect(
             entity.x * CELL_SIZE + 2, entity.y * CELL_SIZE + 2,
             entity.width * CELL_SIZE - 4, entity.height * CELL_SIZE - 4,
           );
-          graphics.fillStyle(color, 0.35).fillRect(
+          // Village works show their scaffold instead of the colour wash.
+          if (!entity.outpost) graphics.fillStyle(color, 0.35).fillRect(
             entity.x * CELL_SIZE + 2, entity.y * CELL_SIZE + 2,
             entity.width * CELL_SIZE - 4, entity.height * CELL_SIZE - 4,
           );
@@ -2204,7 +2234,7 @@ export class MapScene extends Phaser.Scene {
             entity.x * CELL_SIZE + 3, entity.y * CELL_SIZE + 3,
             (entity.width * CELL_SIZE - 6) * pct, 3,
           );
-          if (entity.outpost) this.drawVillageBuilders(graphics, entity);
+          if (entity.outpost) this.drawVillageBuilders(entity);
         } else {
           if (!sprite) graphics.lineStyle(2, color, 1).strokeRect(
             entity.x * CELL_SIZE + 2, entity.y * CELL_SIZE + 2,
@@ -2279,6 +2309,7 @@ export class MapScene extends Phaser.Scene {
       const position = this.displayPositions.get(entity.id) ?? entity;
       return `${entity.id}:${position.x.toFixed(2)},${position.y.toFixed(2)}`;
     }).join(';'));
+    this.tidyVillageBuilders();
     for (const [id, sprite] of this.entitySprites) {
       if (!this.simulation.entities.get(id)) {
         sprite.destroy();
@@ -2388,6 +2419,7 @@ export class MapScene extends Phaser.Scene {
     const key = building.kind === 'barricade'
       ? barricadeTextureKey(building.underConstruction ? 0 : this.barricadeTopology.maskFor(building.id))
       : building.kind === 'village' ? this.villageKey(building)
+      : building.kind === 'goldmine' && building.team !== 'neutral' ? mineTexture(this, building.team) ?? buildingKey(building.team, 'goldmine')
       : buildingKey(building.team, building.kind);
     const resolvedKey = this.textures.exists(key) ? key : buildingKey(building.team, building.kind);
     if (!this.textures.exists(resolvedKey)) return null;
@@ -2415,7 +2447,9 @@ export class MapScene extends Phaser.Scene {
     if (building.team === 'neutral' && resolvedKey === buildingKey('neutral', building.kind) && !sprite.isTinted) {
       sprite.setTint(0x9a9a9a);
     }
-    if (building.kind === 'goldmine' && !sprite.isTinted) sprite.setTint(0xffd36b);
+    if (resolvedKey === buildingKey(building.team, 'goldmine') && building.kind === 'goldmine' && !sprite.isTinted) {
+      sprite.setTint(0xffd36b);
+    }
     return sprite;
   }
 
