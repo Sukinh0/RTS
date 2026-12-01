@@ -66,10 +66,13 @@ describe('Fase 7 — Combate e atributos das tropas', () => {
     expect(res3).toEqual({ accepted: false, reason: 'cannot-attack' });
   });
 
-  it('operário parado reage a inimigo adjacente usando o cooldown normal', () => {
+  it('operário em alerta reage a inimigo adjacente usando o cooldown normal', () => {
     const simulation = new Simulation(1);
     const worker = simulation.entities.get('blue-worker-1')!;
     const enemy = simulation.entities.spawnUnit('red', 'soldier', 26, 99);
+    // Workers start passive; the automatic blow needs another stance.
+    if (worker.category !== 'unit') throw new Error('Expected a worker unit');
+    worker.stance = 'alert';
     simulation.fog.update();
 
     expect(simulation.combat.update(0)).toBe(2);
@@ -269,14 +272,14 @@ describe('Fase 7 — Combate e atributos das tropas', () => {
     const shieldbearer = simulation.entities.spawnUnit('red', 'shieldbearer', 29, 99); // adjacent dist 1
     simulation.fog.update();
 
-    expect(shieldbearer.hp).toBe(25);
+    expect(shieldbearer.hp).toBe(35);
     expect(soldier.hp).toBe(18);
 
     simulation.issueCommand({
       type: 'attack', team: 'blue', unitId: soldier.id, targetId: shieldbearer.id,
     });
 
-    expect(shieldbearer.hp).toBe(20); // 25 - 5
+    expect(shieldbearer.hp).toBe(30); // 35 - 5
     expect(soldier.hp).toBe(14);      // 18 - 4 (floor(5 * 0.8) = 4)
   });
 
@@ -289,13 +292,13 @@ describe('Fase 7 — Combate e atributos das tropas', () => {
     simulation.fog.update();
 
     expect(archer.hp).toBe(10);
-    expect(shieldbearer.hp).toBe(25);
+    expect(shieldbearer.hp).toBe(35);
 
     simulation.issueCommand({
       type: 'attack', team: 'blue', unitId: archer.id, targetId: shieldbearer.id,
     });
 
-    expect(shieldbearer.hp).toBe(17); // 25 - 8
+    expect(shieldbearer.hp).toBe(27); // 35 - 8
     expect(archer.hp).toBe(10);       // 0 reflection because distance > 1
   });
 
@@ -344,7 +347,7 @@ describe('Fase 7 — Combate e atributos das tropas', () => {
       attackerDied: false,
     });
     // Shieldbearer did not take reflected damage from soldier
-    expect(shieldbearer.hp).toBe(20);
+    expect(shieldbearer.hp).toBe(30);
   });
 
   it('ataque contra construções inimigas e destruição da base', () => {

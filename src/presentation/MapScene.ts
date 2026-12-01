@@ -5,7 +5,7 @@ import { Simulation } from '../core/game/Simulation';
 import { dispatchGroupMove, dispatchGroupAttackMove } from '../core/commands/dispatchGroupMove';
 import { dispatchGroupAttack } from '../core/commands/dispatchGroupAttack';
 import type { CommandResult } from '../core/commands/MoveCommand';
-import type { BuildingEntity, BuildingKind, GameEntity, UnitEntity, UnitKind } from '../core/entities/EntityStore';
+import type { BuildingEntity, BuildingKind, GameEntity, Stance, UnitEntity, UnitKind } from '../core/entities/EntityStore';
 import type { MovementEvent } from '../core/systems/MovementSystem';
 import { TICKS_PER_SECOND } from '../config/runtime';
 import { SelectionModel } from '../input/SelectionModel';
@@ -103,6 +103,22 @@ function resourceCost(coins: number, wood: number, stone: number): string {
 }
 
 /** Botão de ação: imagem do pacote (com símbolo de reserva) e nome legível. */
+const STANCES: ReadonlyArray<{ stance: Stance; key: 'Z' | 'X' | 'C'; name: string; description: string }> = [
+  { stance: 'alert', key: 'Z', name: 'Alerta', description: `Vai até o inimigo que entra na visão, persegue até ${BALANCE.stances.alertLeash} casas e volta. O escudeiro encosta no inimigo.` },
+  { stance: 'hold', key: 'X', name: 'Manter', description: 'Ataca só o que está no alcance, sem sair do lugar.' },
+  { stance: 'passive', key: 'C', name: 'Passivo', description: 'Não reage. Ordens diretas continuam valendo.' },
+];
+
+/** The stance every unit shares, or null for a mixed selection. */
+function sharedStance(units: readonly UnitEntity[]): Stance | null {
+  return units.every((unit) => unit.stance === units[0]?.stance) ? units[0]?.stance ?? null : null;
+}
+
+function stanceButtons(current: Stance | null): string {
+  return `<div class="stance-buttons" role="group" aria-label="Postura de combate">${STANCES.map(({ stance, key, name }) =>
+    `<button id="btn-stance-${stance}" type="button" class="btn-stance ${current === stance ? 'active' : ''}" aria-pressed="${current === stance}"><span class="act-name">${name}</span><kbd>${key}</kbd></button>`).join('')}</div>`;
+}
+
 function actionLabel(art: string, glyph: string, name: string): string {
   return `<span class="act-art" aria-hidden="true" data-glyph="${glyph}" style="--art: var(--art-${art})"></span><span class="act-name">${name}</span>`;
 }
@@ -1056,6 +1072,13 @@ export class MapScene extends Phaser.Scene {
       }
     });
 
+    for (const { stance, key } of STANCES) {
+      this.input.keyboard?.on(`keydown-${key}`, (event: KeyboardEvent) => {
+        if (this.simulation.result || event.ctrlKey || event.metaKey || event.altKey) return;
+        this.applyStance(stance);
+      });
+    }
+
     const onEscapeKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !document.querySelector<HTMLDialogElement>('#help-dialog')?.open) {
         this.handleEscape();
@@ -1304,6 +1327,31 @@ export class MapScene extends Phaser.Scene {
 
   private hasSelectedBlueUnits(): boolean {
     return this.selection.selectedEntities.some((e) => e.category === 'unit' && e.team === 'blue');
+  }
+
+  /** Same command the AI could send: the stance lives in the simulation. */
+  private applyStance(stance: Stance): void {
+    const units = this.selection.selectedEntities.filter(
+      (e): e is UnitEntity => e.category === 'unit' && e.team === 'blue');
+    if (units.length === 0) return;
+    const accepted = units.filter((unit) => this.simulation.issueCommand(
+      { type: 'set-stance', team: 'blue', unitId: unit.id, stance }).accepted).length;
+    if (accepted > 0) {
+      this.soundSystem.play('click');
+      const fb = document.querySelector('#command-feedback');
+      if (fb) fb.textContent = `Postura ${STANCES.find((item) => item.stance === stance)?.name}: ${accepted} unidade(s).`;
+    }
+    this.refreshSelection();
+  }
+
+  private bindStanceButtons(): void {
+    for (const { stance, key, name, description } of STANCES) {
+      const button = document.querySelector<HTMLButtonElement>(`#btn-stance-${stance}`);
+      if (!button) continue;
+      button.dataset.tooltipTitle = `${name} (${key})`;
+      button.dataset.tooltipDescription = description;
+      button.addEventListener('click', () => this.applyStance(stance), { signal: this.domListeners.signal });
+    }
   }
 
   private toggleAttackMoveMode(): void {
@@ -2729,12 +2777,15 @@ export class MapScene extends Phaser.Scene {
           const buildTask = this.simulation.construction.taskFor(first.id);
           const target = this.simulation.combat.manualTargetFor(first.id);
           const engagement = this.simulation.engagements.statusFor(first.id);
+          const reaction = this.simulation.stances.statusFor(first.id);
           const state = this.simulation.garrisons.isHeadingTo(first.id) ? 'Indo para a torre'
+            : reaction ? (reaction.targetId ? 'Em combate' : 'Voltando à posição')
             : engagement || target ? 'Em combate'
             : buildTask ? 'Construindo'
               : task ? task.kind === 'mine' ? 'Minerando ouro' : `Coletando ${task.resourceKind === 'stone' ? 'pedra' : 'madeira'}`
                 : first.moveTarget ? 'Movendo' : 'Parado';
-          details.textContent = `${health} · ${state}`;
+          const stance = first.team === 'blue' ? ` · ${STANCES.find((item) => item.stance === first.stance)?.name}` : '';
+          details.textContent = `${health} · ${state}${stance}`;
         } else {
           const build = first.underConstruction
             ? ` · ${Math.round(first.buildProgressTicks / Math.max(1, first.buildTotalTicks) * 100)}% concluída`
@@ -2793,14 +2844,14 @@ export class MapScene extends Phaser.Scene {
           : `${building.kind}:${building.id}:${building.underConstruction ? 'building' : 'ready'}:${rallyKey}:${rallyModeKey}${garrisonKey}`;
       } else if (blueUnits.some((u) => isMilitaryKind(u.kind))) {
         const militaryCount = blueUnits.filter((u) => isMilitaryKind(u.kind)).length;
-        targetMode = `units:${blueUnits.length}:${militaryCount}:${this.attackMoveMode ? 'on' : 'off'}:${this.selection.formation ?? 'none'}`;
+        targetMode = `units:${blueUnits.length}:${militaryCount}:${this.attackMoveMode ? 'on' : 'off'}:${this.selection.formation ?? 'none'}:${sharedStance(blueUnits) ?? 'mixed'}`;
       } else if (blueBuilders.length > 0) {
-        targetMode = `builder:${blueBuilders[0].id}:${this.attackMoveMode ? 'on' : 'off'}`;
+        targetMode = `builder:${blueBuilders[0].id}:${this.attackMoveMode ? 'on' : 'off'}:${sharedStance(blueUnits) ?? 'mixed'}`;
       } else if (blueWorkers.length > 0) {
-        targetMode = `worker:${blueWorkers[0].id}:${this.attackMoveMode ? 'on' : 'off'}`;
+        targetMode = `worker:${blueWorkers[0].id}:${this.attackMoveMode ? 'on' : 'off'}:${sharedStance(blueUnits) ?? 'mixed'}`;
       } else if (blueUnits.length > 0) {
         const militaryCount = blueUnits.filter((u) => isMilitaryKind(u.kind)).length;
-        targetMode = `units:${blueUnits.length}:${militaryCount}:${this.attackMoveMode ? 'on' : 'off'}:${this.selection.formation ?? 'none'}`;
+        targetMode = `units:${blueUnits.length}:${militaryCount}:${this.attackMoveMode ? 'on' : 'off'}:${this.selection.formation ?? 'none'}:${sharedStance(blueUnits) ?? 'mixed'}`;
       }
 
       if (actionPanel) actionPanel.hidden = false;
@@ -2821,6 +2872,7 @@ export class MapScene extends Phaser.Scene {
           if (actionPanel) actionPanel.hidden = false;
           actionBar.removeAttribute('hidden');
           actionBar.innerHTML = `
+            ${stanceButtons(sharedStance(blueUnits))}
             <div class="action-bar-header">Construir</div>
             <button id="btn-build-house" type="button">${actionLabel('blue-house', '⌂', 'Casa')}</button>
             <button id="btn-build-barracks" type="button">${actionLabel('blue-barracks', '⚔', 'Quartel')}</button>
@@ -2832,6 +2884,7 @@ export class MapScene extends Phaser.Scene {
             this.soundSystem.play('click');
             this.toggleAttackMoveMode();
           }, { signal: this.domListeners.signal });
+          this.bindStanceButtons();
           document.querySelector('#btn-build-house')?.addEventListener('click', () => {
             this.soundSystem.play('click');
             this.placementMode = { kind: 'house', width: 2, height: 2 };
@@ -2865,6 +2918,7 @@ export class MapScene extends Phaser.Scene {
           actionBar.removeAttribute('hidden');
           actionBar.innerHTML = `
             <button id="btn-attack-move" type="button" class="btn-attack-move ${this.attackMoveMode ? 'active' : ''}">${actionLabel('sword', '⚔', 'Atacar e mover')}</button>
+            ${stanceButtons(sharedStance(blueUnits))}
             ${militaryCount >= 2 ? `
               <div class="action-bar-header">Formação</div>
               <div class="formation-buttons">
@@ -2880,6 +2934,7 @@ export class MapScene extends Phaser.Scene {
             this.soundSystem.play('click');
             this.toggleAttackMoveMode();
           }, { signal: this.domListeners.signal });
+          this.bindStanceButtons();
           if (militaryCount >= 2) {
             document.querySelector('#btn-formation-none')?.addEventListener('click', () => {
               this.soundSystem.play('click');
@@ -3122,7 +3177,7 @@ export class MapScene extends Phaser.Scene {
       'btn-produce-builder': { kind: 'builder', description: 'Constrói casas e quartéis; também ergue barricadas e torres.' },
       'btn-produce-soldier': { kind: 'soldier', description: 'Infantaria de combate corpo a corpo.' },
       'btn-produce-archer': { kind: 'archer', description: 'Ataca à distância com alcance superior.' },
-      'btn-produce-shieldbearer': { kind: 'shieldbearer', description: `Unidade resistente; reflete ${BALANCE.units.shieldbearer.reflectionPercent}% do dano de atacantes adjacentes.` },
+      'btn-produce-shieldbearer': { kind: 'shieldbearer', description: `Unidade resistente e sem ataque: inimigos a até ${BALANCE.units.shieldbearer.tauntRadius} casas são obrigados a mirar nele; reflete ${BALANCE.units.shieldbearer.reflectionPercent}% do dano de atacantes adjacentes.` },
       'btn-produce-scout': { kind: 'scout', description: `Unidade rápida com visão ${BALANCE.units.scout.vision}; detecta batedores furtivos a ${BALANCE.units.scout.stealthDetectionDistance} casas.` },
     };
     const buildingDetails: Record<string, { kind: keyof typeof BALANCE.buildings; description: string }> = {
