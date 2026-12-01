@@ -2,7 +2,7 @@
   "id": "MAP_ORGANIC_01",
   "width": 200,
   "height": 200,
-  "notes": "Território manual e assimétrico. Patches blob são determinísticos: mesmas coordenadas, seed e parâmetros produzem o mesmo mapa.",
+  "notes": "Terreno manual e assimétrico, determinístico. teamStarts é só o cenário fixo dos testes: nas partidas as bases são sorteadas por src/map/matchLayout.ts (ver docs/CONTRATO_MAPA.md).",
   "teamStarts": {
     "blue": {
       "base": [
