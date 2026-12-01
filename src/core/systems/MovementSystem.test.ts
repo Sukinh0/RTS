@@ -35,14 +35,14 @@ describe('interrupted movement', () => {
 });
 
 describe('archer pacing', () => {
-  it('moves five cells per action but keeps a four-second attack cooldown', () => {
+  it('walks five cells a second but keeps a four-second attack cooldown', () => {
     const simulation = new Simulation(1);
     const archer = simulation.entities.spawnUnit('blue', 'archer', 30, 99);
     const enemy = simulation.entities.spawnUnit('red', 'soldier', 39, 99);
     expect(archer.movement).toBe(5);
     expect(archer.cooldownSeconds).toBe(4);
     expect(simulation.movement.issue({ type: 'move', team: 'blue', unitId: archer.id, destination: [35, 99] }, 0).accepted).toBe(true);
-    simulation.movement.update(1);
+    for (const tick of [1, 7, 13, 19, 25]) simulation.movement.update(tick);
     expect(archer.x).toBe(35);
     simulation.fog.update();
     const attack = { type: 'attack' as const, team: 'blue' as const, unitId: archer.id, targetId: enemy.id };
@@ -69,19 +69,21 @@ describe('Fase 3 movement', () => {
     expect(move(simulation, 'blue-base', 30, 99)).toEqual({ accepted: false, reason: 'unknown-unit' });
   });
 
-  it('moves at most the configured range per action and waits for cooldown', () => {
+  it('walks one cell at a time and covers its movement in a second', () => {
     const simulation = new Simulation(1);
     expect(move(simulation, 'blue-worker-1', 36, 99)).toEqual({ accepted: true });
     simulation.advance(FIXED_STEP_MS);
-    expect(simulation.entities.get('blue-worker-1')).toMatchObject({ x: 30, y: 99 });
+    expect(simulation.entities.get('blue-worker-1')).toMatchObject({ x: 26, y: 99 });
     expect(move(simulation, 'blue-worker-1', 40, 99)).toEqual({ accepted: true });
     expect(simulation.entities.get('blue-worker-1')).toMatchObject({ moveTarget: [40, 99] });
-    const movementCooldownTicks = Math.round(BALANCE.units.worker.movementCooldownSeconds * TICKS_PER_SECOND);
-    simulation.advance(FIXED_STEP_MS * (movementCooldownTicks - 1));
-    expect(simulation.entities.get('blue-worker-1')).toMatchObject({ x: 30, y: 99 });
+    const stepTicks = BALANCE.units.worker.movementCooldownSeconds * TICKS_PER_SECOND / BALANCE.units.worker.movement;
+    simulation.advance(FIXED_STEP_MS * (stepTicks - 1));
+    expect(simulation.entities.get('blue-worker-1')).toMatchObject({ x: 26, y: 99 });
     simulation.advance(FIXED_STEP_MS);
-    expect(simulation.entities.get('blue-worker-1')).toMatchObject({ x: 35, y: 99 });
-    expect(simulation.clock.ticks).toBe(movementCooldownTicks + 1);
+    expect(simulation.entities.get('blue-worker-1')).toMatchObject({ x: 27, y: 99 });
+    simulation.advance(FIXED_STEP_MS * (TICKS_PER_SECOND - 1 - stepTicks));
+    expect(simulation.entities.get('blue-worker-1')).toMatchObject({ x: 30, y: 99 });
+    expect(simulation.clock.ticks).toBe(TICKS_PER_SECOND);
   });
 
   it('does not move into a newly occupied cell', () => {
@@ -195,3 +197,63 @@ describe('Fase 3 movement', () => {
   });
 });
 
+
+describe('combat pace', () => {
+  const run = (simulation: Simulation, ticks: number) => {
+    for (let i = 0; i < ticks; i += 1) simulation.advance(FIXED_STEP_MS);
+  };
+
+  it('keeps the scout a little faster than the troops', () => {
+    const simulation = new Simulation(1);
+    const soldier = simulation.entities.spawnUnit('blue', 'soldier', 30, 98);
+    const scout = simulation.entities.spawnUnit('blue', 'scout', 30, 100);
+    for (const unit of [soldier, scout]) {
+      expect(simulation.issueCommand({ type: 'move', team: 'blue', unitId: unit.id, destination: [45, unit.y] }).accepted).toBe(true);
+    }
+    run(simulation, TICKS_PER_SECOND * 2);
+    expect(soldier.x).toBe(40);
+    expect(scout.x).toBe(42);
+  });
+
+  it.each([['soldier', 15], ['archer', 24]] as const)(
+    'holds a %s in place for a moment after it strikes', (kind, pause) => {
+      const simulation = new Simulation(1);
+      const attacker = simulation.entities.spawnUnit('blue', kind, 30, 99);
+      const enemy = simulation.entities.spawnUnit('red', 'shieldbearer', 32, 99);
+      enemy.stance = 'hold';
+      simulation.fog.update();
+      expect(simulation.issueCommand({ type: 'attack', team: 'blue', unitId: attacker.id, targetId: enemy.id }).accepted).toBe(true);
+      expect(attacker.moveReadyTick).toBe(pause);
+      expect(simulation.issueCommand({ type: 'move', team: 'blue', unitId: attacker.id, destination: [20, 99] }).accepted).toBe(true);
+      run(simulation, pause - 1);
+      expect(attacker.x).toBe(30);
+      run(simulation, 1);
+      expect(attacker.x).toBe(29);
+    });
+
+  it('lets allies walking into each other in a narrow passage get through', () => {
+    const simulation = new Simulation(1);
+    for (let x = 30; x <= 45; x += 1) {
+      simulation.map.setTerrain(x, 98, 'mountain');
+      simulation.map.setTerrain(x, 100, 'mountain');
+    }
+    const east = simulation.entities.spawnUnit('blue', 'soldier', 34, 99);
+    const west = simulation.entities.spawnUnit('blue', 'soldier', 40, 99);
+    expect(simulation.movement.issue({ type: 'move', team: 'blue', unitId: east.id, destination: [44, 99] }, 0).accepted).toBe(true);
+    expect(simulation.movement.issue({ type: 'move', team: 'blue', unitId: west.id, destination: [31, 99] }, 0).accepted).toBe(true);
+    run(simulation, TICKS_PER_SECOND * 5);
+    expect([east.x, west.x]).toEqual([44, 31]);
+  });
+
+  it('changes which side claims cells first with every step', () => {
+    for (const [tick, expected] of [[1, 'blue'], [7, 'red'], [13, 'blue']] as const) {
+      const simulation = new Simulation(1);
+      const blue = simulation.entities.spawnUnit('blue', 'soldier', 30, 99);
+      const red = simulation.entities.spawnUnit('red', 'soldier', 32, 99);
+      simulation.movement.issue({ type: 'move', team: 'blue', unitId: blue.id, destination: [31, 99] }, 0);
+      simulation.movement.issue({ type: 'move', team: 'red', unitId: red.id, destination: [31, 99] }, 0);
+      simulation.movement.update(tick);
+      expect(simulation.entities.atCell(31, 99)?.team).toBe(expected);
+    }
+  });
+});

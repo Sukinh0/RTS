@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { BALANCE } from '../../config/balance';
 import { FIXED_STEP_MS, TICKS_PER_SECOND } from '../../config/runtime';
 import { Simulation } from '../game/Simulation';
+import { strikePauseTicks } from './CombatSystem';
 
 describe('simultaneous combat resolution', () => {
   it('allows both sides to attack in the same tick', () => {
@@ -110,44 +111,27 @@ describe('Fase 7 — Combate e atributos das tropas', () => {
     })).toEqual({ accepted: true });
   });
 
-  it('cooldown impede nova ação manual até expirar', () => {
+  it('cooldown impede novo ataque até expirar, mas a tropa pode andar após a pausa do golpe', () => {
     const simulation = new Simulation(1);
     const soldier = simulation.entities.spawnUnit('blue', 'soldier', 28, 99);
     const enemy = simulation.entities.spawnUnit('red', 'soldier', 29, 99);
     simulation.fog.update();
+    const attack = { type: 'attack', team: 'blue', unitId: soldier.id, targetId: enemy.id } as const;
 
+    expect(simulation.issueCommand(attack)).toEqual({ accepted: true });
+    expect(simulation.issueCommand(attack)).toEqual({ accepted: false, reason: 'cooldown' });
+
+    // The march order is taken at once; the first step waits for the strike pause.
     expect(simulation.issueCommand({
-      type: 'attack', team: 'blue', unitId: soldier.id, targetId: enemy.id,
+      type: 'move', team: 'blue', unitId: soldier.id, destination: [20, 99],
     })).toEqual({ accepted: true });
-
-    // Immediate second attack is rejected with cooldown
-    expect(simulation.issueCommand({
-      type: 'attack', team: 'blue', unitId: soldier.id, targetId: enemy.id,
-    })).toEqual({ accepted: false, reason: 'cooldown' });
-
-    // Move is also rejected with cooldown
-    expect(simulation.issueCommand({
-      type: 'move', team: 'blue', unitId: soldier.id, destination: [27, 99],
-    })).toEqual({ accepted: false, reason: 'cooldown' });
-
-    // Advance until 1 tick before cooldown ends
-    const totalTicks = BALANCE.units.soldier.cooldownSeconds * TICKS_PER_SECOND;
-    for (let i = 0; i < totalTicks - 1; i += 1) {
-      simulation.advance(FIXED_STEP_MS);
-      // Still on cooldown
-      expect(simulation.issueCommand({
-        type: 'move', team: 'blue', unitId: soldier.id, destination: [27, 99],
-      })).toEqual({ accepted: false, reason: 'cooldown' });
-    }
-
-    // Move enemy out of range before final tick so auto-attack does not fire
-    simulation.entities.moveUnit(enemy.id, 45, 99);
+    const pause = strikePauseTicks('soldier');
+    for (let i = 0; i < pause - 1; i += 1) simulation.advance(FIXED_STEP_MS);
+    expect(soldier.x).toBe(28);
     simulation.advance(FIXED_STEP_MS);
-
-    // After cooldown has expired, manual move command is accepted
-    expect(simulation.issueCommand({
-      type: 'move', team: 'blue', unitId: soldier.id, destination: [27, 99],
-    })).toEqual({ accepted: true });
+    expect(soldier.x).toBe(27);
+    // The attack itself is still on cooldown.
+    expect(soldier.cooldownUntilTick).toBe(BALANCE.units.soldier.cooldownSeconds * TICKS_PER_SECOND);
   });
 
   it('morte em HP <= 0 remove a unidade do EntityStore', () => {
@@ -210,34 +194,32 @@ describe('Fase 7 — Combate e atributos das tropas', () => {
     expect(targetA.hp).toBe(10);
   });
 
-  it('Scenario 001 — prioridade após movimento', () => {
-    // Soldado A move e entra no alcance de B.
-    // A fica em cooldown.
-    // B está disponível.
-    // B ataca primeiro.
+  it('Scenario 001 — quem chega ao alcance golpeia no mesmo instante que o alvo', () => {
+    // Soldado A anda casa a casa até o alcance de B.
+    // Andar não gasta a recarga de ataque: os dois golpeiam.
     const simulation = new Simulation(1);
     const soldierA = simulation.entities.spawnUnit('blue', 'soldier', 26, 99);
     const soldierB = simulation.entities.spawnUnit('red', 'soldier', 30, 99);
     simulation.fog.update();
 
     // Distance is 4 (> range 2). Neither can attack yet.
-    // Soldier A moves towards B (to (28, 99), distance 2 from B)
     expect(simulation.issueCommand({
       type: 'move', team: 'blue', unitId: soldierA.id, destination: [28, 99],
     })).toEqual({ accepted: true });
 
-    // Tick advances: A moves, enters cooldown. B is available and attacks A!
     simulation.advance(FIXED_STEP_MS);
+    expect(soldierA.x).toBe(27);
+    expect([soldierA.hp, soldierB.hp]).toEqual([18, 18]);
 
+    for (let i = 0; i < 6; i += 1) simulation.advance(FIXED_STEP_MS);
     expect(soldierA.x).toBe(28);
-    expect(soldierA.hp).toBe(18 - 5); // B attacked A!
-    expect(soldierB.hp).toBe(18);     // A was in cooldown and did NOT attack B!
+    expect([soldierA.hp, soldierB.hp]).toEqual([13, 13]);
   });
 
   it('Scenario 002 — operário emboscado na fog', () => {
     // Operário entra em área desconhecida.
     // Descobre inimigos.
-    // Está em cooldown e não pode recuar imediatamente.
+    // Civil: andar ainda o deixa ocupado, sem recuar imediatamente.
     // Inimigo disponível pode atacar.
     const simulation = new Simulation(1);
     const worker = simulation.entities.get('blue-worker-1')!;
@@ -245,17 +227,19 @@ describe('Fase 7 — Combate e atributos das tropas', () => {
     simulation.fog.update();
     expect(redSoldier.hp).toBe(18);
 
-    // Worker moves to (30, 99), adjacent to red soldier
+    // Worker walks to (30, 99), next to where the red soldier comes: one step every six ticks.
+    // It goes around the soldier's path, so there are six steps.
     simulation.issueCommand({
       type: 'move', team: 'blue', unitId: worker.id, destination: [30, 99],
     });
 
-    simulation.advance(FIXED_STEP_MS);
-    expect(worker.x).toBe(30);
+    for (let i = 0; i < 31; i += 1) simulation.advance(FIXED_STEP_MS);
+    expect(worker).toMatchObject({ x: 30, y: 99, moveTarget: null });
 
     // Worker is in cooldown and cannot retreat immediately
+    // (the alert red soldier came forward to meet it, so retreat to another cell)
     const retreatRes = simulation.issueCommand({
-      type: 'move', team: 'blue', unitId: worker.id, destination: [29, 99],
+      type: 'move', team: 'blue', unitId: worker.id, destination: [28, 98],
     });
     expect(retreatRes).toEqual({ accepted: false, reason: 'cooldown' });
 

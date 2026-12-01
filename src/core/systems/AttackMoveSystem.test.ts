@@ -235,14 +235,14 @@ describe('Fase 7 — Attack Move System', () => {
     expect(results).toHaveLength(2);
     expect(results.every((r) => r.result.accepted)).toBe(true);
 
-    advanceSeconds(simulation, 3);
+    advanceSeconds(simulation, 1);
     // At least one soldier engages the enemy worker
     const engagement1 = simulation.engagements.statusFor(soldier1.id);
     const engagement2 = simulation.engagements.statusFor(soldier2.id);
     expect(engagement1 !== null || engagement2 !== null).toBe(true);
 
     // After destroying worker, both soldiers arrive near destination
-    advanceSeconds(simulation, 10);
+    advanceSeconds(simulation, 12);
     expect(simulation.entities.get(enemyWorker.id)).toBeUndefined();
     expect(soldier1.x).toBeGreaterThanOrEqual(113);
     expect(soldier2.x).toBeGreaterThanOrEqual(113);

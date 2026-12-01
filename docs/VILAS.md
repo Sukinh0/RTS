@@ -1,6 +1,6 @@
 # Vilas neutras (protótipo)
 
-O mapa tem quatro vilas: uma do lado de cada jogador (`near`) e duas no meio (`center`), definidas em `config/map-test-01.json`.
+Nas partidas há cinco vilas, sorteadas pela semente: duas de cada lado (`near`) e uma central (`center`), em cima da linha que divide o mapa. As regras de posição estão em [CONTRATO_MAPA.md](CONTRATO_MAPA.md). O cenário fixo dos testes (`config/map-test-01.json`) continua com quatro.
 Os números ficam em `config/balance.v1.json`, em `buildings.village.tiers`.
 
 As regras abaixo valem para o lado **sem raça**. Com raça, renda e tropas mudam, e a vila pode ser melhorada: veja [RACAS.md](RACAS.md).

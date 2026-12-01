@@ -30,6 +30,9 @@
       "gatherPerSecond": 2
     }
   },
+  "combat": {
+    "strikePauseSeconds": 0.5
+  },
   "stances": {
     "alertLeash": 8,
     "shieldbearerNoticeDistance": 6
@@ -143,6 +146,7 @@
       "movement": 5,
       "movementCooldownSeconds": 1,
       "cooldownSeconds": 4,
+      "strikePauseSeconds": 0.8,
       "coins": 180,
       "wood": 0,
       "productionSeconds": 7
