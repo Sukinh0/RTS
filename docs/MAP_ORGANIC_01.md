@@ -53,5 +53,5 @@ Há sete manchas de pedra, aproximadamente centradas em `[42, 70]`, `[28, 127]`,
 
 ## Limitações e próximos passos
 
-Este é um primeiro mapa fixo para playtest. A forma de blob é intencionalmente simples; não é um gerador procedural completo. As vilas ainda têm posição fixa no arquivo. Depois de jogar algumas partidas, vale revisar se as jazidas de expansão exigem risco semelhante e se alguma floresta ou pedra incentiva uma rota dominante.
+Este é um primeiro mapa fixo para playtest. A forma de blob é intencionalmente simples; não é um gerador procedural completo. Nas partidas, as vilas também são sorteadas pela semente. Depois de jogar algumas partidas, vale revisar se as jazidas de expansão exigem risco semelhante e se alguma floresta ou pedra incentiva uma rota dominante.
 

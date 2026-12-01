@@ -4,8 +4,8 @@ import { MapGrid, type MapDefinition, type Point, type Team } from './MapGrid';
 
 /**
  * Onde as coisas nascem em cada partida. Nada aqui depende de uma coordenada do mapa:
- * as posições saem de regras aplicadas ao terreno vigente, então mudar o terreno ou as
- * vilas não exige mexer em código.
+ * as posições saem de regras aplicadas ao terreno vigente, então mudar o terreno não
+ * exige mexer em código.
  *
  * Cada lado tem POOL_SIZE posições prontas (cada uma é uma semente própria). A semente da
  * partida sorteia uma de cada lado, de forma independente.
@@ -17,10 +17,25 @@ export const SPAWN_RULES = {
   verticalMargin: 12,
   /** Terreno limpo ao redor da base, em células. */
   clearingRadius: 10,
-  /** Distância mínima entre a base e uma vila: a clareira mais uma folga. */
-  villageGap: 16,
   /** Madeira e pedra precisam estar a esta caminhada do primeiro operário. */
   resourceWalk: 45,
+} as const;
+
+/**
+ * Vilas de uma partida: duas simples por lado e uma central, em cima da linha que divide o
+ * mapa. As colunas contam a partir da borda do próprio lado; distâncias vão de borda a borda.
+ */
+export const VILLAGE_RULES = {
+  perSide: 2,
+  /** A vila lateral cabe inteira entre estas colunas (a final fica de fora). */
+  sideFrom: 40,
+  sideEnd: 80,
+  edgeMargin: 6,
+  /** Distância mínima entre as duas vilas do mesmo lado. Não vale entre lados nem para a central. */
+  sameSideGap: 100,
+  baseGap: 20,
+  /** Terreno limpo ao redor da vila, para ela poder nascer em qualquer altura. */
+  clearingRadius: 4,
 } as const;
 
 /**
@@ -38,7 +53,8 @@ export const MINE_RULES = {
   edgeMargin: 6,
   /** Minimum distance between two mines, so that one army cannot sit on a pair. */
   spacing: 25,
-  villageGap: 8,
+  /** Only so that a mine and its workers do not sit on top of a village. */
+  villageGap: 2,
 } as const;
 
 export const POOL_SIZE = 50;
@@ -90,14 +106,6 @@ export function walkDistances(map: MapGrid, from: Point, limit = Infinity): Int3
   return steps;
 }
 
-/** No village close to the base. Mines are placed afterwards, away from the bases. */
-function respectsFixtures(definition: MapDefinition, base: Point): boolean {
-  const rect = baseRect(base);
-  const villagesFar = (definition.villages ?? []).every((v) => rectGap(rect,
-    { x: v.x, y: v.y, width: VILLAGE.width, height: VILLAGE.height }) >= SPAWN_RULES.villageGap);
-  return villagesFar;
-}
-
 /** A start is only good when most of the open map can be walked to from it. */
 function opensToTheMap(definition: MapDefinition, team: Team, base: Point): boolean {
   const other: Team = team === 'blue' ? 'red' : 'blue';
@@ -145,7 +153,7 @@ export function spawnPoint(definition: MapDefinition, team: Team, index: number)
       ? between(Math.floor(top + slice * sliceHeight), Math.floor(top + (slice + 1) * sliceHeight) - 1)
       : between(top, bottom);
     const base: Point = [team === 'blue' ? depth : definition.width - BASE.width - depth, y];
-    if (respectsFixtures(definition, base) && opensToTheMap(definition, team, base)) {
+    if (opensToTheMap(definition, team, base)) {
       cache.set(key, base);
       return base;
     }
@@ -172,6 +180,54 @@ export function mineBands(width: number): Array<{ from: number; to: number; coun
     { from: width - middleEnd, to: width - bandDepth - 1, count: middlePerSide },
     { from: width - bandDepth, to: width - edgeMargin - 1, count: spawnPerSide },
   ];
+}
+
+type VillageDefinition = NonNullable<MapDefinition['villages']>[number];
+
+const villageRect = ({ x, y }: { x: number; y: number }): Rect => ({ x, y, width: VILLAGE.width, height: VILLAGE.height });
+
+/** Draws the five villages after the bases: two on each side and one on the dividing line. */
+function placeVillages(definition: MapDefinition, seed: number): MapDefinition {
+  const { perSide, sideFrom, sideEnd, edgeMargin, sameSideGap, baseGap, clearingRadius } = VILLAGE_RULES;
+  const rng = new SeededRng((Math.imul(seed ^ (seed >>> 13), 0x5bd1e995) ^ 0x7111a) >>> 0);
+  const between = (min: number, max: number) => min + Math.floor(rng.next() * (max - min + 1));
+  const height = () => between(edgeMargin, definition.height - edgeMargin - VILLAGE.height);
+  const farFromBases = (spot: { x: number; y: number }) => (['blue', 'red'] as const)
+    .every((team) => rectGap(villageRect(spot), baseRect(definition.teamStarts[team].base)) >= baseGap);
+  const clearingOf = (spot: { x: number; y: number }) => ({ ...villageRect(spot), radius: clearingRadius });
+  /** The clearing alone could leave a village walled in, so its ground must be reachable. */
+  const reachable = (spots: Array<{ x: number; y: number }>) => {
+    const grid = new MapGrid({ ...definition, clearings: [...definition.clearings ?? [], ...spots.map(clearingOf)] });
+    const steps = walkDistances(grid, definition.teamStarts.blue.workers[0]);
+    return spots.every(({ x, y }) => steps[(y - 1) * grid.width + x] >= 0);
+  };
+  const draw = (pick: () => Array<{ x: number; y: number }>, valid: (spots: Array<{ x: number; y: number }>) => boolean) => {
+    for (let attempt = 0; attempt < 2000; attempt += 1) {
+      const spots = pick();
+      if (spots.every(farFromBases) && valid(spots) && reachable(spots)) return spots;
+    }
+    throw new Error('No room for a village');
+  };
+
+  const villages: VillageDefinition[] = [];
+  for (const team of ['blue', 'red'] as const) {
+    const column = () => {
+      const fromEdge = between(sideFrom, sideEnd - VILLAGE.width);
+      return team === 'blue' ? fromEdge : definition.width - VILLAGE.width - fromEdge;
+    };
+    const spots = draw(
+      () => Array.from({ length: perSide }, () => ({ x: column(), y: height() })),
+      ([first, second]) => rectGap(villageRect(first), villageRect(second)) >= sameSideGap,
+    );
+    spots.forEach((spot, i) => villages.push({
+      id: i === 0 ? `village-${team}` : `village-${team}-${i + 1}`, ...spot, tier: 'near', near: team,
+    }));
+  }
+  const line = Math.floor((definition.width - VILLAGE.width) / 2);
+  const [center] = draw(() => [{ x: line, y: height() }], () => true);
+  villages.push({ id: 'village-center', ...center, tier: 'center' });
+
+  return { ...definition, villages, clearings: [...definition.clearings ?? [], ...villages.map(clearingOf)] };
 }
 
 /** Draws the mines on open, reachable ground, away from bases, villages and each other. */
@@ -258,10 +314,10 @@ export function layoutForSeed(definition: MapDefinition, seed: number): MapDefin
   const red = spawnPoint(definition, 'red', picked.red);
   const withBases: MapDefinition = {
     ...definition,
-    // The mines written in the file belong to the fixed test scenario only.
+    // The mines and villages written in the file belong to the fixed test scenario only.
     terrainPatches: definition.terrainPatches.filter((patch) => patch.terrain !== 'mine'),
     teamStarts: { blue: startFor('blue', blue), red: startFor('red', red) },
     clearings: [blue, red].map((base) => ({ ...baseRect(base), radius: SPAWN_RULES.clearingRadius })),
   };
-  return guaranteeResources(placeMines(withBases, seed), seed);
+  return guaranteeResources(placeMines(placeVillages(withBases, seed), seed), seed);
 }

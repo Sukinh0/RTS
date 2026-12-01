@@ -4,7 +4,7 @@ import { BALANCE } from '../config/balance';
 import { Simulation } from '../core/game/Simulation';
 import { MapGrid, type Point, type Team } from './MapGrid';
 import {
-  DEPTH_QUOTA, MINE_RULES, POOL_SIZE, SPAWN_RULES, layoutForSeed, mineBands, rectGap, spawnDepthOf, spawnIndices, spawnPoint, walkDistances,
+  DEPTH_QUOTA, MINE_RULES, POOL_SIZE, SPAWN_RULES, VILLAGE_RULES, layoutForSeed, mineBands, rectGap, spawnDepthOf, spawnIndices, spawnPoint, walkDistances,
 } from './matchLayout';
 
 const TEAMS: Team[] = ['blue', 'red'];
@@ -16,7 +16,7 @@ const pool = (team: Team) => Array.from({ length: POOL_SIZE }, (_, i) => spawnPo
 
 describe('posições prontas das bases', () => {
   for (const team of TEAMS) {
-    it(`${team}: ${POOL_SIZE} posições distintas, dentro da faixa e longe das vilas`, () => {
+    it(`${team}: ${POOL_SIZE} posições distintas e dentro da faixa`, () => {
       const points = pool(team);
       expect(new Set(points.map(String)).size).toBe(POOL_SIZE);
       for (const point of points) {
@@ -26,10 +26,6 @@ describe('posições prontas das bases', () => {
         expect(Math.max(...columns)).toBeLessThan(SPAWN_RULES.bandDepth);
         expect(y).toBeGreaterThanOrEqual(SPAWN_RULES.verticalMargin);
         expect(y + base.height).toBeLessThanOrEqual(MAP_DEFINITION.height - SPAWN_RULES.verticalMargin);
-        for (const v of MAP_DEFINITION.villages ?? []) {
-          expect(rectGap(rectAt(point), { x: v.x, y: v.y, width: village.width, height: village.height }))
-            .toBeGreaterThanOrEqual(SPAWN_RULES.villageGap);
-        }
       }
     });
 
@@ -125,6 +121,64 @@ describe('minas de uma partida', () => {
   });
 });
 
+describe('vilas sorteadas', () => {
+  const rectOf = (v: { x: number; y: number }) => ({ x: v.x, y: v.y, width: village.width, height: village.height });
+
+  it('respeitam as regras em 1500 sementes, com terreno livre e caminho até todas', () => {
+    const rows = { blue: new Set<number>(), center: new Set<number>() };
+    for (let seed = 0; seed < 1500; seed += 1) {
+      const layout = layoutForSeed(MAP_DEFINITION, seed);
+      const villages = layout.villages!;
+      expect(villages.map((v) => v.id)).toEqual(
+        ['village-blue', 'village-blue-2', 'village-red', 'village-red-2', 'village-center']);
+      for (const team of TEAMS) {
+        const side = villages.filter((v) => v.near === team);
+        expect(side.map((v) => v.tier)).toEqual(['near', 'near']);
+        expect(rectGap(rectOf(side[0]), rectOf(side[1]))).toBeGreaterThanOrEqual(VILLAGE_RULES.sameSideGap);
+        for (const v of side) {
+          const fromEdge = team === 'blue' ? v.x : MAP_DEFINITION.width - village.width - v.x;
+          expect(fromEdge).toBeGreaterThanOrEqual(VILLAGE_RULES.sideFrom);
+          expect(fromEdge + village.width).toBeLessThanOrEqual(VILLAGE_RULES.sideEnd);
+        }
+      }
+      const center = villages[4];
+      expect(center.tier).toBe('center');
+      expect(center.x + village.width / 2).toBe(MAP_DEFINITION.width / 2);
+      for (const v of villages) {
+        expect(v.y).toBeGreaterThanOrEqual(VILLAGE_RULES.edgeMargin);
+        expect(v.y + village.height).toBeLessThanOrEqual(MAP_DEFINITION.height - VILLAGE_RULES.edgeMargin);
+        for (const team of TEAMS) {
+          expect(rectGap(rectOf(v), rectAt(layout.teamStarts[team].base))).toBeGreaterThanOrEqual(VILLAGE_RULES.baseGap);
+        }
+      }
+      villages.filter((v) => v.near === 'blue').forEach((v) => rows.blue.add(v.y));
+      rows.center.add(center.y);
+
+      const grid = new MapGrid(layout);
+      for (const v of villages) {
+        // Falha se o chão não estiver livre: nem terreno, nem mina, nem outra vila.
+        expect(grid.occupyStructure(v.x, v.y, village.width, village.height, 'neutral')).toBe(true);
+      }
+      const steps = walkDistances(grid, layout.teamStarts.blue.workers[0]);
+      const reached = ([x, y]: Point) => steps[y * grid.width + x] >= 0;
+      expect(reached(layout.teamStarts.red.workers[0])).toBe(true);
+      for (const v of villages) expect(reached([v.x, v.y - 1])).toBe(true);
+      for (const patch of layout.startPatches!.filter((p) => p.terrain === 'mine')) {
+        expect(reached([patch.x, patch.y])).toBe(true);
+      }
+    }
+    // A central usa o comprimento da linha; as laterais, quase toda a altura que a regra permite.
+    expect(rows.center.size).toBeGreaterThan(170);
+    expect(rows.blue.size).toBeGreaterThan(150);
+  }, 120_000);
+
+  it('mudam com a semente e se repetem com a mesma', () => {
+    const spots = (seed: number) => JSON.stringify(layoutForSeed(MAP_DEFINITION, seed).villages);
+    expect(spots(8)).toBe(spots(8));
+    expect(new Set(Array.from({ length: 30 }, (_, seed) => spots(seed))).size).toBe(30);
+  });
+});
+
 describe('partida com bases sorteadas', () => {
   beforeAll(() => { mapLayout.mode = 'random'; });
   afterAll(() => { mapLayout.mode = 'fixed'; });
@@ -137,7 +191,10 @@ describe('partida com bases sorteadas', () => {
         expect(sim.entities.get(`${team}-base`)).toMatchObject({ x: expected.teamStarts[team].base[0], y: expected.teamStarts[team].base[1] });
         expect(sim.fog.stateAt(team, ...expected.teamStarts[team].base)).toBe('visible');
       }
-      expect(sim.villages.all()).toHaveLength(MAP_DEFINITION.villages!.length);
+      expect(sim.villages.all()).toHaveLength(5);
+      for (const placed of expected.villages!) {
+        expect(sim.entities.get(placed.id)).toMatchObject({ x: placed.x, y: placed.y });
+      }
     }
   });
 
