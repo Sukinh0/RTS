@@ -11,17 +11,21 @@ import { MovementSystem } from '../systems/MovementSystem';
 import { FogOfWar } from '../systems/FogOfWar';
 import { EconomySystem, type TeamStock } from '../systems/EconomySystem';
 import { ConstructionSystem } from '../systems/ConstructionSystem';
-import { ProductionSystem } from '../systems/ProductionSystem';
+import { ProductionSystem, isCivilianUnit } from '../systems/ProductionSystem';
 import { CombatSystem } from '../systems/CombatSystem';
 import { StanceSystem } from '../systems/StanceSystem';
 import { GarrisonSystem } from '../systems/GarrisonSystem';
 import { VillageSystem } from '../systems/VillageSystem';
+import { SanctuarySystem } from '../races/SanctuarySystem';
+import { VillageUpgradeSystem } from '../races/VillageUpgradeSystem';
+import { RaceAbilitySystem } from '../races/RaceAbilitySystem';
 import { MarchEngagementSystem, findBlockingEnemyStructure } from '../systems/MarchEngagementSystem';
 import { FormationController } from '../formations/FormationController';
 import { DEFAULT_STRATEGY, type AIStrategy } from '../ai/AIStrategy';
 import { AIController, type TeamController } from '../ai/AIController';
 import { FabioController, type FabioTuning } from '../ai/FabioController';
 import type { Team } from '../../map/MapGrid';
+import { applyRaceToUnit, RACE_CONFIG, buildingCost, buildingSight, economyMultiplier, raceOf, unitCost, uniqueUnitOf, type Race, type TeamRaces } from '../races/races';
 import { MatchStats, type MatchStatsSnapshot } from './MatchStats';
 
 export interface GameResult {
@@ -47,6 +51,7 @@ class SeededMatch {
 /** Headless simulation entry point. Gameplay systems will attach here by phase. */
 export class Simulation extends SeededMatch {
   readonly diagnostics = new PerformanceMonitor();
+  readonly races: TeamRaces = { blue: null, red: null };
   readonly clock = new FixedStepClock();
   readonly rng: SeededRng;
   // Bases are drawn from the match seed: read positions from here, never from the map file.
@@ -84,20 +89,65 @@ export class Simulation extends SeededMatch {
   });
   readonly villages = new VillageSystem(
     this.entities, this.teams,
-    (team, coins, wood, stone) => this.stats.collected(team, coins, wood, stone),
     (unit) => {
       this.fog.update();
       const base = this.entities.get(`${unit.team}-base`);
       if (base && base.category === 'building') dispatchGroupMove(this, unit.team, [unit.id], [base.x + (unit.team === 'blue' ? base.width + 2 : -2), base.y + 1]);
     },
   );
+  readonly upgrades = new VillageUpgradeSystem(this.entities, this.villages, this.teams, this.races);
+  readonly sanctuaries = new SanctuarySystem(this.entities, this.villages, this.races);
+  readonly abilities: RaceAbilitySystem = new RaceAbilitySystem(this.entities, {
+    canSee: (team, unit) => this.fog.isEntityVisible(team, unit),
+    roomFor: (team, unit) => {
+      const capacity = this.production.getCapacity(team);
+      if (capacity.totalUnits + capacity.totalQueued >= capacity.maxTotalUnits) return 'unit-cap-reached';
+      if (isCivilianUnit(unit.kind)) {
+        return capacity.civilianUnits + capacity.civilianQueued >= capacity.civilianCapacity ? 'civilian-capacity-reached' : null;
+      }
+      if (this.villages.isLevy(unit.id)) return null;
+      return capacity.militaryUnits + capacity.militaryQueued >= capacity.militaryCapacity ? 'military-capacity-reached' : null;
+    },
+    halt: (unit) => this.dropOrders(unit),
+    convert: (unit, team) => {
+      this.dropOrders(unit);
+      for (const ai of this.aiControllers.values()) ai.memory.lastSeenEnemies.delete(unit.id);
+      if (this.villages.isLevy(unit.id)) this.villages.release(unit.id);
+      this.entities.changeUnitOwner(unit, team);
+      this.fog.update();
+    },
+  });
   readonly aiControllers = new Map<Team, TeamController>();
   readonly stats = new MatchStats();
   result: GameResult | null = null;
 
+  private dropOrders(unit: UnitEntity): void {
+    this.formations.removeUnit(unit.id);
+    this.movement.cancel(unit.id);
+    this.garrisons.cancel(unit.id);
+    this.engagements.cancel(unit.id);
+    this.combat.cancel(unit.id);
+    this.economy.cancel(unit.id);
+    this.construction.cancel(unit.id);
+    unit.attackMoveTarget = null;
+  }
+
+  /** A side picks its race before the match starts. */
+  setRace(team: Team, race: Race | null): void {
+    if (this.clock.ticks > 0) throw new Error('A race can only be chosen before the match starts');
+    this.races[team] = race;
+    this.fog.update();
+  }
+
   constructor(seed: number, enableRedAI = false) {
     super(seed);
     this.map.diagnostics = this.diagnostics;
+    this.entities.onUnitCreated = (unit) => applyRaceToUnit(unit, this.races[unit.team]);
+    this.fog.setSightRule((owner, radius) => buildingSight(raceOf(this.races, owner), radius));
+    this.economy.setSpeedRule((team) => economyMultiplier(this.races[team]));
+    this.construction.setCostRule((team, kind) => buildingCost(this.races[team], kind));
+    this.production.setCostRule((team, kind) => unitCost(this.races[team], kind));
+    this.production.setUniqueUnitRule((team) => uniqueUnitOf(this.races[team]));
     this.rng = new SeededRng(seed);
     this.formations = new FormationController(this);
     this.movement.setSpeedLimitProvider((unit) => this.formations.getEffectiveSpeed(unit));
@@ -138,11 +188,19 @@ export class Simulation extends SeededMatch {
         };
       }
     }, () => this.result !== null);
+    this.combat.setAttackSpeedRule((unit) => this.abilities.attackSpeed(unit));
     this.combat.setVillages({
       shotOf: (village) => this.villages.shotOf(village),
       fall: (village, team) => { this.villages.fall(village, team, this.clock.ticks); this.fog.update(); },
     });
     this.production.setFreeOfCapacity((id) => this.villages.isLevy(id));
+    this.villages.setRaceRule((team) => this.races[team]);
+    this.villages.setLevyBonus((id) => this.upgrades.levyBonus(id));
+    this.villages.onFall((village, team) => {
+      for (const building of this.upgrades.handOver(village.id, team)) this.production.cancel(building.id);
+    });
+    this.production.setIdleBuildings((building) => this.upgrades.isIdle(building));
+    this.upgrades.setOnBuilt(() => this.fog.update());
     this.villages.create(this.map.definition);
     this.production.setOnUnitSpawned((unit, _building, rally) => {
       dispatchGroupMove(this, unit.team, [unit.id], rally);
@@ -250,6 +308,12 @@ export class Simulation extends SeededMatch {
     if (this.result) return { accepted: false, reason: 'game-over' };
     if (command.type === 'set-stance') return this.stances.issue(command);
     if (command.type === 'village-choice') return this.villages.choose(command, this.clock.ticks);
+    if (command.type === 'village-upgrade') {
+      const result = this.upgrades.order(command, this.clock.ticks);
+      if (result.accepted) this.stats.spent(command.team, RACE_CONFIG.villageUpgrades.cost, 0, 0);
+      return result;
+    }
+    if (command.type === 'hypnotize') return this.abilities.hypnotize(command, this.clock.ticks);
     if (command.type === 'ungarrison') {
       const result = this.garrisons.leave(command);
       if (result.accepted) this.fog.update();
@@ -442,9 +506,13 @@ export class Simulation extends SeededMatch {
 
   private tick(): void {
     if (this.movement.update(this.clock.ticks) > 0) this.fog.update();
+    this.abilities.update(this.clock.ticks);
     const beforeEconomy = { blue: { ...this.teams.blue }, red: { ...this.teams.red } };
     this.economy.update(this.clock.ticks);
     this.villages.update(this.clock.ticks);
+    // Inside the income snapshot, so what the village mines pay is counted once.
+    this.upgrades.update(this.clock.ticks);
+    this.sanctuaries.update(this.clock.ticks);
     for (const team of ['blue', 'red'] as const) {
       this.stats.collected(team, this.teams[team].coins - beforeEconomy[team].coins,
         this.teams[team].wood - beforeEconomy[team].wood,

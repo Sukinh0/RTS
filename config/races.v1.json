@@ -1,0 +1,68 @@
+{
+  "note": "Valores iniciais das raças, para ajustar nos playtests. Sem raça, nada daqui se aplica.",
+  "villageUpgrades": {
+    "cost": 500,
+    "deliverySeconds": 10,
+    "order": ["tower", "barracks", "goldmine"],
+    "tower": { "buildSeconds": 10, "hp": 100, "damage": 4, "range": 6, "cooldownSeconds": 3 },
+    "barracks": { "buildSeconds": 12, "hp": 80, "levyBonus": { "near": 3, "center": 4 } },
+    "goldmine": { "buildSeconds": 10, "hp": 80, "coins": 20, "everySeconds": 10 }
+  },
+  "units": {
+    "ambusher": { "race": "raffitz", "hideSeconds": 3, "revealDistance": 3, "ambushDamageMultiplier": 2 },
+    "hypnotist": {
+      "race": "tengui", "range": 2, "channelSeconds": 2, "cooldownSeconds": 30, "failCooldownSeconds": 5,
+      "immuneKinds": ["hypnotist", "strategist"]
+    },
+    "strategist": { "race": "puggnas", "auraRadius": 5, "attackSpeedBonus": 0.2 }
+  },
+  "raffitz": {
+    "economyMultiplier": 1.25,
+    "village": {
+      "income": {
+        "near": { "coins": 30, "wood": 10, "stone": 9 },
+        "center": { "coins": 60, "wood": 20, "stone": 18 }
+      },
+      "levy": {
+        "near": { "count": 6, "restockSeconds": 15, "kinds": ["soldier"] },
+        "center": { "count": 10, "restockSeconds": 19, "kinds": ["soldier", "archer"] }
+      }
+    }
+  },
+  "tengui": {
+    "toughKinds": ["soldier", "archer", "shieldbearer", "scout"],
+    "hpMultiplier": 1.2,
+    "costMultiplier": 1.2,
+    "village": {
+      "income": null,
+      "levy": {
+        "near": { "count": 2, "restockSeconds": 30, "kinds": ["soldier"] },
+        "center": { "count": 4, "restockSeconds": 35, "kinds": ["soldier", "archer"] }
+      },
+      "levyHpMultiplier": 1.5,
+      "levyDamageMultiplier": 1.25
+    },
+    "sanctuary": {
+      "firstRadius": 15,
+      "radiusPerExtraSanctuary": 5,
+      "maxRadius": 30,
+      "pulseSeconds": 10,
+      "healShare": 0.25
+    }
+  },
+  "puggnas": {
+    "buildingCostMultiplier": 0.75,
+    "buildingVisionMultiplier": 1.25,
+    "village": {
+      "income": {
+        "near": { "coins": 35, "wood": 10, "stone": 6 },
+        "center": { "coins": 70, "wood": 20, "stone": 12 }
+      },
+      "levy": {
+        "near": { "count": 4, "restockSeconds": 20, "kinds": ["soldier", "archer"] },
+        "center": { "count": 8, "restockSeconds": 25, "kinds": ["soldier", "archer"] }
+      },
+      "levyVisionMultiplier": 1.5
+    }
+  }
+}
