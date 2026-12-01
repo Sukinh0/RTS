@@ -53,11 +53,9 @@ Arquivos com risco de conflito entre as frentes: `config/map-test-01.json`, `src
 - Operário só gera ouro trabalhando em mina; não há ganho passivo por operário parado.
 - A renda das vilas (inclusive a melhoria "mina") continua funcionando normalmente.
 
-## Pendência da IA (pausada)
+## IA e o mapa sorteado
 
-`AIController` e `FabioController` ainda têm destinos e rotas fixos (bases antigas e pontos do meio), e a
-IA contava com o ganho passivo. Treino e liga também usam o mapa sorteado, então resultados antigos não
-são comparáveis.
+`AIController` e `FabioController` não usam mais destinos fixos de base: sem base inimiga à vista, procuram na faixa do lado dela (`src/core/ai/mapPoints.ts`), e as rotas do batedor e do meio do mapa são calculadas pelo tamanho do mapa. Em 20 partidas IA contra IA (sementes 100 a 109, 900 s) voltaram os ataques à base (3 por partida do azul e 11,6 do vermelho) e os empates caíram de 20 para 12. Treino e liga anteriores foram feitos em outro mapa e outras regras: refazer antes de comparar.
 
 Estão pausados (`skip`, com o motivo no código) 6 testes do Vitest e 1 do Playwright que exigem que a IA
 se desenvolva a partir dos recursos iniciais. **Reativar quando a IA voltar:** `AIController.test.ts` (4),
