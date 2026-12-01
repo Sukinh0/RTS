@@ -14,6 +14,8 @@ Nas partidas as bases são **sorteadas** (ver [CONTRATO_MAPA.md](CONTRATO_MAPA.m
 
 ## Ouro
 
+Nas partidas, as 10 minas são sorteadas pela semente (ver [CONTRATO_MAPA.md](CONTRATO_MAPA.md)). A tabela abaixo descreve só o cenário fixo dos testes.
+
 Há exatamente oito jazidas:
 
 | Categoria | Coordenadas | Papel pretendido |
@@ -51,5 +53,5 @@ Há sete manchas de pedra, aproximadamente centradas em `[42, 70]`, `[28, 127]`,
 
 ## Limitações e próximos passos
 
-Este é um primeiro mapa fixo para playtest. A forma de blob é intencionalmente simples; não é um gerador procedural completo. Minas e vilas ainda têm posição fixa no arquivo; sortear essas posições é uma próxima etapa. Depois de jogar algumas partidas, vale revisar se as jazidas de expansão exigem risco semelhante e se alguma floresta ou pedra incentiva uma rota dominante.
+Este é um primeiro mapa fixo para playtest. A forma de blob é intencionalmente simples; não é um gerador procedural completo. As vilas ainda têm posição fixa no arquivo. Depois de jogar algumas partidas, vale revisar se as jazidas de expansão exigem risco semelhante e se alguma floresta ou pedra incentiva uma rota dominante.
 

@@ -23,6 +23,24 @@ export const SPAWN_RULES = {
   resourceWalk: 45,
 } as const;
 
+/**
+ * Gold mines of a match. Bands are columns counted from a side's own edge; the middle band
+ * straddles the centre line. Where each mine falls inside its band is luck of the seed.
+ */
+export const MINE_RULES = {
+  /** Per side, in the spawn band (`SPAWN_RULES.bandDepth` columns). */
+  spawnPerSide: 2,
+  /** Per side, between the spawn band and this column. */
+  middlePerSide: 2,
+  middleEnd: 80,
+  /** Shared by both sides, between `middleEnd` and its mirror. */
+  center: 2,
+  edgeMargin: 6,
+  /** Minimum distance between two mines, so that one army cannot sit on a pair. */
+  spacing: 25,
+  villageGap: 8,
+} as const;
+
 export const POOL_SIZE = 50;
 export type SpawnDepth = 'back' | 'middle' | 'front';
 /** 45% recuadas, 35% intermediárias e 20% avançadas, em cada lado. */
@@ -72,19 +90,12 @@ export function walkDistances(map: MapGrid, from: Point, limit = Infinity): Int3
   return steps;
 }
 
-/** No village close to the base and no mine swallowed by its clearing. */
-function respectsFixtures(definition: MapDefinition, terrain: MapGrid, base: Point): boolean {
+/** No village close to the base. Mines are placed afterwards, away from the bases. */
+function respectsFixtures(definition: MapDefinition, base: Point): boolean {
   const rect = baseRect(base);
   const villagesFar = (definition.villages ?? []).every((v) => rectGap(rect,
     { x: v.x, y: v.y, width: VILLAGE.width, height: VILLAGE.height }) >= SPAWN_RULES.villageGap);
-  if (!villagesFar) return false;
-  const reach = SPAWN_RULES.clearingRadius;
-  for (let y = Math.max(0, rect.y - reach); y <= Math.min(terrain.height - 1, rect.y + rect.height - 1 + reach); y += 1) {
-    for (let x = Math.max(0, rect.x - reach); x <= Math.min(terrain.width - 1, rect.x + rect.width - 1 + reach); x += 1) {
-      if (terrain.cellAt(x, y)!.terrain === 'mine' && rectGap(rect, { x, y, width: 1, height: 1 }) <= reach) return false;
-    }
-  }
-  return true;
+  return villagesFar;
 }
 
 /** A start is only good when most of the open map can be walked to from it. */
@@ -114,7 +125,6 @@ export function spawnPoint(definition: MapDefinition, team: Team, index: number)
   const known = cache.get(key);
   if (known) return known;
 
-  const terrain = new MapGrid(definition);
   const rng = new SeededRng(SIDE_SALT[team] * 1000 + index);
   const between = (min: number, max: number) => min + Math.floor(rng.next() * (max - min + 1));
 
@@ -135,7 +145,7 @@ export function spawnPoint(definition: MapDefinition, team: Team, index: number)
       ? between(Math.floor(top + slice * sliceHeight), Math.floor(top + (slice + 1) * sliceHeight) - 1)
       : between(top, bottom);
     const base: Point = [team === 'blue' ? depth : definition.width - BASE.width - depth, y];
-    if (respectsFixtures(definition, terrain, base) && opensToTheMap(definition, team, base)) {
+    if (respectsFixtures(definition, base) && opensToTheMap(definition, team, base)) {
       cache.set(key, base);
       return base;
     }
@@ -151,12 +161,61 @@ export function spawnIndices(seed: number): Record<Team, number> {
   return { blue: Math.floor(rng.next() * POOL_SIZE), red: Math.floor(rng.next() * POOL_SIZE) };
 }
 
+/** The column range of each mine of a match, west to east. */
+export function mineBands(width: number): Array<{ from: number; to: number; count: number }> {
+  const { bandDepth } = SPAWN_RULES;
+  const { spawnPerSide, middlePerSide, middleEnd, center, edgeMargin } = MINE_RULES;
+  return [
+    { from: edgeMargin, to: bandDepth - 1, count: spawnPerSide },
+    { from: bandDepth, to: middleEnd - 1, count: middlePerSide },
+    { from: middleEnd, to: width - middleEnd - 1, count: center },
+    { from: width - middleEnd, to: width - bandDepth - 1, count: middlePerSide },
+    { from: width - bandDepth, to: width - edgeMargin - 1, count: spawnPerSide },
+  ];
+}
+
+/** Draws the mines on open, reachable ground, away from bases, villages and each other. */
+function placeMines(definition: MapDefinition, seed: number): MapDefinition {
+  const grid = new MapGrid(definition);
+  const reachable = walkDistances(grid, definition.teamStarts.blue.workers[0]);
+  const rng = new SeededRng((Math.imul(seed ^ (seed >>> 15), 0x2c1b3c6d) ^ 0x601d) >>> 0);
+  const between = (min: number, max: number) => min + Math.floor(rng.next() * (max - min + 1));
+  const mines: Patch[] = [];
+  const fits = (mine: Patch) => {
+    // The mine and its eight neighbours are open, so its four workers have room.
+    for (let dy = -1; dy <= 1; dy += 1) for (let dx = -1; dx <= 1; dx += 1) {
+      const x = mine.x + dx, y = mine.y + dy;
+      if (grid.cellAt(x, y)?.terrain !== 'plain' || reachable[y * grid.width + x] < 0) return false;
+    }
+    return (['blue', 'red'] as const).every((team) => rectGap(mine, baseRect(definition.teamStarts[team].base)) > SPAWN_RULES.clearingRadius)
+      && (definition.villages ?? []).every((v) => rectGap(mine,
+        { x: v.x, y: v.y, width: VILLAGE.width, height: VILLAGE.height }) >= MINE_RULES.villageGap)
+      && mines.every((other) => rectGap(mine, other) >= MINE_RULES.spacing);
+  };
+  for (const band of mineBands(definition.width)) {
+    for (let n = 0; n < band.count; n += 1) {
+      let placed = false;
+      for (let attempt = 0; attempt < 3000 && !placed; attempt += 1) {
+        const mine: Patch = {
+          terrain: 'mine', x: between(band.from, band.to),
+          y: between(MINE_RULES.edgeMargin, definition.height - MINE_RULES.edgeMargin - 1),
+          width: 1, height: 1, mirrorX: false,
+        };
+        if (fits(mine)) { mines.push(mine); placed = true; }
+      }
+      if (!placed) throw new Error(`No room for a mine between columns ${band.from} and ${band.to}`);
+    }
+  }
+  return { ...definition, startPatches: mines };
+}
+
 /**
  * Adds a wood or stone patch near any base that has none within a walk. The patch only
  * covers open ground, never a clearing or the surroundings of a village.
  */
 function guaranteeResources(definition: MapDefinition, seed: number): MapDefinition {
-  const startPatches: Patch[] = [];
+  const startPatches: Patch[] = [...definition.startPatches ?? []];
+  const mines = startPatches.filter((patch) => patch.terrain === 'mine');
   const rng = new SeededRng((seed ^ 0x0a11) >>> 0);
   for (const team of ['blue', 'red'] as const) {
     const start = definition.teamStarts[team];
@@ -180,7 +239,8 @@ function guaranteeResources(definition: MapDefinition, seed: number): MapDefinit
           { x: v.x, y: v.y, width: VILLAGE.width, height: VILLAGE.height }) < 4);
         const inClearing = (['blue', 'red'] as const).some((side) => rectGap(patch,
           baseRect(definition.teamStarts[side].base)) <= SPAWN_RULES.clearingRadius);
-        if (nearVillage || inClearing) continue;
+        const crowdsMine = mines.some((mine) => rectGap(patch, mine) < 3);
+        if (nearVillage || inClearing || crowdsMine) continue;
         if (cellsInReach(new MapGrid({ ...definition, startPatches: [...startPatches, patch] })) < needed) continue;
         startPatches.push(patch);
         placed = true;
@@ -196,9 +256,12 @@ export function layoutForSeed(definition: MapDefinition, seed: number): MapDefin
   const picked = spawnIndices(seed);
   const blue = spawnPoint(definition, 'blue', picked.blue);
   const red = spawnPoint(definition, 'red', picked.red);
-  return guaranteeResources({
+  const withBases: MapDefinition = {
     ...definition,
+    // The mines written in the file belong to the fixed test scenario only.
+    terrainPatches: definition.terrainPatches.filter((patch) => patch.terrain !== 'mine'),
     teamStarts: { blue: startFor('blue', blue), red: startFor('red', red) },
     clearings: [blue, red].map((base) => ({ ...baseRect(base), radius: SPAWN_RULES.clearingRadius })),
-  }, picked.blue * POOL_SIZE + picked.red);
+  };
+  return guaranteeResources(placeMines(withBases, seed), seed);
 }

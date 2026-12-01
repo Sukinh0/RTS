@@ -24,9 +24,19 @@ lado do mapa ela está, não que fica perto da base.
 - Faixa de 40 colunas por lado (azul à esquerda, vermelho à direita), margem lateral 6 e vertical 12.
 - 50 posições prontas por lado: 23 recuadas, 17 intermediárias, 10 avançadas. Os lados são sorteados de
   forma independente. Cada posição é uma semente própria, calculada sobre o mapa vigente.
-- Clareira de 10 células; a base fica a pelo menos 16 células de uma vila e sua clareira não engole minas.
+- Clareira de 10 células; a base fica a pelo menos 16 células de uma vila.
 - Madeira e pedra a até 45 passos; quando faltam, a partida ganha uma mancha extra.
 - A mesma semente (`?seed=N`) gera o mesmo mapa. `?mapa=fixo` abre o cenário de testes.
+
+## Minas hoje
+
+- 10 por partida, sorteadas pela semente: em cada lado 2 na área de spawn (colunas 6 a 39 a partir da borda)
+  e 2 na intermediária (40 a 79); 2 no meio (colunas 80 a 119, somando os dois lados).
+- Sem distância garantida até a base: é sorte da semente. Ficam fora das clareiras, a pelo menos 25 células
+  umas das outras e 8 das vilas, em chão aberto e alcançável.
+- Para achar minas, use o terreno da partida (`simulation.map`) respeitando a névoa. As 8 minas do arquivo
+  valem só para o cenário fixo.
+- Operários não geram ouro parados; cada ciclo de mina paga 80.
 
 ## Ao mudar vilas, minas ou terreno
 
@@ -56,3 +66,9 @@ Só em `src/core/game/Simulation.ts`; quem entrar depois resolve assim:
    `MAP_DEFINITION`.
 
 Depois de juntar as duas, rodar a suíte completa: a combinação ainda não foi testada.
+
+### Atualização com as minas sorteadas e sem ganho passivo
+
+A IA contava com o ganho passivo. Falham 6 testes do Vitest e 1 do Playwright que exigem que ela se
+desenvolva a partir dos recursos iniciais; eles não foram alterados. Nas mesmas 20 partidas IA x IA:
+2 tiveram ataque à base, 12 tiveram combate, 18 empataram, e em 12 dos 40 lados a IA não construiu quartel.

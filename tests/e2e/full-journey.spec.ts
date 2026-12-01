@@ -56,8 +56,23 @@ test('complete match: explore, gather, build, train, attack and win', async ({ p
   await expect(page.locator('#command-feedback')).toContainText('coleta');
   await advanceUntil(page, 'wood', 1100);
 
-  // Use the second worker for construction while the first hauls wood.
+  // Gold only comes from mines: the second worker saves up for the house, a worker and the army.
   await clickCell(page, 25, 101);
+  await clickCell(page, 48, 92, 'right');
+  await expect(page.locator('#command-feedback')).toContainText('mina');
+  const funded = await page.evaluate(() => {
+    const simulation = (window as Window & { __simulation?: Simulation }).__simulation!;
+    for (let second = 0; second < 900 && simulation.teams.blue.coins < 700; second += 1) simulation.advance(1000);
+    return simulation.teams.blue.coins >= 700;
+  });
+  expect(funded).toBe(true);
+
+  // Then it leaves the mine to build while the first keeps hauling wood.
+  const miner = await page.evaluate(() => {
+    const { x, y } = (window as Window & { __simulation?: Simulation }).__simulation!.entities.get('blue-worker-2')!;
+    return { x, y };
+  });
+  await clickCell(page, miner.x, miner.y);
   await page.locator('#btn-build-house').click();
   await clickCell(page, 24, 96);
   await expect(page.locator('#command-feedback')).toContainText('Casa iniciada');
@@ -77,7 +92,7 @@ test('complete match: explore, gather, build, train, attack and win', async ({ p
   await page.locator('#btn-build-barracks').click();
   await page.evaluate(() => {
     const simulation = (window as Window & { __simulation?: Simulation }).__simulation!;
-    while (simulation.teams.blue.coins < 200) simulation.advance(1000);
+    if (simulation.teams.blue.coins < 200) throw new Error('Not enough gold saved for the barracks');
   });
   const barracksSpot = await page.evaluate(() => {
     const simulation = (window as Window & { __simulation?: Simulation }).__simulation!;
@@ -102,7 +117,7 @@ test('complete match: explore, gather, build, train, attack and win', async ({ p
   await expect(page.locator('#btn-produce-soldier')).toBeVisible();
   await page.evaluate(() => {
     const simulation = (window as Window & { __simulation?: Simulation }).__simulation!;
-    while (simulation.teams.blue.coins < 100) simulation.advance(1000);
+    if (simulation.teams.blue.coins < 100) throw new Error('Not enough gold saved for a soldier');
   });
   await page.locator('#btn-produce-soldier').click();
   await advanceUntil(page, 'soldier', 20);
