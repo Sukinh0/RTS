@@ -18,7 +18,15 @@ test('destroying the enemy base shows victory and restart begins a fresh match',
     simulation.issueCommand({ type: 'attack', team: 'blue', unitId: soldier.id, targetId: base.id });
   });
   await expect(page.locator('#result-title')).toHaveText('Vitória!');
-  await expect(page.locator('#result-duration')).toContainText('Duração');
+  await expect(page.locator('#result-duration')).toHaveText(/^\d+:\d{2}$/);
+  await expect(page.locator('.result-side.is-winner')).toHaveAttribute('data-team', 'blue');
+  await expect(page.locator('.result-duel')).toHaveCount(5);
+  await expect(page.locator('.result-side.is-fallen')).toHaveAttribute('data-team', 'red');
+  await expect(page.locator('[data-duel="kills"]')).toHaveAttribute('aria-label', 'Tropas abatidas: você 1, inimigo 0');
+  // The full numbers stay tucked away until the player asks for them.
+  await expect(page.locator('#result-stats')).toBeHidden();
+  await page.getByText('Ver todos os números').click();
+  await expect(page.locator('#result-stats')).toBeVisible();
   await expect(page.locator('#result-stats')).toContainText('Ouro coletado');
   await expect(page.locator('#result-stats')).toContainText('Madeira gasta');
   await expect(page.locator('#result-stats')).toContainText('Pedra coletada');
