@@ -51,7 +51,7 @@ Arquivos com risco de conflito entre as frentes: `config/map-test-01.json`, `src
 
 - 5 por partida, sorteadas pela semente: 2 simples (`near`) de cada lado e 1 central (`center`).
 - Laterais: inteiras entre as colunas 40 e 79, contadas da borda do próprio lado. As duas do mesmo lado
-  ficam a pelo menos 100 células uma da outra; não há distância mínima entre lados nem até a central.
+  ficam entre 60 e 80 células uma da outra (de borda a borda); não há distância mínima entre lados nem até a central.
 - Central: em cima da linha que divide o mapa, em qualquer altura.
 - Todas: margem 6 em cima e embaixo, pelo menos 20 células das duas bases (de borda a borda) e uma área
   limpa de 4 células em volta.
