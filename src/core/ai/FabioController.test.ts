@@ -95,4 +95,21 @@ describe('Fabio opponent', () => {
     expect(troopsAtSixWorkers).toBeGreaterThanOrEqual(0);
     expect(troopsAtSixWorkers).toBeLessThanOrEqual(2);
   });
+
+  it('adds a second barracks once the first one is full instead of idling on coins', () => {
+    const simulation = new Simulation(100);
+    simulation.enableFabio('blue');
+    const barracks = () => simulation.entities.all().filter((e) => e.team === 'blue' && e.kind === 'barracks').length;
+    let secondAt = -1;
+    for (let second = 0; second < 1200 && secondAt < 0 && !simulation.result; second += 1) {
+      simulation.advance(1000);
+      simulation.movement.drainEvents();
+      simulation.movement.drainFailures();
+      simulation.map.drainDirtyCells();
+      simulation.combat.drainEvents();
+      if (barracks() >= 2) secondAt = second;
+    }
+    expect(secondAt).toBeGreaterThan(0);
+    expect(secondAt).toBeLessThan(900);
+  });
 });

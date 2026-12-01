@@ -120,6 +120,8 @@ export class FabioController implements TeamController {
    * from 16 to 5 of 40, and against Muralha with 200 extra coins it won 12 of 40 instead of none.
    */
   economyFirst = ECONOMY_FIRST;
+  /** Next barracks as soon as the army is at capacity, before more workers, houses or towers. */
+  barracksWhenFull = true;
 
   constructor(
     readonly simulation: Simulation, readonly team: Team,
@@ -369,6 +371,12 @@ export class FabioController implements TeamController {
     if (trained < 2) return null;
     if (count('house') < 2) return { type: 'building', kind: 'house' };
     if (trained < 3) return null;
+    // He plays until the barracks are full and then adds one: a capped army with coins in the bank
+    // is what stalled the opponent at five fighters while it kept hiring workers.
+    const full = capacity.militaryUnits + capacity.militaryQueued >= capacity.militaryCapacity;
+    if (this.barracksWhenFull && full && builders > 0 && count('barracks') < this.tuning.maxBarracks) {
+      return { type: 'building', kind: 'barracks' };
+    }
 
     // Later: 6 workers mid game and 8 at the end; towers before the second barracks.
     const target = trained >= 12 || tick >= 600 * 30 ? this.tuning.workersLate : this.tuning.workersMid;

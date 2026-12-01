@@ -69,3 +69,9 @@ Depois do quartel e do primeiro soldado, se ninguém atacou no último minuto, a
 | Muralha com 200 moedas a mais | 0/40/0 | 12/28/0 |
 
 Crescer só depois da segunda casa piorou (14/26 contra ele mesmo). Uma estimativa de força dos exércitos (lei quadrática) foi testada para decidir ataque e recuo e não mudou os resultados; não entrou.
+
+## Quartel novo quando o exército enche
+
+Um quartel comporta 6 militares. Com um quartel só, o exército travava em cinco tropas mais o batedor, com moedas acumuladas, porque a lista de compras priorizava operários, casas e torres. Agora, com o exército no limite e um construtor vivo, o próximo quartel vem antes de qualquer outra compra (até `maxBarracks`).
+
+Medido em 40 partidas por adversário (seeds 500 a 519, os dois lados): empates caíram de 31 para 12 no total e a partida média ficou mais curta. Contra o líder: 19V/19D/2E (antes 14/14/12). Contra a Muralha: 21V/10D/9E (antes 14/11/15). Contra a IA antiga: 24V/15D/1E (antes 26/10/4), um pouco pior. A força geral ficou igual; o ganho é de partidas decididas, sem o impasse de um quartel só.
