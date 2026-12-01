@@ -49,7 +49,7 @@ Para quem tem raça, em vila colonizada ou aliada. Cada uma custa 500 de ouro, c
 
 ## Unidades únicas
 
-Treinadas no quartel só pela raça dona; ocupam uma vaga; 8 s de treino; movimento 3 e visão 6.
+Treinadas no quartel só pela raça dona; ocupam uma vaga; 8 s de treino; movimento 5 (como as demais tropas) e visão 6.
 
 - **Emboscador (Raffitz):** 180 de ouro, vida 12, dano 5, alcance 1, um golpe a cada 3 s. Parado por 3 s, fica escondido: o inimigo só o vê a até 3 casas, mesmo em área revelada ou sob visão de torre. O primeiro golpe escondido dá dano dobrado.
   Enquanto há inimigo ao alcance do golpe ele não consegue se esconder de novo (sem isso, todo golpe sairia dobrado, porque o intervalo entre golpes é igual ao tempo para se esconder). Começa na postura *Manter*.
@@ -61,4 +61,4 @@ Raças e unidades únicas usam a arte já existente com marcadores desenhados po
 ## Pendências
 
 - A IA não tem raça e não usa melhorias nem unidades únicas. Ao tomar uma vila melhorada, ela recebe as construções.
-- A IA ainda tem coordenadas fixas do mapa atual; use esse mapa para as partidas de treino até o mapa novo e esse ajuste ficarem prontos.
+- A IA ainda tem coordenadas fixas e as bases agora são sorteadas (veja [CONTRATO_MAPA.md](CONTRATO_MAPA.md)). Enquanto ela não for ajustada, grave as partidas de treino com `?mapa=fixo`.

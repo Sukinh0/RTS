@@ -1,7 +1,7 @@
 import { FixedStepClock } from './FixedStepClock';
 import { PerformanceMonitor } from './PerformanceMonitor';
 import { SeededRng } from './SeededRng';
-import { MAP_DEFINITION } from '../../config/map';
+import { matchMap } from '../../config/map';
 import { MapGrid } from '../../map/MapGrid';
 import { EntityStore, type UnitEntity, type UnitKind } from '../entities/EntityStore';
 import { BALANCE } from '../../config/balance';
@@ -43,15 +43,21 @@ export interface GameResult {
   stats: MatchStatsSnapshot;
 }
 
+/** Holds the seed so the fields below can already use it when they are created. */
+class SeededMatch {
+  constructor(readonly seed: number) {}
+}
+
 /** Headless simulation entry point. Gameplay systems will attach here by phase. */
-export class Simulation {
+export class Simulation extends SeededMatch {
   readonly diagnostics = new PerformanceMonitor();
   readonly races: TeamRaces = { blue: null, red: null };
   readonly clock = new FixedStepClock();
   readonly rng: SeededRng;
-  readonly map = new MapGrid(MAP_DEFINITION);
-  readonly entities = new EntityStore(this.map);
-  readonly movement = new MovementSystem(this.entities);
+  // Bases are drawn from the match seed: read positions from here, never from the map file.
+  readonly map: MapGrid = new MapGrid(matchMap(this.seed));
+  readonly entities: EntityStore = new EntityStore(this.map);
+  readonly movement: MovementSystem = new MovementSystem(this.entities);
   readonly formations: FormationController;
   readonly fog = new FogOfWar(this.map, this.entities);
   readonly teams: TeamStock = {
@@ -133,7 +139,8 @@ export class Simulation {
     this.fog.update();
   }
 
-  constructor(readonly seed: number, enableRedAI = false) {
+  constructor(seed: number, enableRedAI = false) {
+    super(seed);
     this.map.diagnostics = this.diagnostics;
     this.entities.onUnitCreated = (unit) => applyRaceToUnit(unit, this.races[unit.team]);
     this.fog.setSightRule((owner, radius) => buildingSight(raceOf(this.races, owner), radius));
@@ -194,7 +201,7 @@ export class Simulation {
     });
     this.production.setIdleBuildings((building) => this.upgrades.isIdle(building));
     this.upgrades.setOnBuilt(() => this.fog.update());
-    this.villages.create(MAP_DEFINITION);
+    this.villages.create(this.map.definition);
     this.production.setOnUnitSpawned((unit, _building, rally) => {
       dispatchGroupMove(this, unit.team, [unit.id], rally);
     });
