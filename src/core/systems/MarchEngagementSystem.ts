@@ -74,8 +74,10 @@ export class MarchEngagementSystem {
     }
   }
 
+  /** Called on every new order, so it also drops what the unit was doing on its own. */
   cancel(unitId: string): void {
     this.active.delete(unitId);
+    this.simulation.stances.cancel(unitId);
   }
 
   update(currentTick: number): void {
@@ -129,6 +131,15 @@ export class MarchEngagementSystem {
         continue;
       }
 
+      // A shieldbearer close by takes the unit's attention.
+      const taunter = this.simulation.combat.tauntFor(unit);
+      if (taunter && taunter.id !== state.targetId) {
+        state.targetId = taunter.id;
+        this.simulation.combat.cancel(unitId);
+        this.simulation.movement.cancel(unitId);
+        continue;
+      }
+
       // Target is valid:
       if (this.simulation.combat.distance(unit, target) <= unit.range) {
         this.simulation.movement.cancel(unitId);
@@ -177,6 +188,8 @@ export class MarchEngagementSystem {
 
   private pickTarget(unit: UnitEntity): GameEntity | null {
     if (unit.damage <= 0) return null;
+    const taunter = this.simulation.combat.tauntFor(unit);
+    if (taunter) return taunter;
     const reach = Math.max(unit.vision, TOWER_GARRISON.range);
     const candidates = this.simulation.entities.nearby(unit.x, unit.y, reach).filter((target) => {
       if (target.team === unit.team || target.hp <= 0) return false;

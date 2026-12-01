@@ -78,7 +78,8 @@ export class CombatSystem {
     if (dist > attacker.range) return { accepted: false, reason: 'out-of-range' };
 
     this.manualTargets.set(attacker.id, target.id);
-    this.executeAttack(attacker, target, currentTick);
+    // A taunted attacker keeps its order, but this blow lands on the shieldbearer.
+    this.executeAttack(attacker, this.tauntInRange(attacker) ?? target, currentTick);
     return { accepted: true };
   }
 
@@ -94,6 +95,15 @@ export class CombatSystem {
       if (attacker.moveTarget !== null) continue;
 
       const manualTargetId = this.manualTargets.get(attacker.id);
+      // A passive unit only fights on an order, taunted or not.
+      if (attacker.stance === 'passive' && !manualTargetId) continue;
+      // The manual order is kept, so it resumes once the taunt ends.
+      const taunter = this.tauntInRange(attacker);
+      if (taunter) {
+        planned.push({ attacker, target: taunter });
+        continue;
+      }
+
       if (manualTargetId) {
         const manualTarget = this.entities.get(manualTargetId);
         if (
@@ -107,6 +117,7 @@ export class CombatSystem {
           continue;
         } else {
           this.manualTargets.delete(attacker.id);
+          if (attacker.stance === 'passive') continue;
         }
       }
 
@@ -137,6 +148,34 @@ export class CombatSystem {
       if (entity.hp <= 0) this.killEntity(entity);
     }
     return planned.length;
+  }
+
+  /**
+   * The shieldbearer's passive: an enemy unit this close to it must pick it as its target.
+   * One that can neither hit it from where it stands nor walk to it is not held.
+   */
+  tauntFor(attacker: UnitEntity): UnitEntity | null {
+    if (attacker.damage <= 0) return null;
+    const radius = BALANCE.units.shieldbearer.tauntRadius;
+    let best: UnitEntity | null = null;
+    let bestDistance = Infinity;
+    for (const other of this.entities.nearby(attacker.x, attacker.y, radius)) {
+      if (other.category !== 'unit' || other.kind !== 'shieldbearer' || other.team === attacker.team || other.hp <= 0) continue;
+      const distance = this.distance(attacker, other);
+      if (distance > radius || distance > bestDistance
+        || (distance === bestDistance && best && other.id.localeCompare(best.id) > 0)) continue;
+      if (!this.fog.isEntityVisible(attacker.team, other)) continue;
+      if (distance > attacker.range
+        && !this.entities.map.hasStaticConnection([attacker.x, attacker.y], [other.x, other.y])) continue;
+      best = other;
+      bestDistance = distance;
+    }
+    return best;
+  }
+
+  private tauntInRange(attacker: UnitEntity): UnitEntity | null {
+    const taunter = this.tauntFor(attacker);
+    return taunter && this.distance(attacker, taunter) <= attacker.range ? taunter : null;
   }
 
   /** Each garrisoned tower shoots the closest enemy unit in range, one at a time. */
@@ -196,7 +235,7 @@ export class CombatSystem {
           x: village.x + (village.width - 1) / 2, y: village.y + (village.height - 1) / 2,
           hp: 1, maxHp: 1, vision: 0, movement: 0, movementCooldownSeconds: 1,
           cooldownSeconds: shot.cooldownSeconds, cooldownUntilTick: 0, moveTarget: null, attackMoveTarget: null,
-          carriedWood: 0, carriedStone: 0, damage: shot.damage, range: shot.range,
+          carriedWood: 0, carriedStone: 0, damage: shot.damage, range: shot.range, stance: 'hold',
         },
         target,
       });

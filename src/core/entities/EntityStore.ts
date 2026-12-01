@@ -15,6 +15,12 @@ interface EntityBase {
   maxHp: number;
 }
 
+/** How a unit with no order reacts to enemies. Part of the simulation, so both sides obey it. */
+export type Stance = 'alert' | 'hold' | 'passive';
+
+export const defaultStance = (kind: UnitKind): Stance =>
+  kind === 'soldier' || kind === 'archer' || kind === 'shieldbearer' ? 'alert' : 'passive';
+
 export interface UnitEntity extends EntityBase {
   category: 'unit';
   kind: UnitKind;
@@ -29,6 +35,7 @@ export interface UnitEntity extends EntityBase {
   carriedStone: number;
   damage: number;
   range: number;
+  stance: Stance;
 }
 
 export interface BuildingEntity extends Omit<EntityBase, 'team'> {
@@ -92,7 +99,7 @@ export class EntityStore {
           vision: worker.vision, movement: worker.movement, movementCooldownSeconds: worker.movementCooldownSeconds,
           cooldownSeconds: worker.cooldownSeconds,
           cooldownUntilTick: 0, moveTarget: null, attackMoveTarget: null, carriedWood: 0, carriedStone: 0,
-          damage: worker.damage, range: worker.range,
+          damage: worker.damage, range: worker.range, stance: defaultStance('worker'),
         });
       });
       this.nextUnitSequence.set(`${team}-worker`, start.workers.length + 1);
@@ -112,7 +119,7 @@ export class EntityStore {
       hp: config.hp, maxHp: config.hp, vision: config.vision, movement: config.movement,
       movementCooldownSeconds: config.movementCooldownSeconds,
       cooldownSeconds: config.cooldownSeconds, cooldownUntilTick: 0, moveTarget: null, attackMoveTarget: null, carriedWood: 0, carriedStone: 0,
-      damage: config.damage, range: config.range,
+      damage: config.damage, range: config.range, stance: defaultStance(kind),
     };
     this.add(unit);
     this.nextUnitSequence.set(counterKey, next + 1);
