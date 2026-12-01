@@ -73,7 +73,6 @@ export class VillageSystem {
   constructor(
     private readonly entities: EntityStore,
     private readonly teams: TeamStock,
-    private readonly onIncome: (team: Team, coins: number, wood: number, stone: number) => void,
     private readonly onLevy: (unit: UnitEntity) => void,
   ) {}
 
@@ -155,6 +154,7 @@ export class VillageSystem {
     state.nextLevyTick = tick;
   }
 
+  /** The simulation counts what this pays into the match statistics, with the rest of the income. */
   update(tick: number): void {
     for (const state of this.states.values()) {
       const village = this.entities.get(state.id);
@@ -167,7 +167,6 @@ export class VillageSystem {
         this.teams[team].coins += offer.income.coins;
         this.teams[team].wood += offer.income.wood;
         this.teams[team].stone += offer.income.stone;
-        this.onIncome(team, offer.income.coins, offer.income.wood, offer.income.stone);
         continue;
       }
       for (const id of [...state.levy]) if (!this.entities.get(id)) state.levy.delete(id);

@@ -83,7 +83,6 @@ export class Simulation {
   });
   readonly villages = new VillageSystem(
     this.entities, this.teams,
-    (team, coins, wood, stone) => this.stats.collected(team, coins, wood, stone),
     (unit) => {
       this.fog.update();
       const base = this.entities.get(`${unit.team}-base`);
