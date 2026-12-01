@@ -55,10 +55,8 @@ export class RaceAbilitySystem {
       this.startChannel(hypnotist, target, tick);
       return { accepted: true };
     }
-    // Still recovering from its last step: it sets off as soon as it can.
-    const resting = tick < hypnotist.cooldownUntilTick;
-    if (!resting && !this.host.approach(hypnotist, target, config.range, tick)) return { accepted: false, reason: 'no-path' };
-    this.pursuits.set(hypnotist.id, { targetId: target.id, nextPathTick: resting ? tick : tick + REPATH_TICKS });
+    if (!this.host.approach(hypnotist, target, config.range, tick)) return { accepted: false, reason: 'no-path' };
+    this.pursuits.set(hypnotist.id, { targetId: target.id, nextPathTick: tick + REPATH_TICKS });
     return { accepted: true };
   }
 
@@ -154,8 +152,7 @@ export class RaceAbilitySystem {
         this.startChannel(hypnotist, target, tick);
         continue;
       }
-      const resting = !hypnotist.moveTarget && tick < hypnotist.cooldownUntilTick;
-      if (resting || tick < pursuit.nextPathTick) continue;
+      if (tick < pursuit.nextPathTick) continue;
       pursuit.nextPathTick = tick + REPATH_TICKS;
       const goal = hypnotist.moveTarget;
       if (goal && Math.hypot(target.x - goal[0], target.y - goal[1]) <= range) continue;
