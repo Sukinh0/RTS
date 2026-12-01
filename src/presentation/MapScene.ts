@@ -1330,6 +1330,9 @@ export class MapScene extends Phaser.Scene {
       { id: '#sb-spawn-scout', kind: 'scout' },
       { id: '#sb-spawn-builder', kind: 'builder' },
       { id: '#sb-spawn-worker', kind: 'worker' },
+      { id: '#sb-spawn-ambusher', kind: 'ambusher' },
+      { id: '#sb-spawn-hypnotist', kind: 'hypnotist' },
+      { id: '#sb-spawn-strategist', kind: 'strategist' },
     ];
     for (const { id, kind } of unitSpawns) {
       document.querySelector(id)?.addEventListener('click', () => {
@@ -2087,6 +2090,35 @@ export class MapScene extends Phaser.Scene {
     graphics.fillStyle(0xffd75e, 1).fillCircle(x, y, 3.2);
   }
 
+  /**
+   * The villagers raising a village work. Only a picture: they take no room, cannot be hit and
+   * leave when the work is done.
+   */
+  private drawVillageBuilders(graphics: Phaser.GameObjects.Graphics, works: BuildingEntity): void {
+    const left = works.x * CELL_SIZE;
+    const right = (works.x + works.width) * CELL_SIZE;
+    const ground = (works.y + works.height) * CELL_SIZE;
+    const spots = [
+      { x: left - 3, y: ground - 2, facing: 1 },
+      { x: right + 3, y: ground - 6, facing: -1 },
+      { x: (left + right) / 2 + 3, y: ground + 5, facing: -1 },
+    ];
+    spots.forEach(({ x, y, facing }, index) => {
+      // Each one swings at its own pace, driven by the match clock.
+      const swing = Math.abs(Math.sin(this.simulation.clock.ticks / 5 + index * 1.3));
+      graphics.fillStyle(0x1c120b, 0.35).fillEllipse(x, y + 1, 9, 3);
+      graphics.fillStyle(0x4a2f1b, 1).fillRect(x - 3, y - 7, 6, 7);
+      graphics.fillStyle(0x9c6b3f, 1).fillRect(x - 2, y - 6, 4, 5);
+      graphics.fillStyle(0xf0c9a0, 1).fillCircle(x, y - 9.5, 2.6);
+      graphics.fillStyle(0xd9a441, 1).fillRect(x - 3.5, y - 12.5, 7, 2);
+      const handX = x + facing * 3;
+      const headX = handX + facing * (2 + 4 * swing);
+      const headY = y - 11 + 7 * swing;
+      graphics.lineStyle(1.4, 0x6b4a2a, 1).lineBetween(handX, y - 5, headX, headY);
+      graphics.fillStyle(0xcfd6dc, 1).fillRect(headX - 2, headY - 1.5, 4, 3);
+    });
+  }
+
   private drawEntities(): void {
     const graphics = this.entityGraphics;
     graphics.clear();
@@ -2158,6 +2190,7 @@ export class MapScene extends Phaser.Scene {
             entity.x * CELL_SIZE + 3, entity.y * CELL_SIZE + 3,
             (entity.width * CELL_SIZE - 6) * pct, 3,
           );
+          if (entity.outpost) this.drawVillageBuilders(graphics, entity);
         } else {
           if (!sprite) graphics.lineStyle(2, color, 1).strokeRect(
             entity.x * CELL_SIZE + 2, entity.y * CELL_SIZE + 2,
