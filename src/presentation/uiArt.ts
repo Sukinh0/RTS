@@ -7,6 +7,7 @@ const UI_ART: Record<string, string> = {
 
 /** Aplica a arte de interface respeitando o subcaminho da publicação (ex.: `/RTS/`). */
 export function applyUiArtVariables(style: Pick<CSSStyleDeclaration, 'setProperty'>, base: string): void {
+  style.setProperty('--menu-cloud', `url("${encodeURI(`${base}assets/tiny-swords/Terrain/Decorations/Clouds/Clouds_01.png`)}")`);
   for (const [name, file] of Object.entries(UI_ART)) {
     style.setProperty(name, `url("${encodeURI(`${base}assets/tiny-swords/UI Elements/UI Elements/${file}`)}")`);
   }

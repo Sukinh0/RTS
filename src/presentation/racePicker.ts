@@ -1,36 +1,45 @@
+import { raceEmblem } from './raceEmblems';
 import { parseRace, RACE_CONFIG, RACE_NAMES, RACES, type Race } from '../core/races/races';
 
 const percent = (ratio: number) => `${Math.round(ratio * 100)}%`;
 
 export interface RaceSheet {
-  motto: string;
-  bonus: string;
-  /** Unique unit: its name, what it does and the HUD art it borrows. */
+  /** Epithet from the lore compendium. */
+  epithet: string;
+  /** The race bonus as figures, each beside an icon of the pack. */
+  stats: { icon: string; glyph: string; value: string; label: string }[];
   unit: { kind: 'ambusher' | 'hypnotist' | 'strategist'; name: string; text: string };
-  villages: string;
+  /** What a village gives: the colonised name and the allied name. */
+  villages: { name: string; text: string }[];
 }
+
+const signed = (ratio: number) => `${ratio >= 0 ? '+' : '−'}${percent(Math.abs(ratio))}`;
 
 /** What the player compares before choosing; percentages come from config/races.v1.json. */
 export const RACE_SHEETS: Record<Race, RaceSheet> = {
   raffitz: {
-    motto: 'Economia',
-    bonus: `Mineram e coletam ${percent(RACE_CONFIG.raffitz.economyMultiplier - 1)} mais rápido.`,
-    unit: { kind: 'ambusher', name: 'Emboscador', text: 'Parado, se esconde; o primeiro golpe dá dano dobrado.' },
-    villages: 'Escavação rende mais; Bando entrega mais tropas.',
+    epithet: 'Herdeiros da sobrevivência',
+    stats: [{ icon: 'gold', glyph: '✦', value: signed(RACE_CONFIG.raffitz.economyMultiplier - 1), label: 'coleta e mina' }],
+    unit: { kind: 'ambusher', name: 'Emboscador', text: 'Se esconde e golpeia em dobro' },
+    villages: [{ name: 'Escavação', text: 'mais renda' }, { name: 'Bando', text: 'mais tropas' }],
   },
   tengui: {
-    motto: 'Elite',
-    bonus: `Tropas com ${percent(RACE_CONFIG.tengui.hpMultiplier - 1)} mais vida e `
-      + `${percent(RACE_CONFIG.tengui.costMultiplier - 1)} mais caras.`,
-    unit: { kind: 'hypnotist', name: 'Hipnotizador', text: 'Não ataca; toma um inimigo para sempre.' },
-    villages: 'Santuário cura em área, sem renda; Discípulos são poucos e fortes.',
+    epithet: 'Exilados da paz',
+    stats: [
+      { icon: 'shield', glyph: '♥', value: signed(RACE_CONFIG.tengui.hpMultiplier - 1), label: 'vida das tropas' },
+      { icon: 'gold', glyph: '✦', value: signed(RACE_CONFIG.tengui.costMultiplier - 1), label: 'custo das tropas' },
+    ],
+    unit: { kind: 'hypnotist', name: 'Hipnotizador', text: 'Toma um inimigo para sempre' },
+    villages: [{ name: 'Santuário', text: 'cura em área' }, { name: 'Discípulos', text: 'poucos e fortes' }],
   },
   puggnas: {
-    motto: 'Território',
-    bonus: `Construções ${percent(1 - RACE_CONFIG.puggnas.buildingCostMultiplier)} mais baratas e com `
-      + `${percent(RACE_CONFIG.puggnas.buildingVisionMultiplier - 1)} mais visão.`,
-    unit: { kind: 'strategist', name: 'Estrategista', text: 'Não ataca; aliados próximos atacam mais rápido.' },
-    villages: 'Tributo rende mais ouro; Vassalos enxergam mais longe.',
+    epithet: 'Arquitetos da guerra',
+    stats: [
+      { icon: 'hammer', glyph: '⚒', value: signed(RACE_CONFIG.puggnas.buildingCostMultiplier - 1), label: 'custo das obras' },
+      { icon: 'info', glyph: '◉', value: signed(RACE_CONFIG.puggnas.buildingVisionMultiplier - 1), label: 'visão das obras' },
+    ],
+    unit: { kind: 'strategist', name: 'Estrategista', text: 'Aliados próximos atacam mais rápido' },
+    villages: [{ name: 'Tributo', text: 'mais ouro' }, { name: 'Vassalos', text: 'veem mais longe' }],
   },
 };
 
@@ -47,7 +56,7 @@ export function shouldAskRace(search: string, automated: boolean): boolean {
 }
 
 /** Covers the match until the player picks a race. */
-export function openRacePicker(onPick: (race: Race | null) => void): () => void {
+export function openRacePicker(onPick: (race: Race | null) => void, onBack?: () => void): () => void {
   const overlay = document.createElement('section');
   overlay.id = 'race-picker';
   overlay.setAttribute('role', 'dialog');
@@ -81,25 +90,47 @@ export function openRacePicker(onPick: (race: Race | null) => void): () => void 
     const button = option(list, race, 'race-option');
     button.dataset.race = race;
     const banner = add(button, 'span', 'race-banner');
+    banner.append(raceEmblem(race));
     add(banner, 'strong', 'race-name', RACE_NAMES[race]);
-    add(banner, 'span', 'race-motto', sheet.motto);
-    const portrait = add(button, 'span', 'race-portrait');
+    add(banner, 'span', 'race-motto', sheet.epithet);
+    const stats = add(button, 'span', 'race-stats');
+    for (const stat of sheet.stats) {
+      const item = add(stats, 'span', 'race-stat');
+      const icon = add(item, 'span', 'race-icon');
+      icon.setAttribute('aria-hidden', 'true');
+      icon.dataset.glyph = stat.glyph;
+      icon.style.setProperty('--art', `var(--art-${stat.icon})`);
+      add(item, 'strong', 'race-value', stat.value);
+      add(item, 'span', 'race-label', stat.label);
+    }
+    const unit = add(button, 'span', 'race-unit');
+    const portrait = add(unit, 'span', 'race-icon race-portrait');
     portrait.setAttribute('aria-hidden', 'true');
-    portrait.dataset.glyph = RACE_NAMES[race].charAt(0);
+    portrait.dataset.glyph = sheet.unit.name.charAt(0);
     // hudArt.ts publishes this variable when the pack is installed.
     portrait.style.setProperty('--art', `var(--art-blue-${sheet.unit.kind})`);
-    for (const [heading, text] of [
-      ['Bônus', sheet.bonus],
-      [`Unidade única: ${sheet.unit.name}`, sheet.unit.text],
-      ['Vilas', sheet.villages],
-    ]) {
-      const block = add(button, 'span', 'race-block');
-      add(block, 'span', 'race-heading', heading);
-      add(block, 'span', 'race-text', text);
+    const about = add(unit, 'span', 'race-unit-text');
+    add(about, 'span', 'race-heading', sheet.unit.name);
+    add(about, 'span', 'race-text', sheet.unit.text);
+    const villages = add(button, 'span', 'race-villages');
+    for (const village of sheet.villages) {
+      const chip = add(villages, 'span', 'race-chip');
+      add(chip, 'strong', 'race-chip-name', village.name);
+      add(chip, 'span', 'race-chip-text', village.text);
     }
     add(button, 'span', 'race-choose', `Jogar de ${RACE_NAMES[race]}`);
   }
-  option(card, null, 'race-none').textContent = 'Jogar sem raça (o jogo como era antes)';
+  const footer = add(card, 'div', 'race-footer');
+  if (onBack) {
+    const back = add(footer, 'button', 'race-none', '← Menu');
+    back.type = 'button';
+    back.id = 'btn-race-back';
+    back.addEventListener('click', () => {
+      overlay.remove();
+      onBack();
+    });
+  }
+  option(footer, null, 'race-none').textContent = 'Jogar sem raça (o jogo como era antes)';
   overlay.append(card);
   document.body.append(overlay);
   return () => overlay.remove();

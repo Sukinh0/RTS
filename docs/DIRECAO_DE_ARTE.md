@@ -22,28 +22,31 @@ Regras de jogo, IA, treino, geração de mapa e balanceamento pertencem a outras
 
 ## Raças
 
-Mecânicas em [RACAS.md](RACAS.md). As cores abaixo são uma **proposta** e evitam as cores de time
-(amarelo e vermelho). A cor da raça identifica menus e marcadores, nunca o time.
+Mecânicas em [RACAS.md](RACAS.md). A aparência segue o compêndio de lore do projeto (Cânone V1, mantido
+fora do repositório). A cor da raça identifica menus e marcadores, nunca o time.
+Emblemas originais em `src/presentation/raceEmblems.ts`.
 
-| Raça | Papel | Cor | Direção para as variações de arte (proposta) |
-| --- | --- | --- | --- |
-| Raffitz | Economia | `#9a501f` cobre | ferramentas, escavação, capuz no Emboscador |
-| Tengui | Elite | `#644488` violeta | santuário próprio, aura, manto no Hipnotizador |
-| Puggnas | Território | `#44693a` verde | estandartes, torres de vigia, chapéu no Estrategista |
+| Raça | Cor | Aparência no compêndio | Emblema | Direção para as unidades (proposta) |
+| --- | --- | --- | --- | --- |
+| Raffitz | `#9a501f` cobre | ~1,50 m, corcunda, focinho de rato, presas Orc, óculos contra a luz, marcas de piche e cinzas, armas tortas | rato com presas e óculos | Emboscador: baixo, óculos, marcas escuras, adaga torta |
+| Tengui | `#644488` violeta | humanoides com pelos, orelhas e cauda de lobo, mantos leves; hipnose só em alguns | seis caudas de Rama e a lua | Hipnotizador: manto, orelhas e cauda, olhos acesos |
+| Puggnas | `#44693a` verde | humanos loiros, pele bronzeada, olhos verdes; força estratégica | olho verde com ampulheta | Estrategista: cabelo loiro, estandarte ou mapa, sem arma pesada |
 
-O compêndio de lore das raças não está no repositório; a aparência definitiva depende dele.
+Pontos que o compêndio deixa em aberto (significado das marcas, ancestralidade divina, destino de
+Rama) não viram afirmação em arte nem em texto do jogo.
 
-## Lacunas, em ordem sugerida
+## Fluxo de telas
 
-1. **Tela de escolha de raça** — refeita nesta branch.
-2. **Unidades únicas:** reaproveitam folhas de outras unidades, com marcadores desenhados por código.
+Menu principal (`mainMenu.ts`) → escolha de raça (`racePicker.ts`) → partida. Navegador automatizado
+e `?raca=` pulam as duas telas; `?escolher` as força. "Jogar novamente" recarrega e volta ao menu.
+
+## Lacunas, em ordem combinada
+
+1. **Unidades únicas:** reaproveitam folhas de outras unidades, com marcadores desenhados por código.
    Gerar variações por script, com silhueta e detalhes próprios.
-3. **Vilas:** são uma casa ampliada (cinza se neutra). Falta compor vila, santuário e estado
-   (neutra, colonizada, aliada).
-4. **Mina de vila:** casa tingida de amarelo. **Barricada:** composta de um tronco.
-5. **Obras de melhoria:** o intervalo entre pagamento e obra não tem desenho.
-6. **Menu inicial:** não existe (a partida abre direto na escolha de raça).
-7. **Interface em telas estreitas** e tela de resultado no mesmo padrão do HUD.
+2. **Vilas e santuário:** a vila é uma casa ampliada (cinza se neutra). Falta compor vila, santuário e
+   estado (neutra, colonizada, aliada).
+3. **Depois:** mina de vila, barricada, desenho das obras de melhoria e tela de resultado.
 
 ## Convivência com outras frentes
 

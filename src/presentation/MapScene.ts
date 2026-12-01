@@ -17,6 +17,7 @@ import { BarricadeTopology } from './BarricadeTopology';
 import { registerBarricadeTextures } from './BarricadeVisuals';
 import { TooltipManager } from './TooltipManager';
 import { resolveMatchSeed } from './matchSeed';
+import { openMainMenu } from './mainMenu';
 import { openRacePicker, shouldAskRace, wantedRace } from './racePicker';
 import { buildingCost, buildingSight, raceOf, RACE_CONFIG, RACE_NAMES, unitCost, unitMaxHp, uniqueUnitOf, type Race } from '../core/races/races';
 import type { UpgradeKind } from '../core/races/VillageUpgradeSystem';
@@ -386,8 +387,13 @@ export class MapScene extends Phaser.Scene {
       return;
     }
     this.simulation.gameSpeed = 0;
-    const close = openRacePicker(pick);
-    this.events.once('shutdown', close);
+    let close = () => {};
+    const askRace = () => { close = openRacePicker(pick, showMenu); };
+    const showMenu = () => {
+      close = openMainMenu(askRace);
+    };
+    showMenu();
+    this.events.once('shutdown', () => close());
   }
 
   private showOpponentBadge(text: string): void {

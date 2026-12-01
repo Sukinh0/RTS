@@ -1446,17 +1446,30 @@ html:not(.has-hud-art) .cost::before { content: attr(data-glyph); width: auto; h
 #race-picker .race-option[data-race="puggnas"] { --accent: #44693a; }
 #race-picker .race-option:hover, #race-picker .race-option:focus-visible { transform: translateY(-3px); box-shadow: 0 0 0 3px var(--accent), 0 8px 18px #1b100acc; }
 #race-picker .race-option:focus-visible { outline: 3px solid #ffe8ad; outline-offset: 4px; }
-#race-picker .race-banner { display: grid; padding: 8px; background: var(--accent); color: #fff6dc; }
+#race-picker .race-banner { display: grid; justify-items: center; padding: 10px 8px 8px; background: var(--accent); color: #fff6dc; }
+.race-emblem { display: block; width: 92px; height: 92px; filter: drop-shadow(0 3px 2px #0006); }
+.race-emblem svg { display: block; width: 100%; height: 100%; }
 #race-picker .race-name { font: 700 22px/1.2 Georgia, serif; }
-#race-picker .race-motto { font-size: 11px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
-#race-picker .race-portrait { position: relative; align-self: center; width: 78px; height: 78px; border: 3px solid var(--accent); border-radius: 50%; background: #d8c497; }
-#race-picker .race-portrait::after { content: ''; position: absolute; inset: 8px; background: var(--art) center / contain no-repeat; image-rendering: pixelated; }
-html:not(.has-hud-art) #race-picker .race-portrait::after { content: attr(data-glyph); display: grid; place-items: center; background: none; color: var(--accent); font: 700 34px Georgia, serif; }
-#race-picker .race-block { display: grid; gap: 2px; padding: 0 12px; }
-#race-picker .race-heading { color: var(--accent); font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
-#race-picker .race-text { font-size: 13px; line-height: 1.4; }
+#race-picker .race-motto { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; opacity: .9; }
+#race-picker .race-stats { display: flex; justify-content: center; gap: 8px; padding: 0 10px; }
+#race-picker .race-stat { display: grid; flex: 1; justify-items: center; max-width: 130px; }
+#race-picker .race-icon { position: relative; display: block; width: 26px; height: 26px; }
+#race-picker .race-icon::after { content: ''; position: absolute; inset: 0; background: var(--art) center / contain no-repeat; image-rendering: pixelated; }
+html:not(.has-hud-art) #race-picker .race-icon::after { content: attr(data-glyph); display: grid; place-items: center; background: none; color: var(--accent); font: 700 20px Georgia, serif; }
+#race-picker .race-value { color: var(--accent); font: 700 26px/1.15 Georgia, serif; }
+#race-picker .race-label { font-size: 11px; }
+#race-picker .race-unit { display: flex; align-items: center; gap: 10px; margin: 0 12px; padding: 8px; border: 1px solid #b99b68; border-radius: 6px; background: #dcc796; text-align: left; }
+#race-picker .race-portrait { flex: 0 0 46px; width: 46px; height: 46px; }
+#race-picker .race-unit-text { display: grid; gap: 1px; }
+#race-picker .race-heading { color: var(--accent); font-size: 12px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+#race-picker .race-text { font-size: 12px; line-height: 1.3; }
+#race-picker .race-villages { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 12px; }
+#race-picker .race-chip { display: grid; padding: 5px; border: 1px dashed var(--accent); border-radius: 6px; }
+#race-picker .race-chip-name { color: var(--accent); font-size: 12px; }
+#race-picker .race-chip-text { font-size: 11px; }
 #race-picker .race-choose { margin: auto 12px 0; padding: 8px; border-radius: 5px; background: var(--accent); color: #fff6dc; font-size: 13px; font-weight: 700; }
-#race-picker .race-none { justify-self: center; padding: 7px 14px; border: 2px solid #c9a06a; border-radius: 6px; background: var(--timber-dark); color: #f2e0bd; font-size: 12px; }
+#race-picker .race-footer { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+#race-picker .race-none { padding: 7px 14px; border: 2px solid #c9a06a; border-radius: 6px; background: var(--timber-dark); color: #f2e0bd; font-size: 12px; }
 #race-picker .race-none:hover, #race-picker .race-none:focus-visible { background: #55382a; }
 @media (max-width: 720px) { #race-picker .race-list { grid-template-columns: minmax(0, 1fr); } }
 @media (prefers-reduced-motion: reduce) { #race-picker .race-option { transition: none; } }
@@ -1467,3 +1480,52 @@ html:not(.has-hud-art) #race-picker .race-portrait::after { content: attr(data-g
 #hud #action-bar .stance-buttons kbd { opacity: .75; font-size: 9px; }
 #hud #action-bar .stance-buttons button.active { outline: 2px solid #b4741f; outline-offset: -2px; }
 @media (max-height: 760px) { #hud #action-bar .stance-buttons button { height: 20px; font-size: 10px; } }
+
+/* Main menu: shown over the paused match, before the race choice. */
+#main-menu { --art: none; position: fixed; inset: 0; z-index: 110; overflow: hidden; background: linear-gradient(180deg, #6bbfc4 0%, #b7e0cf 55%, #4a9d98 55%, #2f6f74 100%); }
+#main-menu .menu-scenery { position: absolute; inset: 0; pointer-events: none; }
+#main-menu .menu-cloud { position: absolute; width: 360px; height: 160px; background: var(--menu-cloud, none) center / contain no-repeat; image-rendering: pixelated; opacity: .9; animation: menu-drift 40s ease-in-out infinite alternate; }
+#main-menu .menu-cloud.menu-one { top: 6%; left: 4%; }
+#main-menu .menu-cloud.menu-two { top: 18%; right: 3%; animation-delay: -20s; }
+#main-menu .menu-ground { position: absolute; right: -6%; bottom: -12%; left: -6%; height: 34%; border-top: 8px solid #3f6b45; border-radius: 50% 50% 0 0 / 40% 40% 0 0; background: #6aa85a; }
+#main-menu .menu-piece { position: absolute; bottom: 13%; background: var(--art) bottom center / contain no-repeat; image-rendering: pixelated; }
+#main-menu .menu-blue-base { left: 6%; width: 20vw; height: 24vh; }
+#main-menu .menu-blue-tower { left: 1%; width: 8vw; height: 26vh; }
+#main-menu .menu-red-base { right: 6%; width: 20vw; height: 24vh; }
+#main-menu .menu-red-tower { right: 1%; width: 8vw; height: 26vh; }
+#main-menu .menu-blue-soldier { bottom: 5%; left: 24%; width: 7vw; height: 12vh; }
+#main-menu .menu-blue-archer { bottom: 9%; left: 19%; width: 6vw; height: 11vh; }
+#main-menu .menu-red-soldier { bottom: 5%; right: 24%; width: 7vw; height: 12vh; transform: scaleX(-1); }
+#main-menu .menu-stage { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; overflow: auto; padding: 20px 16px; }
+#main-menu .menu-stage > :first-child { margin-top: auto; }
+#main-menu .menu-stage > :last-child { margin-bottom: auto; }
+#main-menu .menu-title { flex: none; text-align: center; }
+#main-menu .menu-title h1 { margin: 0; padding: 0 56px; border: 4px solid var(--timber-dark); border-radius: 10px; background: repeating-linear-gradient(180deg, #754c34 0 22px, #6b442f 22px 24px); box-shadow: inset 0 3px 0 #b98a5c, 0 8px 20px #0006; color: #ffe8ad; font: 700 clamp(48px, 11vh, 84px)/1.25 Georgia, serif; letter-spacing: .12em; text-shadow: 0 4px 0 var(--timber-dark); }
+#main-menu .menu-title p { margin: 10px 0 0; padding: 4px 14px; border: 2px solid var(--timber-dark); border-radius: 4px; background: var(--parchment); color: var(--ink); font: 700 14px Georgia, serif; }
+#main-menu .menu-emblems { display: flex; flex: none; gap: 18px; margin: 14px 0; }
+#main-menu .menu-emblems .race-emblem { width: clamp(52px, 10vh, 76px); height: clamp(52px, 10vh, 76px); }
+#main-menu .menu-actions { display: grid; flex: none; gap: 8px; width: min(260px, 100%); }
+#main-menu .menu-button { flex: none; padding: 9px 16px; border: 3px solid var(--timber-dark); border-radius: 8px; background: var(--parchment); box-shadow: inset 0 -4px 0 #b99b68, 0 4px 10px #0005; color: var(--ink); font: 700 16px Georgia, serif; cursor: var(--cursor-pointer, pointer); }
+#main-menu .menu-primary { padding: 13px 16px; background: #a8442f; box-shadow: inset 0 -5px 0 #75291c, 0 4px 10px #0005; color: #fff3d0; font-size: 24px; }
+#main-menu .menu-button:hover { filter: brightness(1.09); }
+#main-menu .menu-button:focus-visible { outline: 3px solid #fff3a8; outline-offset: 2px; }
+#main-menu .menu-panel { box-sizing: border-box; display: grid; flex: none; justify-items: center; gap: 12px; width: min(880px, 100%); padding: 18px; border: 4px solid var(--timber-dark); border-radius: 10px; background: var(--parchment); box-shadow: 0 14px 40px #0008; color: var(--ink); }
+#main-menu .menu-panel h2 { margin: 0; color: var(--ink); font: 700 26px Georgia, serif; }
+#main-menu .menu-races { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+#main-menu .menu-race { --accent: #9a501f; display: grid; align-content: start; justify-items: center; gap: 6px; padding: 10px; border: 2px solid var(--accent); border-radius: 8px; text-align: center; }
+#main-menu .menu-race[data-race="tengui"] { --accent: #644488; }
+#main-menu .menu-race[data-race="puggnas"] { --accent: #44693a; }
+#main-menu .menu-race .race-emblem { width: 80px; height: 80px; }
+#main-menu .menu-race h3 { margin: 0; color: var(--accent); font: 700 20px Georgia, serif; }
+#main-menu .menu-race p { margin: 0; font-size: 13px; line-height: 1.45; }
+#main-menu .menu-race .menu-epithet { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+#main-menu .menu-race .menu-question { color: var(--accent); font: italic 700 13px/1.4 Georgia, serif; }
+#main-menu .menu-list { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; margin: 0; font-size: 14px; }
+#main-menu .menu-list dt { font-weight: 800; }
+#main-menu .menu-list dd { margin: 0; }
+@keyframes menu-drift { to { transform: translateX(60px); } }
+@media (max-width: 720px) {
+  #main-menu .menu-races { grid-template-columns: minmax(0, 1fr); }
+  #main-menu .menu-piece { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { #main-menu .menu-cloud { animation: none; } }
