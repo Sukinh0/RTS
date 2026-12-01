@@ -35,7 +35,7 @@ import {
 } from '../core/formations/FormationGeometry';
 import { computeLineCells } from '../core/construction/LineGeometry';
 import {
-  availableUnitKey, BUILDING_VISUALS, buildingKey, FX_LIMITS, FX_VISUALS, frameCount,
+  availableUnitKey, registerUnitVariants, variantKey, BUILDING_VISUALS, buildingKey, FX_LIMITS, FX_VISUALS, frameCount,
   preloadTinySwords, RESOURCE_VISUALS, UNIT_VISUALS, WORLD_LAYER_DEPTHS,
   WORLD_VISUAL_METRICS, ySortedWorldDepth, barricadeTextureKey, builderUnitSheetKey, type UnitVisualState,
 } from './VisualRegistry';
@@ -426,6 +426,7 @@ export class MapScene extends Phaser.Scene {
     const worldHeight = this.map.height * CELL_SIZE;
     this.cameras.main.setBackgroundColor('#47aaa7');
     registerBarricadeTextures(this);
+    registerUnitVariants(this);
     this.cameras.main.setBounds(0, 0, worldWidth, worldHeight);
     this.cameras.main.setZoom(Math.max(START_ZOOM, this.getMapCoverZoom()));
     const [baseX, baseY] = this.map.definition.teamStarts.blue.base;
@@ -2010,13 +2011,18 @@ export class MapScene extends Phaser.Scene {
   private drawUniqueUnit(graphics: Phaser.GameObjects.Graphics, unit: UnitEntity, position: { x: number; y: number }): void {
     const x = (position.x + 0.5) * CELL_SIZE;
     const top = (position.y + 1) * CELL_SIZE - UNIT_VISUALS[unit.kind].visibleHeight - 6;
+    // The code badges only stand in when the pack's art is missing.
+    const painted = this.textures.exists(variantKey(unit.team, unit.kind, 'idle'));
     if (unit.kind === 'ambusher') {
+      if (painted) return;
       graphics.fillStyle(0x15172b, 1).fillTriangle(x - 4, top, x, top - 4, x + 4, top);
       graphics.fillTriangle(x - 4, top, x, top + 4, x + 4, top);
       graphics.fillStyle(0xff5d5d, 1).fillCircle(x, top, 1.3);
     } else if (unit.kind === 'hypnotist') {
-      graphics.lineStyle(1.2, UNIT_COLORS.hypnotist, 1).strokeCircle(x, top, 4);
-      graphics.fillStyle(UNIT_COLORS.hypnotist, 1).fillCircle(x, top, 1.6);
+      if (!painted) {
+        graphics.lineStyle(1.2, UNIT_COLORS.hypnotist, 1).strokeCircle(x, top, 4);
+        graphics.fillStyle(UNIT_COLORS.hypnotist, 1).fillCircle(x, top, 1.6);
+      }
       const channel = this.simulation.abilities.channelOf(unit.id, this.simulation.clock.ticks);
       const target = channel ? this.simulation.entities.get(channel.targetId) : null;
       if (channel && target && this.visualFog.isEntityVisible(target)) {
@@ -2029,8 +2035,10 @@ export class MapScene extends Phaser.Scene {
         graphics.arc(tx, ty, 8, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * channel.progress).strokePath();
       }
     } else if (unit.kind === 'strategist') {
-      graphics.lineStyle(1, 0x5a4310, 1).lineBetween(x - 3, top - 4, x - 3, top + 4);
-      graphics.fillStyle(UNIT_COLORS.strategist, 1).fillTriangle(x - 3, top - 4, x + 5, top - 1.5, x - 3, top + 1);
+      if (!painted) {
+        graphics.lineStyle(1, 0x5a4310, 1).lineBetween(x - 3, top - 4, x - 3, top + 4);
+        graphics.fillStyle(UNIT_COLORS.strategist, 1).fillTriangle(x - 3, top - 4, x + 5, top - 1.5, x - 3, top + 1);
+      }
       if (unit.team === 'blue') {
         graphics.lineStyle(1, UNIT_COLORS.strategist, 0.28)
           .strokeCircle(x, (position.y + 0.5) * CELL_SIZE, RACE_CONFIG.units.strategist.auraRadius * CELL_SIZE);

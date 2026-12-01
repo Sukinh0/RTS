@@ -9,6 +9,7 @@ function warnMissingAsset(message: string): void {
 }
 import type { BuildingKind, UnitKind } from '../core/entities/EntityStore';
 import type { Owner, Team } from '../map/MapGrid';
+import { isUniqueKind, paintedSheet, UNIQUE_KINDS } from './unitVariants';
 
 // Tiny Swords is a presentation set. Neither its frame count nor its size affects the simulation.
 export type UnitVisualState = 'idle' | 'move' | 'attack' | 'guard' | 'gatherWood'
@@ -92,16 +93,16 @@ export const UNIT_VISUALS: Record<UnitKind, UnitVisualDefinition> = {
     guard: { file: 'Warrior_Guard', frames: 6 },
     attack: { file: 'Warrior_Attack2', frames: 4 },
   } },
-  // The unique units borrow existing sheets; the scene tints them and draws a badge over each.
-  ambusher: { family: 'Warrior', frameDisplaySize: 35, visibleWidth: 14, visibleHeight: 16.2, originY: 0.714, states: {
-    idle: { file: 'Warrior_Idle', frames: 8 }, move: { file: 'Warrior_Run', frames: 6 },
-    attack: { file: 'Warrior_Attack1', frames: 4 },
+  // The unique units start from pack sheets and are repainted at load time (unitVariants.ts).
+  ambusher: { family: 'Pawn', frameDisplaySize: 41, visibleWidth: 13, visibleHeight: 16.2, originY: 0.703, states: {
+    idle: { file: 'Pawn_Idle Knife', frames: 8 }, move: { file: 'Pawn_Run Knife', frames: 6 },
+    attack: { file: 'Pawn_Interact Knife', frames: 4 },
   } },
-  hypnotist: { family: 'Pawn', frameDisplaySize: 45, visibleWidth: 12.6, visibleHeight: 17.4, originY: 0.703, states: {
+  hypnotist: { family: 'Monk', frameDisplaySize: 45, visibleWidth: 14, visibleHeight: 18.8, originY: 0.698, states: {
+    idle: { file: 'Idle', frames: 6 }, move: { file: 'Run', frames: 4 },
+  } },
+  strategist: { family: 'Pawn', frameDisplaySize: 45, visibleWidth: 13, visibleHeight: 18, originY: 0.703, states: {
     idle: { file: 'Pawn_Idle', frames: 8 }, move: { file: 'Pawn_Run', frames: 6 },
-  } },
-  strategist: { family: 'Warrior', frameDisplaySize: 40, visibleWidth: 16, visibleHeight: 18.6, originY: 0.714, states: {
-    idle: { file: 'Warrior_Guard', frames: 6 }, move: { file: 'Warrior_Run', frames: 6 },
   } },
   // Foot scout: the Lancer's spear creates a distinct exploration silhouette without implying magic or a mount.
   // Unlike the other units, its sheets use 320 px frames, with the feet at y=198.
@@ -331,7 +332,33 @@ export function frameCount(kind: UnitKind, state: UnitVisualState): number {
   return UNIT_VISUALS[kind].states[state]?.frames ?? UNIT_VISUALS[kind].states.idle?.frames ?? 1;
 }
 
+/** Repaints the unique units' sheets into their own textures, once the pack has loaded. */
+export function registerUnitVariants(scene: Phaser.Scene): void {
+  for (const team of ['blue', 'red'] as const) {
+    for (const kind of UNIQUE_KINDS) {
+      for (const [state, sheet] of Object.entries(UNIT_VISUALS[kind].states) as [UnitVisualState, Sheet][]) {
+        const base = unitSheetKey(team, kind, state);
+        const target = variantKey(team, kind, state);
+        if (scene.textures.exists(target) || !scene.textures.exists(base)) continue;
+        const size = sheet.frameSize ?? 192;
+        const source = scene.textures.get(base).getSourceImage() as HTMLImageElement;
+        const texture = scene.textures.addCanvas(target, paintedSheet(kind, source, size));
+        for (let frame = 0; texture && frame < sheet.frames; frame += 1) texture.add(frame, 0, frame * size, 0, size, size);
+      }
+    }
+  }
+}
+
+export function variantKey(team: Team, kind: UnitKind, state: UnitVisualState): string {
+  return `${unitSheetKey(team, kind, state)}-${kind}`;
+}
+
 export function availableUnitKey(scene: Phaser.Scene, team: Team, kind: UnitKind, state: UnitVisualState): string | null {
+  if (isUniqueKind(kind)) {
+    for (const key of [variantKey(team, kind, state), variantKey(team, kind, 'idle')]) {
+      if (scene.textures.exists(key)) return key;
+    }
+  }
   const requested = unitSheetKey(team, kind, state);
   if (scene.textures.exists(requested)) return requested;
   const fallback = unitSheetKey(team, kind, 'idle');

@@ -40,13 +40,26 @@ Rama) não viram afirmação em arte nem em texto do jogo.
 Menu principal (`mainMenu.ts`) → escolha de raça (`racePicker.ts`) → partida. Navegador automatizado
 e `?raca=` pulam as duas telas; `?escolher` as força. "Jogar novamente" recarrega e volta ao menu.
 
+## Unidades únicas
+
+Pintadas em `src/presentation/unitVariants.ts` quando o jogo carrega, sobre folhas do pacote. Nenhum
+PNG derivado é gravado. A roupa mantém a cor do time; os retratos do HUD usam o mesmo pintor.
+
+| Unidade | Folha base | Alterações |
+| --- | --- | --- |
+| Emboscador | Pawn com faca | pelagem cinza, orelhas, focinho, presa, óculos, marcas, cauda, lâmina enferrujada |
+| Hipnotizador | Monk | pelagem violeta-escura, orelhas e cauda de lobo, olhos acesos |
+| Estrategista | Pawn | cabelo loiro, pele bronzeada, olhos verdes, estandarte do time |
+
+A pintura se ancora no rosto (no Monk, no topo da cabeça). Se uma versão futura do pacote mudar a
+paleta e a cabeça não for encontrada, o quadro fica sem alteração. Sem o pacote, valem os marcadores
+desenhados por código. A aparência Raffitz ainda será revista.
+
 ## Lacunas, em ordem combinada
 
-1. **Unidades únicas:** reaproveitam folhas de outras unidades, com marcadores desenhados por código.
-   Gerar variações por script, com silhueta e detalhes próprios.
-2. **Vilas e santuário:** a vila é uma casa ampliada (cinza se neutra). Falta compor vila, santuário e
+1. **Vilas e santuário:** a vila é uma casa ampliada (cinza se neutra). Falta compor vila, santuário e
    estado (neutra, colonizada, aliada).
-3. **Depois:** mina de vila, barricada, desenho das obras de melhoria e tela de resultado.
+2. **Depois:** mina de vila, barricada, desenho das obras de melhoria e tela de resultado.
 
 ## Convivência com outras frentes
 
