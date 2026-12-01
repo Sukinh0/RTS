@@ -38,12 +38,9 @@ bases ou respeitar a mesma folga, e isso deve ser combinado entre as frentes.
 Arquivos com risco de conflito entre as frentes: `config/map-test-01.json`, `src/map/MapGrid.ts`,
 `src/core/game/Simulation.ts`, `src/presentation/MapScene.ts`.
 
-## Pendência da IA (pausada)
+## IA e o mapa sorteado
 
-`AIController` e `FabioController` ainda têm destinos e rotas fixos (bases antigas e pontos do meio). Em
-20 partidas IA contra IA (sementes 100 a 119, até 900 s), antes: 12 com ataque à base e 8 empates; com
-bases sorteadas: nenhuma com ataque à base e 20 empates. Houve combate nas 20. Treino e liga também usam
-o mapa sorteado, então resultados antigos não são comparáveis.
+`AIController` e `FabioController` não usam mais destinos fixos de base: sem base inimiga à vista, procuram na faixa do lado dela (`src/core/ai/mapPoints.ts`), e as rotas do batedor e do meio do mapa são calculadas pelo tamanho do mapa. Em 20 partidas IA contra IA (sementes 100 a 109, 900 s) voltaram os ataques à base (3 por partida do azul e 11,6 do vermelho) e os empates caíram de 20 para 12. Treino e liga anteriores foram feitos em outro mapa e outras regras: refazer antes de comparar.
 
 ## Conflito conhecido com `feat/racas-vilas` (visto em 2026-12-01, commit 9a719b8)
 
