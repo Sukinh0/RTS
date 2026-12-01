@@ -18,7 +18,8 @@ import { registerBarricadeTextures } from './BarricadeVisuals';
 import { TooltipManager } from './TooltipManager';
 import { resolveMatchSeed } from './matchSeed';
 import { openRacePicker, shouldAskRace, wantedRace } from './racePicker';
-import { buildingCost, buildingSight, raceOf, RACE_NAMES, unitCost, unitMaxHp, type Race } from '../core/races/races';
+import { buildingCost, buildingSight, raceOf, RACE_CONFIG, RACE_NAMES, unitCost, unitMaxHp, type Race } from '../core/races/races';
+import type { UpgradeKind } from '../core/races/VillageUpgradeSystem';
 import { CLICK_SLOP, pickEntity } from './pointerPicking';
 import { TOWER_GARRISON } from '../core/systems/GarrisonSystem';
 import { recordMatch } from '../recording/MatchRecorder';
@@ -71,9 +72,10 @@ function hasDifferentTerrainNeighbor(getTerrain: (x: number, y: number) => Terra
 const LABELS: Record<string, string> = {
   base: 'Base', worker: 'Operário', builder: 'Construtor', soldier: 'Soldado', shieldbearer: 'Escudeiro',
   scout: 'Batedor', archer: 'Arqueiro', house: 'Casa', barracks: 'Quartel', barricade: 'Barricada',
-  tower: 'Torre de Vigilância', village: 'Vila',
+  tower: 'Torre de Vigilância', village: 'Vila', goldmine: 'Mina da vila',
 };
 const REJECTION_REASONS: Record<string, string> = {
+  'upgrade-unavailable': 'esta melhoria não está disponível', 'upgrade-in-progress': 'a vila já está erguendo uma obra',
   'not-archer': 'só arqueiros entram na torre', 'tower-occupied': 'a torre já tem um arqueiro', 'tower-empty': 'a torre está vazia',
   cooldown: 'aguarde a próxima ação',
   'no-path': 'não há caminho livre',
@@ -108,6 +110,15 @@ function resourceCost(coins: number, wood: number, stone: number): string {
 function actionLabel(art: string, glyph: string, name: string): string {
   return `<span class="act-art" aria-hidden="true" data-glyph="${glyph}" style="--art: var(--art-${art})"></span><span class="act-name">${name}</span>`;
 }
+
+const UPGRADE_NAMES: Record<UpgradeKind, string> = {
+  tower: 'Torre da vila', barracks: 'Quartel da vila', goldmine: 'Mina da vila',
+};
+const UPGRADE_TEXT: Record<UpgradeKind, string> = {
+  tower: 'Dá visão e atira sozinha.',
+  barracks: 'Colonizada: treina tropas e dá vagas. Aliada: a vila sustenta mais tropas.',
+  goldmine: `Rende ${RACE_CONFIG.villageUpgrades.goldmine.coins} de ouro a cada ${RACE_CONFIG.villageUpgrades.goldmine.everySeconds}s.`,
+};
 
 function colonizeText(offer: { income: { coins: number; wood: number; stone: number } | null; everySeconds: number }): string {
   return offer.income
@@ -1879,6 +1890,52 @@ export class MapScene extends Phaser.Scene {
     }
   }
 
+  private villageWorksKey(villageId: string): string {
+    const job = this.simulation.upgrades.jobOf(villageId);
+    return `${this.simulation.upgrades.nextKind(villageId) ?? 'done'}:${job ? (job.delivering ? 'delivery' : 'work') : 'idle'}`;
+  }
+
+  /** A side with a race pays here for the village's next work. */
+  private addVillageUpgradeControls(actionBar: Element, villageId: string): void {
+    const village = this.simulation.entities.get(villageId);
+    if (!this.simulation.races.blue || village?.team !== 'blue' || !this.simulation.villages.stateOf(villageId)?.choice) return;
+    const job = this.simulation.upgrades.jobOf(villageId);
+    const kind = job?.kind ?? this.simulation.upgrades.nextKind(villageId);
+    const note = document.createElement('div');
+    note.className = 'queue-info';
+    if (job) note.textContent = job.delivering ? `Ouro a caminho: ${UPGRADE_NAMES[job.kind]}` : `Erguendo: ${UPGRADE_NAMES[job.kind]}`;
+    else if (!kind) note.textContent = 'Vila totalmente melhorada';
+    if (job || !kind) {
+      actionBar.append(note);
+      return;
+    }
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.id = 'btn-village-upgrade';
+    button.innerHTML = actionLabel(`blue-${kind === 'goldmine' ? 'house' : kind}`, '⚒', UPGRADE_NAMES[kind]);
+    button.dataset.tooltipTitle = UPGRADE_NAMES[kind];
+    button.dataset.tooltipDescription = `${UPGRADE_TEXT[kind]} Custa ${RACE_CONFIG.villageUpgrades.cost} de ouro; `
+      + `a obra começa ${RACE_CONFIG.villageUpgrades.deliverySeconds}s depois do pagamento.`;
+    button.append(costBadges(RACE_CONFIG.villageUpgrades.cost, 0, 0));
+    button.addEventListener('click', () => {
+      const result = this.simulation.issueCommand({ type: 'village-upgrade', team: 'blue', villageId });
+      if (result.accepted) this.soundSystem.play('order');
+      const feedback = document.querySelector('#command-feedback');
+      if (feedback) feedback.textContent = result.accepted
+        ? `Ouro enviado: ${UPGRADE_NAMES[kind]}.` : `Melhoria indisponível: ${rejection(result.reason)}.`;
+      this.refreshSelection();
+      this.refreshTeamStatus();
+    }, { signal: this.domListeners.signal });
+    actionBar.append(button);
+  }
+
+  private drawCoin(graphics: Phaser.GameObjects.Graphics, mine: BuildingEntity): void {
+    const x = (mine.x + mine.width / 2) * CELL_SIZE;
+    const y = (mine.y + mine.height) * CELL_SIZE - 5;
+    graphics.fillStyle(0x6b4b0c, 1).fillCircle(x, y, 4.5);
+    graphics.fillStyle(0xffd75e, 1).fillCircle(x, y, 3.2);
+  }
+
   private drawEntities(): void {
     const graphics = this.entityGraphics;
     graphics.clear();
@@ -1925,6 +1982,7 @@ export class MapScene extends Phaser.Scene {
         const sprite = this.updateBuildingSprite(entity);
         if (sprite) this.visibleSpriteIds.add(entity.id);
         if (entity.garrison) this.drawGarrison(entity, entity.garrison);
+        if (entity.kind === 'goldmine') this.drawCoin(graphics, entity);
         if (sprite && !entity.underConstruction) {
           graphics.lineStyle(1, entity.team === 'blue' ? 0x3a9f67 : 0xa84b4c, 0.8);
           graphics.strokeRect(entity.x * CELL_SIZE, entity.y * CELL_SIZE,
@@ -2145,6 +2203,7 @@ export class MapScene extends Phaser.Scene {
     this.applyDamageFlash(sprite, building.id);
     // A village nobody holds is drawn grey.
     if (building.team === 'neutral' && !sprite.isTinted) sprite.setTint(0x9a9a9a);
+    if (building.kind === 'goldmine' && !sprite.isTinted) sprite.setTint(0xffd36b);
     return sprite;
   }
 
@@ -2838,7 +2897,7 @@ export class MapScene extends Phaser.Scene {
         const garrisonKey = building.garrison ? ':manned' : '';
         const village = building.kind === 'village' ? this.simulation.villages.stateOf(building.id) : undefined;
         targetMode = village
-          ? `village:${building.id}:${village.pending ? 'pending' : village.choice ?? 'none'}`
+          ? `village:${building.id}:${village.pending ? 'pending' : village.choice ?? 'none'}:${this.villageWorksKey(building.id)}`
           : `${building.kind}:${building.id}:${building.underConstruction ? 'building' : 'ready'}:${rallyKey}:${rallyModeKey}${garrisonKey}`;
       } else if (blueUnits.some((u) => isMilitaryKind(u.kind))) {
         const militaryCount = blueUnits.filter((u) => isMilitaryKind(u.kind)).length;
@@ -3006,7 +3065,7 @@ export class MapScene extends Phaser.Scene {
         } else if (targetMode.startsWith('barracks:')) {
           const barracks = (selected.find((e): e is BuildingEntity => e.category === 'building' && e.team === 'blue') ?? selected[0]) as BuildingEntity;
           actionBar.removeAttribute('hidden');
-          if (barracks.underConstruction) {
+          if (barracks.underConstruction || (barracks.outpost && this.simulation.upgrades.isIdle(barracks))) {
             actionBar.setAttribute('hidden', '');
             actionBar.innerHTML = '';
           } else {
@@ -3077,6 +3136,7 @@ export class MapScene extends Phaser.Scene {
             const text = state?.choice === 'ally' ? `Vila aliada: ${state.levy.size}/${offer.levy.count} tropas`
               : state?.choice === 'colonize' ? `Vila colonizada: ${colonizeText(offer)}` : 'Vila';
             actionBar.innerHTML = `<div class="action-bar-header">${text}</div>`;
+            this.addVillageUpgradeControls(actionBar, village.id);
           }
         } else if (targetMode.startsWith('tower:')) {
           const tower = (selected.find((e): e is BuildingEntity => e.category === 'building' && e.kind === 'tower' && e.team === 'blue') ?? selected[0]) as BuildingEntity;
@@ -3239,7 +3299,7 @@ export class MapScene extends Phaser.Scene {
     const title = LABELS[entity.kind];
     const description = entity.category === 'unit'
       ? `${entity.hp}/${entity.maxHp} vida · ${entity.damage ? `${entity.damage} dano · alcance ${entity.range}` : 'sem ataque'} · movimento ${entity.movement} · visão ${entity.vision}${entity.kind === 'worker' ? ' · coleta madeira/pedra e minera ouro' : entity.kind === 'builder' ? ' · constrói estruturas defensivas' : ''}`
-      : `${entity.hp}/${entity.maxHp} vida${entity.underConstruction ? ' · em construção' : entity.kind === 'tower' ? ' · visão 20×20 · detecta batedores' : ''}`;
+      : `${Math.round(entity.hp)}/${entity.maxHp} vida${entity.underConstruction ? ' · em construção' : entity.kind === 'tower' ? ` · visão ampla · detecta batedores${entity.outpost ? ' · atira sozinha' : ''}` : ''}`;
     this.hoverTooltipTimer = window.setTimeout(() => {
       if (this.hoveredEntityId === entity.id) this.tooltipManager?.showAt(title, description, pointer.x, pointer.y);
       this.hoverTooltipTimer = null;

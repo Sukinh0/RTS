@@ -103,6 +103,13 @@ export class ProductionSystem {
     this.freeOfCapacity = predicate;
   }
 
+  /** Buildings that stand but grant no room and train nobody, such as an allied village's barracks. */
+  private isIdle: (building: BuildingEntity) => boolean = () => false;
+
+  setIdleBuildings(predicate: (building: BuildingEntity) => boolean): void {
+    this.isIdle = predicate;
+  }
+
   getCapacity(team: Team): TeamCapacity {
     let civilianUnits = 0;
     let militaryUnits = 0;
@@ -121,7 +128,7 @@ export class ProductionSystem {
         }
       } else if (entity.category === 'building') {
         if (entity.garrison) militaryUnits += 1;
-        if (!entity.underConstruction && entity.hp > 0) {
+        if (!entity.underConstruction && entity.hp > 0 && !this.isIdle(entity)) {
           const config = BALANCE.buildings[entity.kind];
           civilianCapacity += config.civilianCapacity ?? 0;
           militaryCapacity += config.militaryCapacity ?? 0;
@@ -166,6 +173,7 @@ export class ProductionSystem {
     if (!building || building.category !== 'building') return { accepted: false, reason: 'unknown-building' };
     if (building.team !== command.team) return { accepted: false, reason: 'wrong-owner' };
     if (building.underConstruction) return { accepted: false, reason: 'under-construction' };
+    if (this.isIdle(building)) return { accepted: false, reason: 'unsupported-building' };
 
     if (building.kind === 'house') {
       if (command.unitKind !== 'worker' && command.unitKind !== 'builder') return { accepted: false, reason: 'invalid-unit-kind' };

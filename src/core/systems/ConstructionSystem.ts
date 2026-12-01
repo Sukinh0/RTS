@@ -549,6 +549,8 @@ export class ConstructionSystem {
     const building = this.entities.get(command.buildingId);
     if (!building || building.category !== 'building') return { accepted: false, reason: 'unknown-building' };
     if (building.team !== command.team) return { accepted: false, reason: 'wrong-owner' };
+    // Village works are raised by the village itself.
+    if (building.underConstruction && building.outpost) return { accepted: false, reason: 'unsupported-building' };
     // The same order on an unfinished building takes the work up again.
     if (building.underConstruction) return this.resume(builder, building, currentTick);
     if (builder.kind !== 'builder') return { accepted: false, reason: 'not-builder' };

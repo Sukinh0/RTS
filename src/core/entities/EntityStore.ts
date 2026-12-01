@@ -41,6 +41,8 @@ export interface BuildingEntity extends Omit<EntityBase, 'team'> {
   buildProgressTicks: number;
   buildTotalTicks: number;
   rallyPoint: Point | null;
+  /** Set on what a village's upgrades raised: the id of that village. */
+  outpost?: string;
   /** The archer inside a tower; it is off the map while there. */
   garrison?: UnitEntity | null;
 }
@@ -159,6 +161,14 @@ export class EntityStore {
     entity.id = newId;
     this.byId.set(newId, entity);
     this.snapshot = null;
+    this.revision++;
+  }
+
+  /** A building changes sides, as the works of a village do when it falls. */
+  changeBuildingOwner(building: BuildingEntity, team: Owner): void {
+    building.team = team;
+    this.map.clearStructure(building.x, building.y, building.width, building.height);
+    this.map.occupyStructure(building.x, building.y, building.width, building.height, team);
     this.revision++;
   }
 

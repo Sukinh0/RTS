@@ -53,6 +53,12 @@ export class VillageSystem {
     this.levyBonus = rule;
   }
 
+  private fallListener: (village: BuildingEntity, team: Team) => void = () => {};
+
+  onFall(listener: (village: BuildingEntity, team: Team) => void): void {
+    this.fallListener = listener;
+  }
+
   /** What this village gives the side that holds it, or would give it. */
   offerFor(villageId: string, team: Team) {
     const tier = this.states.get(villageId)?.tier ?? 'near';
@@ -116,6 +122,7 @@ export class VillageSystem {
     state.choice = null;
     state.pending = null;
     village.team = team;
+    this.fallListener(village, team);
     village.hp = Math.max(1, Math.round(village.maxHp * VILLAGE_FALL_HP_SHARE));
     const first = state.firstChoice[team];
     if (first) this.apply(state, first, tick);

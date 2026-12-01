@@ -202,6 +202,24 @@
         "stone": 2
       }
     },
+    "goldmine": {
+      "note": "Mina erguida por uma vila melhorada; o jogador não a constrói.",
+      "width": 2,
+      "height": 2,
+      "hp": 80,
+      "vision": 8,
+      "coins": 0,
+      "wood": 0,
+      "stone": 0,
+      "buildSeconds": 10,
+      "civilianCapacity": 0,
+      "militaryCapacity": 0,
+      "repairRateHpPerSecond": 4,
+      "repairCostPerSecond": {
+        "wood": 2,
+        "stone": 1
+      }
+    },
     "village": {
       "width": 4,
       "height": 4,

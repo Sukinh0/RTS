@@ -1,5 +1,13 @@
 {
   "note": "Valores iniciais das raças, para ajustar nos playtests. Sem raça, nada daqui se aplica.",
+  "villageUpgrades": {
+    "cost": 500,
+    "deliverySeconds": 10,
+    "order": ["tower", "barracks", "goldmine"],
+    "tower": { "buildSeconds": 10, "hp": 100, "damage": 4, "range": 6, "cooldownSeconds": 3 },
+    "barracks": { "buildSeconds": 12, "hp": 80, "levyBonus": { "near": 3, "center": 4 } },
+    "goldmine": { "buildSeconds": 10, "hp": 80, "coins": 20, "everySeconds": 10 }
+  },
   "raffitz": {
     "economyMultiplier": 1.25,
     "village": {

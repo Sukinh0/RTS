@@ -50,7 +50,8 @@ export class GarrisonSystem {
     const tower = this.entities.get(buildingId);
     if (!tower || tower.category !== 'building') return { accepted: false, reason: 'unknown-building' };
     if (tower.team !== team) return { accepted: false, reason: 'wrong-owner' };
-    if (tower.kind !== 'tower') return { accepted: false, reason: 'unsupported-building' };
+    // A village's own tower shoots by itself and takes nobody in.
+    if (tower.kind !== 'tower' || tower.outpost) return { accepted: false, reason: 'unsupported-building' };
     if (tower.underConstruction) return { accepted: false, reason: 'under-construction' };
     return tower;
   }

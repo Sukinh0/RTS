@@ -91,6 +91,13 @@ export interface VillageChoiceCommand {
   choice: VillageChoice;
 }
 
+/** Pays for the next work of a village the side holds. */
+export interface VillageUpgradeCommand {
+  type: 'village-upgrade';
+  team: Team;
+  villageId: string;
+}
+
 export type GameCommand =
   | MoveCommand
   | AttackMoveCommand
@@ -103,7 +110,8 @@ export type GameCommand =
   | SetRallyPointCommand
   | GarrisonCommand
   | UngarrisonCommand
-  | VillageChoiceCommand;
+  | VillageChoiceCommand
+  | VillageUpgradeCommand;
 
 export type CommandFailureReason =
   | 'game-over'
@@ -142,7 +150,9 @@ export type CommandFailureReason =
   | 'target-not-visible'
   | 'out-of-range'
   | 'not-a-village'
-  | 'no-choice-pending';
+  | 'no-choice-pending'
+  | 'upgrade-unavailable'
+  | 'upgrade-in-progress';
 
 export type CommandResult =
   | { accepted: true }

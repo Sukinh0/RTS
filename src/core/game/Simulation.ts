@@ -16,13 +16,14 @@ import { CombatSystem } from '../systems/CombatSystem';
 import { GarrisonSystem } from '../systems/GarrisonSystem';
 import { VillageSystem } from '../systems/VillageSystem';
 import { SanctuarySystem } from '../races/SanctuarySystem';
+import { VillageUpgradeSystem } from '../races/VillageUpgradeSystem';
 import { MarchEngagementSystem, findBlockingEnemyStructure } from '../systems/MarchEngagementSystem';
 import { FormationController } from '../formations/FormationController';
 import { DEFAULT_STRATEGY, type AIStrategy } from '../ai/AIStrategy';
 import { AIController, type TeamController } from '../ai/AIController';
 import { FabioController, type FabioTuning } from '../ai/FabioController';
 import type { Team } from '../../map/MapGrid';
-import { applyRaceToUnit, buildingCost, buildingSight, economyMultiplier, raceOf, unitCost, type Race, type TeamRaces } from '../races/races';
+import { applyRaceToUnit, RACE_CONFIG, buildingCost, buildingSight, economyMultiplier, raceOf, unitCost, type Race, type TeamRaces } from '../races/races';
 import { MatchStats, type MatchStatsSnapshot } from './MatchStats';
 
 export interface GameResult {
@@ -86,6 +87,7 @@ export class Simulation {
       if (base && base.category === 'building') dispatchGroupMove(this, unit.team, [unit.id], [base.x + (unit.team === 'blue' ? base.width + 2 : -2), base.y + 1]);
     },
   );
+  readonly upgrades = new VillageUpgradeSystem(this.entities, this.villages, this.teams, this.races);
   readonly sanctuaries = new SanctuarySystem(this.entities, this.villages, this.races);
   readonly aiControllers = new Map<Team, TeamController>();
   readonly stats = new MatchStats();
@@ -151,6 +153,12 @@ export class Simulation {
     });
     this.production.setFreeOfCapacity((id) => this.villages.isLevy(id));
     this.villages.setRaceRule((team) => this.races[team]);
+    this.villages.setLevyBonus((id) => this.upgrades.levyBonus(id));
+    this.villages.onFall((village, team) => {
+      for (const building of this.upgrades.handOver(village.id, team)) this.production.cancel(building.id);
+    });
+    this.production.setIdleBuildings((building) => this.upgrades.isIdle(building));
+    this.upgrades.setOnBuilt(() => this.fog.update());
     this.villages.create(MAP_DEFINITION);
     this.production.setOnUnitSpawned((unit, _building, rally) => {
       dispatchGroupMove(this, unit.team, [unit.id], rally);
@@ -257,6 +265,11 @@ export class Simulation {
   issueCommand(command: GameCommand): CommandResult {
     if (this.result) return { accepted: false, reason: 'game-over' };
     if (command.type === 'village-choice') return this.villages.choose(command, this.clock.ticks);
+    if (command.type === 'village-upgrade') {
+      const result = this.upgrades.order(command, this.clock.ticks);
+      if (result.accepted) this.stats.spent(command.team, RACE_CONFIG.villageUpgrades.cost, 0, 0);
+      return result;
+    }
     if (command.type === 'ungarrison') {
       const result = this.garrisons.leave(command);
       if (result.accepted) this.fog.update();
@@ -452,6 +465,8 @@ export class Simulation {
     const beforeEconomy = { blue: { ...this.teams.blue }, red: { ...this.teams.red } };
     this.economy.update(this.clock.ticks);
     this.villages.update(this.clock.ticks);
+    // Inside the income snapshot, so what the village mines pay is counted once.
+    this.upgrades.update(this.clock.ticks);
     this.sanctuaries.update(this.clock.ticks);
     for (const team of ['blue', 'red'] as const) {
       this.stats.collected(team, this.teams[team].coins - beforeEconomy[team].coins,
