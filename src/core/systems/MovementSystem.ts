@@ -7,21 +7,54 @@ import { EntityStore, type UnitEntity } from '../entities/EntityStore';
 export interface MovementEvent {
   unitId: string;
   path: Point[];
+  /** How long the step takes, so the drawing can slide over the same time. */
+  durationTicks: number;
 }
 export interface MovementFailureEvent {
   unitId: string;
   reason: 'no-path' | 'invalid-destination';
 }
 
+/** A unit held this long by an ally in its way may pass through it. */
+const PASS_AFTER_TICKS = 2;
+/** The farthest cell of the route a unit may reach when passing through allies. */
+const PASS_REACH = 5;
+/** Cells of a cached route checked ahead; anything farther is handled when approached. */
+const ROUTE_LOOKAHEAD = 2;
+/** A search that found no way is not repeated for this long; it is the costliest one. */
+const NO_ROUTE_RETRY_TICKS = 15;
+/** Length of a common step: the side that claims cells first changes this often. */
+const TURN_TICKS = 6;
 
-/** Executes one bounded movement action per available unit per cooldown cycle. */
+/** One unit of each side at a time, so neither claims a whole front before the other. */
+function interleave(first: UnitEntity[], second: UnitEntity[]): UnitEntity[] {
+  const units: UnitEntity[] = [];
+  for (let i = 0; i < Math.max(first.length, second.length); i++) {
+    if (first[i]) units.push(first[i]);
+    if (second[i]) units.push(second[i]);
+  }
+  return units;
+}
+
+/**
+ * Civilians keep one rule for being busy: a step also starts their action cooldown, and
+ * they take no new march while it runs. The economy, building and the computer players count on it.
+ */
+const busyWhileWalking = (unit: UnitEntity) => unit.kind === 'worker' || unit.kind === 'builder';
+
+/**
+ * Walks units one cell at a time: `movement` cells per `movementCooldownSeconds`.
+ * Steps have their own timer (`moveReadyTick`), so troops are not held by the attack cooldown.
+ */
 export class MovementSystem {
   private readonly events: MovementEvent[] = [];
   private readonly failures: MovementFailureEvent[] = [];
   private speedLimitProvider?: (unit: UnitEntity) => number;
   private readonly routes = new WeakMap<UnitEntity, {
     goal: Point; path: Point[] | null; x: number; y: number; spatial: number; navigation: number; blockedSinceTick?: number;
+    searchedAtTick: number;
   }>();
+  private readonly blockedSince = new WeakMap<UnitEntity, number>();
   private sortedRevision = -1;
   private sortedUnits: UnitEntity[] = [];
 
@@ -35,8 +68,10 @@ export class MovementSystem {
     const entity = this.entities.get(command.unitId);
     if (!entity || entity.category !== 'unit') return { accepted: false, reason: 'unknown-unit' };
     if (entity.team !== command.team) return { accepted: false, reason: 'wrong-owner' };
-    // A unit already marching may change its destination; its next step still waits for cooldown.
-    if (currentTick < entity.cooldownUntilTick && !entity.moveTarget) return { accepted: false, reason: 'cooldown' };
+    // A unit already marching may change its destination. A troop is never refused for its cooldown.
+    if (busyWhileWalking(entity) && currentTick < entity.cooldownUntilTick && !entity.moveTarget) {
+      return { accepted: false, reason: 'cooldown' };
+    }
     const [x, y] = command.destination;
     if (!this.entities.map.contains(x, y) || !this.entities.isFreeForUnit(x, y, entity.id)) {
       return { accepted: false, reason: 'invalid-destination' };
@@ -56,15 +91,16 @@ export class MovementSystem {
 
   update(currentTick: number): number {
     let moved = 0;
-    const firstTeam = Math.floor(currentTick / TICKS_PER_SECOND) % 2 === 0 ? 'blue' : 'red';
+    // Whoever moves first takes the better cells, so the turn changes with every step.
+    const firstTeam = Math.floor(currentTick / TURN_TICKS) % 2 === 0 ? 'blue' : 'red';
     if (this.sortedRevision !== this.entities.revision) {
       this.sortedUnits = this.entities.all().filter((entity): entity is UnitEntity => entity.category === 'unit')
         .sort((a, b) => a.id.localeCompare(b.id));
       this.sortedRevision = this.entities.revision;
     }
-    const units = [...this.sortedUnits.filter(u => u.team === firstTeam), ...this.sortedUnits.filter(u => u.team !== firstTeam)];
+    const units = interleave(this.sortedUnits.filter(u => u.team === firstTeam), this.sortedUnits.filter(u => u.team !== firstTeam));
     for (const entity of units) {
-      if (!entity.moveTarget || currentTick < entity.cooldownUntilTick) continue;
+      if (!entity.moveTarget || currentTick < entity.moveReadyTick) continue;
 
       const [destX, destY] = entity.moveTarget;
       if (entity.x === destX && entity.y === destY) {
@@ -100,7 +136,7 @@ export class MovementSystem {
         if (this.hasStaticPath(entity, effectiveGoal)) {
           // Path exists on map terrain, but is temporarily congested by friendly units.
           // Wait 2 ticks instead of cancelling the movement order.
-          entity.cooldownUntilTick = currentTick + 2;
+          this.hold(entity, currentTick);
           continue;
         }
         this.failures.push({ unitId: entity.id, reason: 'no-path' });
@@ -108,21 +144,21 @@ export class MovementSystem {
         continue;
       }
 
-      const maxAllowed = this.speedLimitProvider ? Math.min(entity.movement, this.speedLimitProvider(entity)) : entity.movement;
-      const steps = Math.min(maxAllowed, path.length - 1);
-      let stepped = -1;
-      for (let s = steps; s >= 1; s--) {
-        const [x, y] = path[s];
-        if (this.entities.moveUnit(entity.id, x, y)) {
-          stepped = s;
-          break;
-        }
-      }
+      const speed = this.speedLimitProvider ? Math.min(entity.movement, this.speedLimitProvider(entity)) : entity.movement;
+      if (speed <= 0) continue;
+      const stepped = this.step(entity, path, currentTick);
 
       if (stepped >= 1) {
-        this.events.push({ unitId: entity.id, path: path.slice(0, stepped + 1) });
+        // Passing through allies covers more cells and costs the time of all of them.
+        const ticks = stepped * Math.max(1, Math.round(entity.movementCooldownSeconds * TICKS_PER_SECOND / speed));
+        this.events.push({ unitId: entity.id, path: path.slice(0, stepped + 1), durationTicks: ticks });
         moved += 1;
-        entity.cooldownUntilTick = currentTick + Math.round(entity.movementCooldownSeconds * TICKS_PER_SECOND);
+        entity.moveReadyTick = currentTick + ticks;
+        if (busyWhileWalking(entity)) {
+          entity.cooldownUntilTick = Math.max(entity.cooldownUntilTick,
+            currentTick + Math.round(entity.movementCooldownSeconds * TICKS_PER_SECOND));
+        }
+        this.blockedSince.delete(entity);
         if (entity.x === entity.moveTarget[0] && entity.y === entity.moveTarget[1]) {
           entity.moveTarget = null;
           if (entity.attackMoveTarget && entity.x === entity.attackMoveTarget[0] && entity.y === entity.attackMoveTarget[1]) {
@@ -130,11 +166,31 @@ export class MovementSystem {
           }
         }
       } else {
-        // Steps temporarily occupied by other units ahead. Wait 2 ticks for them to move.
-        entity.cooldownUntilTick = currentTick + 2;
+        // The way is taken for now. Wait a moment for it to clear.
+        this.hold(entity, currentTick);
       }
     }
     return moved;
+  }
+
+  private hold(unit: UnitEntity, currentTick: number): void {
+    if (!this.blockedSince.has(unit)) this.blockedSince.set(unit, currentTick);
+    unit.moveReadyTick = currentTick + 2;
+  }
+
+  /** Moves to the next cell of the route and returns how many cells were covered (0 if none). */
+  private step(unit: UnitEntity, path: Point[], currentTick: number): number {
+    const [x, y] = path[1];
+    if (this.entities.moveUnit(unit.id, x, y)) return 1;
+    // Allies face to face or crossing would wait for each other forever.
+    const since = this.blockedSince.get(unit);
+    if (since === undefined || currentTick - since < PASS_AFTER_TICKS) return 0;
+    for (let s = 2; s <= Math.min(PASS_REACH, path.length - 1); s++) {
+      const between = this.entities.atCell(path[s - 1][0], path[s - 1][1]);
+      if (between && (between.category !== 'unit' || between.team !== unit.team)) return 0;
+      if (this.entities.moveUnit(unit.id, path[s][0], path[s][1])) return s;
+    }
+    return 0;
   }
 
   drainEvents(): MovementEvent[] {
@@ -143,10 +199,6 @@ export class MovementSystem {
 
   drainFailures(): MovementFailureEvent[] {
     return this.failures.splice(0);
-  }
-
-  cooldownRemainingTicks(unit: UnitEntity, currentTick: number): number {
-    return Math.max(0, unit.cooldownUntilTick - currentTick);
   }
 
   cancel(unitId: string): void {
@@ -164,6 +216,8 @@ export class MovementSystem {
     const spatial = this.entities.spatialRevision;
     if (cached && cached.goal[0] === goal[0] && cached.goal[1] === goal[1] && cached.navigation === navigation) {
       if (cached.x === unit.x && cached.y === unit.y && cached.spatial === spatial) return cached.path;
+      if (!cached.path && cached.x === unit.x && cached.y === unit.y
+        && currentTick - cached.searchedAtTick < NO_ROUTE_RETRY_TICKS) return null;
       if (cached.path) {
         const start = cached.path.findIndex(p => p[0] === unit.x && p[1] === unit.y);
         if (start >= 0 && this.routeIsFree(unit, cached.path, start)) {
@@ -172,7 +226,15 @@ export class MovementSystem {
           cached.blockedSinceTick = undefined;
           return cached.path;
         }
-        if (start >= 0 && this.blockedByAlly(unit, cached.path, start)) {
+        const blocker = start >= 0 ? this.allyInTheWay(unit, cached.path, start) : null;
+        // A walking ally will be gone in a moment: keep the route and let the step wait for it.
+        if (blocker?.moveTarget) {
+          cached.path = cached.path.slice(start);
+          cached.x = unit.x; cached.y = unit.y; cached.spatial = spatial;
+          cached.blockedSinceTick = undefined;
+          return cached.path;
+        }
+        if (blocker) {
           cached.blockedSinceTick ??= currentTick;
           if (currentTick - cached.blockedSinceTick < 8) {
             this.entities.map.diagnostics?.record('allyCongestionWaits', 0);
@@ -196,14 +258,14 @@ export class MovementSystem {
         return true;
       },
       useGuide ? terrainHeuristic(this.entities.map, goal) : undefined);
-    this.routes.set(unit, { goal: [goal[0], goal[1]], path, x: unit.x, y: unit.y, spatial, navigation });
+    this.routes.set(unit, { goal: [goal[0], goal[1]], path, x: unit.x, y: unit.y, spatial, navigation, searchedAtTick: currentTick });
     return path;
   }
 
   private routeIsFree(unit: UnitEntity, path: Point[], start: number): boolean {
-    // Validate two movement actions ahead. A distant temporary occupier is handled
-    // when approached instead of invalidating the entire formation's route now.
-    const end = Math.min(path.length, start + Math.max(1, unit.movement) * 2 + 1);
+    // Only the next cells matter. A distant temporary occupier is handled when
+    // approached instead of invalidating the entire formation's route now.
+    const end = Math.min(path.length, start + ROUTE_LOOKAHEAD + 1);
     for (let i = start + 1; i < end; i++) {
       const [x, y] = path[i];
       const [px, py] = path[i - 1];
@@ -213,18 +275,18 @@ export class MovementSystem {
     return true;
   }
 
-  private blockedByAlly(unit: UnitEntity, path: Point[], start: number): boolean {
-    const end = Math.min(path.length, start + Math.max(1, unit.movement) * 2 + 1);
+  private allyInTheWay(unit: UnitEntity, path: Point[], start: number): UnitEntity | null {
+    const end = Math.min(path.length, start + ROUTE_LOOKAHEAD + 1);
     for (let i = start + 1; i < end; i++) {
       const [x, y] = path[i];
       const [px, py] = path[i - 1];
       for (const [cx, cy] of x !== px && y !== py ? [[x, y], [x, py], [px, y]] : [[x, y]]) {
         if (this.entities.isFreeForUnit(cx, cy, unit.id)) continue;
         const occupant = this.entities.atCell(cx, cy);
-        return occupant?.category === 'unit' && occupant.team === unit.team;
+        return occupant?.category === 'unit' && occupant.team === unit.team ? occupant : null;
       }
     }
-    return false;
+    return null;
   }
 
   hasStaticPath(unit: UnitEntity, goal: Point): boolean {

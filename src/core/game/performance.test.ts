@@ -71,7 +71,7 @@ describe('performance invariants', () => {
     const blockX = unit.x + 1, blockY = unit.y + 1;
     sim.entities.spawnUnit('blue', 'worker', blockX, blockY);
     sim.map.setTerrain(unit.x + 1, unit.y, 'water');
-    sim.movement.update(unit.cooldownUntilTick);
+    sim.movement.update(unit.moveReadyTick);
     const events = sim.movement.drainEvents();
     expect(events).toHaveLength(1);
     expect(events[0].path).not.toContainEqual([blockX, blockY]);
@@ -100,7 +100,7 @@ describe('performance invariants', () => {
     sim.movement.drainEvents();
     const blocker = sim.entities.spawnUnit('blue','worker',marcher.x+1,marcher.y);
     const initialX=marcher.x, initialY=marcher.y;
-    const ready=marcher.cooldownUntilTick;
+    const ready=marcher.moveReadyTick;
     for(let tick=ready;tick<ready+8;tick+=2) {
       sim.movement.update(tick);
       expect([marcher.x,marcher.y]).toEqual([initialX,initialY]);

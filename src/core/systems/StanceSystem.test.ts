@@ -268,3 +268,23 @@ describe('shieldbearer', () => {
     expect(simulation.combat.distance(shield, enemy)).toBeLessThanOrEqual(1.5);
   });
 });
+
+describe('taunt marker', () => {
+  it('points at the shieldbearer only while the unit is held by it', () => {
+    const simulation = new Simulation(1);
+    const soldier = simulation.entities.spawnUnit('blue', 'soldier', 40, 99);
+    const shield = simulation.entities.spawnUnit('red', 'shieldbearer', 42, 99);
+    shield.stance = 'hold';
+    simulation.fog.update();
+    soldier.stance = 'passive';
+    expect(simulation.tauntHolding(soldier)).toBeNull();
+    soldier.stance = 'hold';
+    expect(simulation.tauntHolding(soldier)?.id).toBe(shield.id);
+    // Marching away on an order, it is not held.
+    soldier.moveTarget = [30, 99];
+    expect(simulation.tauntHolding(soldier)).toBeNull();
+    soldier.moveTarget = null;
+    simulation.entities.moveUnit(shield.id, 50, 99);
+    expect(simulation.tauntHolding(soldier)).toBeNull();
+  });
+});

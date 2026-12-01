@@ -85,15 +85,8 @@ export class GarrisonSystem {
     const cells = cellsAround(tower)
       .filter(([x, y]) => this.entities.isFreeForUnit(x, y, unit.id))
       .sort((a, b) => Math.hypot(a[0] - unit.x, a[1] - unit.y) - Math.hypot(b[0] - unit.x, b[1] - unit.y));
-    return cells.some((destination) => {
-      const result = this.movement.issue({ type: 'move', team: unit.team, unitId: unit.id, destination }, currentTick);
-      // An order given during the cooldown is kept, as for any other march.
-      if (!result.accepted && result.reason === 'cooldown' && this.movement.hasStaticPath(unit, destination)) {
-        unit.moveTarget = destination;
-        return true;
-      }
-      return result.accepted;
-    });
+    return cells.some((destination) =>
+      this.movement.issue({ type: 'move', team: unit.team, unitId: unit.id, destination }, currentTick).accepted);
   }
 
   update(currentTick: number): boolean {
@@ -113,7 +106,7 @@ export class GarrisonSystem {
         this.entities.remove(unit.id);
         tower.garrison = unit;
         changed = true;
-      } else if (!unit.moveTarget && currentTick >= unit.cooldownUntilTick && !this.walkTo(unit, tower, currentTick)) {
+      } else if (!unit.moveTarget && !this.walkTo(unit, tower, currentTick)) {
         this.walking.delete(unitId);
       }
     }

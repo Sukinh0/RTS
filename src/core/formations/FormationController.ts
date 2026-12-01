@@ -389,7 +389,7 @@ export class FormationController {
         if (!inEngagement && !manualTarget) {
           if (!unit.moveTarget && !isArrivedAtFinal) {
             const timeSinceReissue = currentTick - (slot.lastReissueTick ?? 0);
-            if (timeSinceReissue >= 6 && currentTick >= unit.cooldownUntilTick) {
+            if (timeSinceReissue >= 6) {
               slot.lastReissueTick = currentTick;
               anyRegrouping = true;
               // Re-issue movement towards assigned marching slot

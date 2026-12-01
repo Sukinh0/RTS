@@ -145,6 +145,10 @@ function formatMatchTime(ticks: number): string {
   return `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
+/** A walk keeps its pose this long after a step ends, so it does not flash to idle between cells. */
+const STEP_POSE_GRACE_MS = 80;
+const TAUNT_COLOR = 0xff8c1a;
+
 interface MotionTrack {
   path: MovementEvent['path'];
   elapsedMs: number;
@@ -1455,9 +1459,11 @@ export class MapScene extends Phaser.Scene {
     for (const event of movementEvents) {
       const unit = this.simulation.entities.get(event.unitId);
       if (unit?.category !== 'unit') continue;
+      // A step that arrives before the last one is drawn starts from where the unit appears.
+      const shown = this.motionTracks.has(event.unitId) ? this.displayPositions.get(event.unitId) : undefined;
       this.motionTracks.set(event.unitId, {
-        path: event.path, elapsedMs: 0,
-        durationMs: unit.movementCooldownSeconds * 1000,
+        path: shown ? [[shown.x, shown.y], ...event.path.slice(1)] : event.path, elapsedMs: 0,
+        durationMs: event.durationTicks / TICKS_PER_SECOND * 1000,
       });
       const start = event.path[0];
       const second = Math.floor(this.simulation.clock.ticks / TICKS_PER_SECOND);
@@ -1889,6 +1895,8 @@ export class MapScene extends Phaser.Scene {
     this.visibleSpriteIds.clear();
     Object.assign(this.lastEntityView, this.cameras.main.worldView);
     const visibleEntities = this.visualFog.visibleEntities();
+    const visibleIds = new Set(visibleEntities.map((entity) => entity.id));
+    const tauntedIds: string[] = [];
     this.barricadeTopology.sync(this.simulation.entities.revision, visibleEntities
       .filter((entity): entity is BuildingEntity => entity.category === 'building'
         && entity.kind === 'barricade' && !entity.underConstruction));
@@ -1921,6 +1929,15 @@ export class MapScene extends Phaser.Scene {
         graphics.fillStyle(0x160f12, 0.9).fillRect(barX, barY, barW, WORLD_VISUAL_METRICS.unitHpBarHeight);
         graphics.fillStyle(entity.team === 'blue' ? 0x55ff55 : 0xff5555, 0.95)
           .fillRect(barX, barY, Math.max(1, barW * hpPct), WORLD_VISUAL_METRICS.unitHpBarHeight);
+        // The enemy's stances are its own; a civilian only shows one when it will fight.
+        if (entity.team === 'blue' && (entity.stance !== 'passive' || (entity.kind !== 'worker' && entity.kind !== 'builder' && entity.kind !== 'scout'))) {
+          this.drawStanceIcon(entity.stance, barX - 4, barY + WORLD_VISUAL_METRICS.unitHpBarHeight / 2);
+        }
+        const taunter = this.simulation.tauntHolding(entity);
+        if (taunter && visibleIds.has(taunter.id)) {
+          tauntedIds.push(entity.id);
+          this.drawTauntMarker((position.x + 0.5) * CELL_SIZE, barY - 6);
+        }
       } else {
         const sprite = this.updateBuildingSprite(entity);
         if (sprite) this.visibleSpriteIds.add(entity.id);
@@ -2016,6 +2033,7 @@ export class MapScene extends Phaser.Scene {
       }
     }
     const root = document.querySelector('#game');
+    root?.setAttribute('data-taunted-ids', tauntedIds.join(','));
     const visibleEnemies = this.visualFog.visibleEntities().filter((entity) => entity.team === 'red');
     root?.setAttribute('data-visible-enemy-ids', visibleEnemies.map((entity) => entity.id).join(','));
     root?.setAttribute('data-visible-enemy-positions', visibleEnemies.filter((entity) => entity.category === 'unit').map((entity) => {
@@ -2034,6 +2052,23 @@ export class MapScene extends Phaser.Scene {
         sprite.setVisible(false);
       }
     }
+  }
+
+  /** Alert is an eye-catching triangle, hold a square block, passive a flat bar: shape and color both tell them apart. */
+  private drawStanceIcon(stance: Stance, x: number, y: number): void {
+    const graphics = this.entityGraphics;
+    graphics.fillStyle(0x160f12, 0.9).fillCircle(x, y, 3.6);
+    if (stance === 'alert') graphics.fillStyle(0xffd23f, 1).fillTriangle(x, y - 2.6, x - 2.5, y + 1.8, x + 2.5, y + 1.8);
+    else if (stance === 'hold') graphics.fillStyle(0x7cc7ff, 1).fillRect(x - 2, y - 2, 4, 4);
+    else graphics.fillStyle(0xd5d9dc, 1).fillRect(x - 2.2, y - 0.7, 4.4, 1.4);
+  }
+
+  /** An orange "!" over a unit that a shieldbearer is forcing to fight it. */
+  private drawTauntMarker(x: number, y: number): void {
+    const graphics = this.entityGraphics;
+    graphics.fillStyle(0x160f12, 0.95).fillCircle(x, y, 4.6);
+    graphics.fillStyle(TAUNT_COLOR, 1).fillCircle(x, y, 3.8);
+    graphics.fillStyle(0x160f12, 1).fillRect(x - 0.7, y - 2.6, 1.4, 3.3).fillRect(x - 0.7, y + 1.4, 1.4, 1.4);
   }
 
   private updateUnitSprite(unit: UnitEntity, x: number, y: number): Phaser.GameObjects.Image | null {
@@ -2079,9 +2114,9 @@ export class MapScene extends Phaser.Scene {
     if (!cached || cached.size !== size) sprite.setDisplaySize(size, size);
     if (!cached || cached.depth !== depth) sprite.setDepth(depth);
     if (!cached || cached.x !== px || cached.y !== py) sprite.setPosition(px, py);
-    if (motion && motion.path.length > 1) {
-      sprite.setFlipX(motion.path[motion.path.length - 1][0] < motion.path[0][0]);
-    }
+    // A step straight up or down keeps the side the unit was already facing.
+    const heading = motion ? motion.path[motion.path.length - 1][0] - motion.path[0][0] : 0;
+    if (heading !== 0) sprite.setFlipX(heading < 0);
     if (!sprite.visible) sprite.setVisible(true);
     if (sprite.alpha !== 1) sprite.setAlpha(1);
     this.applyDamageFlash(sprite, unit.id);
@@ -2595,7 +2630,7 @@ export class MapScene extends Phaser.Scene {
         x: Phaser.Math.Linear(from[0], to[0], fraction),
         y: Phaser.Math.Linear(from[1], to[1], fraction),
       });
-      if (progress >= segments) this.motionTracks.delete(unitId);
+      if (track.elapsedMs >= track.durationMs + STEP_POSE_GRACE_MS) this.motionTracks.delete(unitId);
     }
   }
 
@@ -2719,6 +2754,12 @@ export class MapScene extends Phaser.Scene {
         const centerY = (position.y + 0.5) * CELL_SIZE;
         this.selectionGraphics.lineStyle(1.5, 0x9bdbff, 0.35);
         this.selectionGraphics.strokeCircle(centerX, centerY, radius * CELL_SIZE);
+        if (entity.kind === 'shieldbearer') {
+          // The simulation measures the taunt from cell center to cell center.
+          const taunt = BALANCE.units.shieldbearer.tauntRadius * CELL_SIZE;
+          this.selectionGraphics.fillStyle(TAUNT_COLOR, 0.1).fillCircle(centerX, centerY, taunt);
+          this.selectionGraphics.lineStyle(1.5, TAUNT_COLOR, 0.95).strokeCircle(centerX, centerY, taunt);
+        }
       }
     }
     const root = document.querySelector('#game');
@@ -2756,7 +2797,7 @@ export class MapScene extends Phaser.Scene {
         count.dataset.tooltipDescription = first.category === 'unit'
           ? (() => {
             const stats = BALANCE.units[first.kind];
-            return `Vida ${Math.round(first.hp)}/${first.maxHp}; dano ${stats.damage}; alcance ${stats.range}; movimento ${stats.movement}; visão ${stats.vision}.`;
+            return `Vida ${Math.round(first.hp)}/${first.maxHp}; dano ${stats.damage}; alcance ${stats.range}; movimento ${stats.movement} casas/s; visão ${stats.vision}.`;
           })()
           : (() => {
             const stats = BALANCE.buildings[first.kind];
@@ -2779,6 +2820,7 @@ export class MapScene extends Phaser.Scene {
           const engagement = this.simulation.engagements.statusFor(first.id);
           const reaction = this.simulation.stances.statusFor(first.id);
           const state = this.simulation.garrisons.isHeadingTo(first.id) ? 'Indo para a torre'
+            : this.simulation.tauntHolding(first) ? 'Provocado pelo escudeiro'
             : reaction ? (reaction.targetId ? 'Em combate' : 'Voltando à posição')
             : engagement || target ? 'Em combate'
             : buildTask ? 'Construindo'
@@ -3191,7 +3233,7 @@ export class MapScene extends Phaser.Scene {
       if (!button) continue;
       const stats = BALANCE.units[item.kind];
       button.dataset.tooltipTitle = LABELS[item.kind];
-      button.dataset.tooltipDescription = `${item.description} Vida ${stats.hp}; dano ${stats.damage}; alcance ${stats.range}; movimento ${stats.movement}; visão ${stats.vision}. Custa ${stats.coins} ouro; treino ${stats.productionSeconds}s.`;
+      button.dataset.tooltipDescription = `${item.description} Vida ${stats.hp}; dano ${stats.damage}; alcance ${stats.range}; movimento ${stats.movement} casas/s; visão ${stats.vision}. Custa ${stats.coins} ouro; treino ${stats.productionSeconds}s.`;
       const cost = costBadges(stats.coins, stats.wood, 0);
       const time = document.createElement('span');
       time.className = 'cost-time';
@@ -3242,7 +3284,7 @@ export class MapScene extends Phaser.Scene {
     this.tooltipManager?.hideAt();
     const title = LABELS[entity.kind];
     const description = entity.category === 'unit'
-      ? `${entity.hp}/${entity.maxHp} vida · ${entity.damage ? `${entity.damage} dano · alcance ${entity.range}` : 'sem ataque'} · movimento ${entity.movement} · visão ${entity.vision}${entity.kind === 'worker' ? ' · coleta madeira/pedra e minera ouro' : entity.kind === 'builder' ? ' · constrói estruturas defensivas' : ''}`
+      ? `${entity.hp}/${entity.maxHp} vida · ${entity.damage ? `${entity.damage} dano · alcance ${entity.range}` : 'sem ataque'} · movimento ${entity.movement} casas/s · visão ${entity.vision}${entity.kind === 'worker' ? ' · coleta madeira/pedra e minera ouro' : entity.kind === 'builder' ? ' · constrói estruturas defensivas' : ''}`
       : `${entity.hp}/${entity.maxHp} vida${entity.underConstruction ? ' · em construção' : entity.kind === 'tower' ? ' · visão 20×20 · detecta batedores' : ''}`;
     this.hoverTooltipTimer = window.setTimeout(() => {
       if (this.hoveredEntityId === entity.id) this.tooltipManager?.showAt(title, description, pointer.x, pointer.y);

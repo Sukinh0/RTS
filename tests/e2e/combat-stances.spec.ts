@@ -61,3 +61,22 @@ test('combat stances: buttons and keys change the stance, and units react to it'
   await expect.poll(() => enemyHp(page), { timeout: 15_000 }).toBeLessThan(18);
   expect((await soldier(page))!.x).toBeGreaterThan(28);
 });
+
+test('combat marks: a taunted unit is flagged while the shieldbearer holds it', async ({ page }) => {
+  await page.goto('/?noai=1');
+  const root = page.locator('#game');
+  await expect(root).toHaveAttribute('data-ready', 'true');
+  await page.evaluate(() => {
+    const sim = (window as GameWindow).__simulation!;
+    sim.entities.spawnUnit('blue', 'soldier', 28, 99).stance = 'hold';
+    sim.entities.spawnUnit('red', 'shieldbearer', 30, 99).stance = 'hold';
+    sim.fog.update();
+  });
+  await expect(root).toHaveAttribute('data-taunted-ids', 'blue-soldier-1');
+  await page.evaluate(() => {
+    const sim = (window as GameWindow).__simulation!;
+    sim.entities.remove('red-shieldbearer-1');
+    sim.fog.update();
+  });
+  await expect(root).toHaveAttribute('data-taunted-ids', '');
+});
