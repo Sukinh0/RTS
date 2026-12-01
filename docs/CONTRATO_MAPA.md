@@ -44,3 +44,15 @@ Arquivos com risco de conflito entre as frentes: `config/map-test-01.json`, `src
 20 partidas IA contra IA (sementes 100 a 119, até 900 s), antes: 12 com ataque à base e 8 empates; com
 bases sorteadas: nenhuma com ataque à base e 20 empates. Houve combate nas 20. Treino e liga também usam
 o mapa sorteado, então resultados antigos não são comparáveis.
+
+## Conflito conhecido com `feat/racas-vilas` (visto em 2026-12-01, commit 9a719b8)
+
+Só em `src/core/game/Simulation.ts`; quem entrar depois resolve assim:
+
+1. Manter os métodos novos de raças (`dropOrders`, `setRace`).
+2. Manter o construtor desta frente: `constructor(seed: number, enableRedAI = false)` com `super(seed)`.
+   `readonly seed` fica na classe `SeededMatch`, porque o mapa é criado antes do corpo do construtor.
+3. Manter as ligações novas das vilas e usar `this.villages.create(this.map.definition)` no lugar de
+   `MAP_DEFINITION`.
+
+Depois de juntar as duas, rodar a suíte completa: a combinação ainda não foi testada.
