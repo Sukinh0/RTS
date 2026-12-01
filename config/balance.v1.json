@@ -31,6 +31,10 @@
       "gatherPerSecond": 2
     }
   },
+  "stances": {
+    "alertLeash": 8,
+    "shieldbearerNoticeDistance": 6
+  },
   "units": {
     "worker": {
       "hp": 10,
@@ -69,7 +73,7 @@
       "productionSeconds": 5
     },
     "shieldbearer": {
-      "hp": 25,
+      "hp": 35,
       "damage": 0,
       "range": 1,
       "vision": 3,
@@ -79,6 +83,7 @@
       "coins": 150,
       "wood": 0,
       "productionSeconds": 7,
+      "tauntRadius": 3,
       "reflectionPercent": 80,
       "reflectionMaxDistance": 1
     },

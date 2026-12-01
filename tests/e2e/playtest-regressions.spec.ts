@@ -6,8 +6,10 @@ test('an enemy becomes visible at the displayed position and moves continuously'
   await expect(page.locator('#game')).toHaveAttribute('data-ready', 'true');
   const enemyId = await page.evaluate(() => {
     const simulation = (window as Window & { __simulation?: Simulation }).__simulation!;
-    simulation.entities.spawnUnit('blue', 'soldier', 95, 100);
+    // The watcher stays put: on alert it would walk out and reveal the enemy sooner.
+    simulation.entities.spawnUnit('blue', 'soldier', 95, 100).stance = 'hold';
     const enemy = simulation.entities.spawnUnit('red', 'soldier', 105, 100);
+    enemy.stance = 'hold';
     simulation.fog.update();
     (window as Window & { __enemySamples?: number[] }).__enemySamples = [];
     new MutationObserver(() => {

@@ -34,8 +34,8 @@ test('combat: soldier can attack enemy unit, deal damage, and trigger cooldown i
   await page.evaluate(() => {
     const sim = (window as Window & { __simulation?: Simulation }).__simulation;
     if (sim) {
-      sim.entities.spawnUnit('blue', 'soldier', 26, 99);
-      sim.entities.spawnUnit('red', 'soldier', 29, 99);
+      sim.entities.spawnUnit('blue', 'soldier', 26, 99).stance = 'hold';
+      sim.entities.spawnUnit('red', 'soldier', 29, 99).stance = 'hold';
       sim.fog.update();
     }
   });
@@ -73,7 +73,7 @@ test('combat: worker can attack an adjacent enemy for four damage', async ({ pag
   await page.evaluate(() => {
     const sim = (window as Window & { __simulation?: Simulation }).__simulation;
     if (sim) {
-      sim.entities.spawnUnit('red', 'soldier', 28, 99);
+      sim.entities.spawnUnit('red', 'soldier', 28, 99).stance = 'hold';
       sim.fog.update();
     }
   });
@@ -100,8 +100,8 @@ test('combat: soldier attacking adjacent shieldbearer receives reflected damage'
   await page.evaluate(() => {
     const sim = (window as Window & { __simulation?: Simulation }).__simulation;
     if (sim) {
-      sim.entities.spawnUnit('blue', 'soldier', 26, 99);
-      sim.entities.spawnUnit('red', 'shieldbearer', 27, 99);
+      sim.entities.spawnUnit('blue', 'soldier', 26, 99).stance = 'hold';
+      sim.entities.spawnUnit('red', 'shieldbearer', 27, 99).stance = 'hold';
       sim.fog.update();
     }
   });
@@ -115,7 +115,7 @@ test('combat: soldier attacking adjacent shieldbearer receives reflected damage'
   await page.mouse.click(shieldPos.x, shieldPos.y, { button: 'right' });
 
   // Verify both shieldbearer and soldier took damage
-  // Shieldbearer took 5 (25 -> 20), Soldier took 4 reflection (18 -> 14)
+  // Shieldbearer took 5 (35 -> 30), Soldier took 4 reflection (18 -> 14)
   await expect.poll(async () => {
     return page.evaluate(() => {
       const sim = (window as Window & { __simulation?: Simulation }).__simulation;
@@ -123,7 +123,7 @@ test('combat: soldier attacking adjacent shieldbearer receives reflected damage'
       const shield = sim?.entities.atCell(27, 99);
       return { soldierHp: soldier?.hp, shieldHp: shield?.hp };
     });
-  }).toEqual({ soldierHp: 14, shieldHp: 20 });
+  }).toEqual({ soldierHp: 14, shieldHp: 30 });
 
   await expect(page.locator('#selection-details')).toContainText('HP 14/18');
 });
@@ -135,8 +135,8 @@ test('combat: attack-move button and shortcut A allow soldier to march, auto-eng
   await page.evaluate(() => {
     const sim = (window as Window & { __simulation?: Simulation }).__simulation;
     if (sim) {
-      sim.entities.spawnUnit('blue', 'soldier', 26, 99);
-      sim.entities.spawnUnit('red', 'soldier', 30, 99);
+      sim.entities.spawnUnit('blue', 'soldier', 26, 99).stance = 'hold';
+      sim.entities.spawnUnit('red', 'soldier', 30, 99).stance = 'hold';
       sim.fog.update();
     }
   });

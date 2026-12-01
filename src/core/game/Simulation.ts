@@ -13,6 +13,7 @@ import { EconomySystem, type TeamStock } from '../systems/EconomySystem';
 import { ConstructionSystem } from '../systems/ConstructionSystem';
 import { ProductionSystem } from '../systems/ProductionSystem';
 import { CombatSystem } from '../systems/CombatSystem';
+import { StanceSystem } from '../systems/StanceSystem';
 import { GarrisonSystem } from '../systems/GarrisonSystem';
 import { VillageSystem } from '../systems/VillageSystem';
 import { MarchEngagementSystem, findBlockingEnemyStructure } from '../systems/MarchEngagementSystem';
@@ -71,6 +72,7 @@ export class Simulation extends SeededMatch {
   readonly production = new ProductionSystem(this.entities, this.teams, this.fog);
   readonly combat: CombatSystem;
   readonly engagements = new MarchEngagementSystem(this);
+  readonly stances = new StanceSystem(this);
   readonly garrisons = new GarrisonSystem(this.entities, this.movement, (unit) => {
     this.movement.cancel(unit.id);
     this.formations.removeUnit(unit.id);
@@ -193,7 +195,7 @@ export class Simulation extends SeededMatch {
     const monitor = this.diagnostics;
     monitor.enable();
     monitor.watch(this, 'advance', 'simulation');
-    for (const key of ['movement', 'fog', 'economy', 'construction', 'production', 'engagements', 'formations', 'combat'] as const) {
+    for (const key of ['movement', 'fog', 'economy', 'construction', 'production', 'engagements', 'formations', 'stances', 'combat'] as const) {
       monitor.watch(this[key], 'update', key);
     }
     for (const controller of this.aiControllers.values()) monitor.watch(controller, 'update', 'ai');
@@ -246,6 +248,7 @@ export class Simulation extends SeededMatch {
 
   issueCommand(command: GameCommand): CommandResult {
     if (this.result) return { accepted: false, reason: 'game-over' };
+    if (command.type === 'set-stance') return this.stances.issue(command);
     if (command.type === 'village-choice') return this.villages.choose(command, this.clock.ticks);
     if (command.type === 'ungarrison') {
       const result = this.garrisons.leave(command);
@@ -461,6 +464,7 @@ export class Simulation extends SeededMatch {
     if (this.garrisons.update(this.clock.ticks)) this.fog.update();
     this.engagements.update(this.clock.ticks);
     this.formations.update(this.clock.ticks);
+    this.stances.update(this.clock.ticks);
     this.combat.update(this.clock.ticks);
     if (this.result) return;
     if (!this.aiPaused) {
