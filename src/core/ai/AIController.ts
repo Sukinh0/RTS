@@ -1,4 +1,4 @@
-import { nextEnemySearch, enemySearchPoints } from './mapPoints';
+import { enemySearchPoints, nextEnemySearch, resourceSearchPoint } from './mapPoints';
 import { DEFAULT_STRATEGY, type AIStrategy } from './AIStrategy';
 import { BALANCE } from '../../config/balance';
 import type { Point, Team } from '../../map/MapGrid';
@@ -64,8 +64,6 @@ interface DefensePlan { goal: 'house' | 'builder' | 'tower'; coins: number; wood
 export class AIController implements TeamController {
   readonly memory: AIMemory;
   private lastDecisionTick = -999;
-  private readonly openingForward: number;
-  private readonly openingVertical: number;
   /** Fighting units the AI wants before it spends coins on extra civilians. */
   readonly openingArmy: number;
   readonly assaultWaypoint: Point | null;
@@ -97,8 +95,9 @@ export class AIController implements TeamController {
     private readonly startDelayTicks = 0,
   ) {
     this.memory = new AIMemory(team);
-    this.openingForward = 24 + Math.floor(simulation.rng.next() * 5) - 2;
-    this.openingVertical = -12 + Math.floor(simulation.rng.next() * 5) - 2;
+    // Two draws kept so the rest of the shared random stream stays as it was.
+    simulation.rng.next();
+    simulation.rng.next();
     // On the new organic map, an always-straight march dominated one side.
     // Seeds alternate strategic approaches without privileged enemy intelligence.
     const blueNorth = (simulation.seed & 1) === 0;
@@ -1006,7 +1005,7 @@ export class AIController implements TeamController {
         || (this.memory.discoveredStones.length === 0 && this.desiredStone > 0);
       if (needsResourceExploration) {
         if (scoutingWorkerAssigned || workers.some((candidate) => candidate.id !== worker.id && candidate.moveTarget)) continue;
-        const exploreTarget = this.findWorkerExplorationTarget();
+        const exploreTarget = this.findWorkerExplorationTarget([worker.x, worker.y]);
         if (exploreTarget) {
           const res = this.simulation.issueCommand({
             type: 'move',
@@ -1069,7 +1068,7 @@ export class AIController implements TeamController {
         }
       } else if (this.memory.discoveredStones.length === 0 && this.desiredStone > 0 && !scoutingWorkerAssigned && woodWorkers.length > 0) {
         const workerToScout = woodWorkers[0];
-        const exploreTarget = this.findWorkerExplorationTarget();
+        const exploreTarget = this.findWorkerExplorationTarget([workerToScout.x, workerToScout.y]);
         if (exploreTarget) {
           const res = this.simulation.issueCommand({
             type: 'move',
@@ -1140,28 +1139,10 @@ export class AIController implements TeamController {
     });
   }
 
-  private findWorkerExplorationTarget(): Point | null {
+  private findWorkerExplorationTarget(from?: Point): Point | null {
     const base = this.simulation.entities.get(`${this.team}-base`);
     if (!base || base.category !== 'building') return null;
-    const direction = this.team === 'red' ? -1 : 1;
-    const offsets: Point[] = [
-      [this.openingForward, this.openingVertical],
-      [24, 12],
-      [24, -30],
-      [24, 25],
-      [36, -24],
-      [40, -40],
-      [36, 24],
-      [40, 40],
-      [48, 0],
-    ];
-    for (const [forward, vertical] of offsets) {
-      const originX = this.team === 'red' ? base.x + base.width - 1 : base.x;
-      const target: Point = [originX + direction * forward, base.y + vertical];
-      if (this.simulation.map.isPassable(target[0], target[1])
-        && this.simulation.fog.stateAt(this.team, target[0], target[1]) === 'unknown') return target;
-    }
-    return null;
+    return resourceSearchPoint(this.simulation, this.team, base, from ?? [base.x, base.y]);
   }
 
   private selectMilitaryUnitToTrain(ownMilitary: UnitEntity[], coins: number): UnitKind | null {

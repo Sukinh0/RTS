@@ -14,7 +14,7 @@ import type { AIDebugState, TeamController } from './AIController';
 import { AIMemory } from './AIMemory';
 import { answerTowers, EnemyTowers, stepBack, UnseenFire } from './towerTactics';
 import { EnemyFortification } from './fortification';
-import { mapCenter, nextEnemySearch, scaled } from './mapPoints';
+import { mapCenter, nextEnemySearch, resourceSearchPoint, scaled } from './mapPoints';
 import { pickVillage, stagingPoint, villageChoiceFor, VILLAGE_CALM_SECONDS } from './villageTactics';
 
 /** The parts of his answers that vary from match to match. */
@@ -358,14 +358,8 @@ export class FabioController implements TeamController {
   private exploreWith(worker: UnitEntity): void {
     const base = this.simulation.entities.get(`${this.team}-base`);
     if (!base || base.category !== 'building') return;
-    // Measured from the mirrored edge of the base so both colours explore alike.
-    const originX = this.team === 'red' ? base.x + base.width - 1 : base.x;
-    for (const [forward, vertical] of [[24, -12], [24, 12], [24, -30], [24, 25], [36, -24], [40, -40], [36, 24], [40, 40], [48, 0], [48, -20], [48, 20], [60, 0], [30, 0]]) {
-      const destination: Point = [originX + this.direction * forward, base.y + this.direction * vertical];
-      if (!this.simulation.map.isPassable(...destination)
-        || this.simulation.fog.stateAt(this.team, ...destination) !== 'unknown') continue;
-      if (this.simulation.issueCommand({ type: 'move', team: this.team, unitId: worker.id, destination }).accepted) return;
-    }
+    const destination = resourceSearchPoint(this.simulation, this.team, base, [worker.x, worker.y]);
+    if (destination) this.simulation.issueCommand({ type: 'move', team: this.team, unitId: worker.id, destination });
   }
 
   // ---- Spending --------------------------------------------------------

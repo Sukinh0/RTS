@@ -43,3 +43,32 @@ export function nextEnemySearch(simulation: Simulation, team: Team, from: Point)
   const pool = unknown.length > 0 ? unknown : points.slice(0, 1);
   return pool.sort((a, b) => Math.hypot(a[0] - from[0], a[1] - from[1]) - Math.hypot(b[0] - from[0], b[1] - from[1]))[0];
 }
+
+/** Workers on a search keep this far from a village that is not theirs. */
+const VILLAGE_AVOID = 14;
+
+/**
+ * Where a worker looks for mines, forests and stone: the unexplored ground closest to it, in the 40
+ * columns of its own side first (mines are drawn there, also behind and beside the base), away from
+ * the villages that shoot. Null when everything around is explored.
+ */
+export function resourceSearchPoint(simulation: Simulation, team: Team, base: { x: number; y: number }, from: Point): Point | null {
+  const { width, height } = simulation.map;
+  const villages = simulation.villages.all().filter((v) => v.team !== team);
+  const inBand = (x: number) => (team === 'blue' ? x < 40 : x >= width - 40);
+  const candidates: Point[] = [];
+  for (let dx = -48; dx <= 48; dx += 6) {
+    for (let dy = -114; dy <= 114; dy += 6) {
+      const x = Math.round(base.x + dx);
+      const y = Math.round(base.y + dy);
+      if (x < 2 || y < 2 || x >= width - 2 || y >= height - 2) continue;
+      if (!simulation.map.isPassable(x, y) || simulation.fog.stateAt(team, x, y) !== 'unknown') continue;
+      if (villages.some((v) => Math.hypot(v.x - x, v.y - y) <= VILLAGE_AVOID)) continue;
+      candidates.push([x, y]);
+    }
+  }
+  const band = candidates.filter(([x]) => inBand(x));
+  const pool = band.length > 0 ? band : candidates;
+  pool.sort((a, b) => Math.hypot(a[0] - from[0], a[1] - from[1]) - Math.hypot(b[0] - from[0], b[1] - from[1]));
+  return pool[0] ?? null;
+}
