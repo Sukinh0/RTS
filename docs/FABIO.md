@@ -89,3 +89,13 @@ Unidades mortas pelos tiros de uma vila neutra não contam como baixa para nenhu
 Cinco genes novos no fim da lista, todos neutros por padrão (o Fabio original joga igual): `outposts` (torres avançadas além das da base), `wallRing` (barricadas também nos lados das torres), `builders` (construtores vivos), `villageGuard` (torre ao lado de cada vila conquistada) e `buildHands` (operários em madeira e em pedra ao mesmo tempo; antes era sempre 1). Uma liga salva com 16 genes recebe os novos nos valores iniciais do perfil (migração em `leagueCli.ts`).
 
 Medido (40 partidas por adversário, V/D/E) com a Muralha ajustada à mão contra a antiga: Fabio 9/17/14 contra 10/15/15; Economista 9/18/13 contra 13/13/14; Caçador 3/32/5 contra 7/24/9; líder 0/40 nas duas. Com mais operários em pedra e madeira (`buildHands` 2, mais operários) piorou ainda: 3/22/15, 3/24/13, 3/33/4. A causa é o ouro: tirar operários da mina deixa a IA sem moedas para tropas, e a torre custa 200 moedas. Por isso a Muralha segue com o início antigo e os limites do perfil não forçam os genes novos; a liga decide.
+
+## Liga: telemetria, Hall da Fama e currículo de mapas
+
+Nada disso mexe nas regras do jogo; só no treino da liga (`src/training/fabio`).
+
+- **Telemetria** (`telemetria.jsonl`, na pasta da liga, uma linha por partida): geração, semente, lado, quem desafiou, contra quem, vencedor (`null` = empate), duração, qualidade, tipo de mapa (`aberto`, `gargalo`, `agua`), proporção de água, largura da coluna mais estreita do meio, vilas, distância entre bases, recursos coletados e perdas do desafiante. O resumo do mapa (`mapSummary.ts`) custa ~0,1 ms por partida. O `relatorio.html` ganhou a tabela de vitórias por perfil e tipo de mapa (`mapStats` no `estado.json`).
+- **Hall da Fama** (`hall` no estado, até 6): quando um líder cai, uma cópia congelada dele entra. A cada geração o desafiante joga mais 1 semente por lado (2 partidas em ~20) contra um deles, em rodízio (`hallSeeds`, padrão 1; 0 desliga). Serve para a liga não esquecer como vencer líderes antigos.
+- **Currículo de mapas** (`curriculum.ts`): as sementes de treino e de título saem em lotes com o mesmo número de mapas abertos, com gargalo e com muita água (classificação: água ≥ 22% do mapa, ou coluna central com menos de 30% passável). Antes eram sorteadas ao acaso. A régua fixa (`BENCHMARK_SEED`) não muda, então os números antes e depois continuam comparáveis.
+- **Custo**: classificar as sementes leva cerca de 1,5 s por geração, contra minutos de partidas; as partidas não ficaram mais lentas. Ligas salvas continuam: `hall` e `mapStats` começam vazios.
+- **Fica para depois**: placares por objetivo de cada perfil, raça e colonizar/aliar como genes, e o seletor de perfil durante a partida.

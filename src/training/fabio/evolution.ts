@@ -78,8 +78,10 @@ export function tallyFabio(outcomes: readonly FabioOutcome[], redWeight?: number
 
 export function jobsFor(
   challenger: Readonly<FabioTuning>, opponent: Readonly<FabioTuning>, seeds: readonly number[], maxSeconds: number,
+  labels?: FabioJob['labels'],
 ): FabioJob[] {
-  return seeds.flatMap((seed) => SIDES.map((side) => ({ challenger, opponent, seed, side, maxSeconds })));
+  return seeds.flatMap((seed) => SIDES.map((side) => ({
+    challenger, opponent, seed, side, maxSeconds, ...(labels ? { labels } : {}) })));
 }
 
 export async function runGroups(run: RunFabioMatches, groups: FabioJob[][]): Promise<FabioOutcome[][]> {
