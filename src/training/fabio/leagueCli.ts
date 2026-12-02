@@ -1,11 +1,11 @@
-import { mkdir, readFile } from 'node:fs/promises';
+import { appendFile, mkdir, readFile } from 'node:fs/promises';
 import { availableParallelism } from 'node:os';
 import { join, resolve } from 'node:path';
 import { BALANCE } from '../../config/balance';
 import { createPool, save, saveOptional } from '../train';
 import type { FabioTuning } from '../../core/ai/FabioController';
 import { encodeFabio, FABIO_GENES } from './genome';
-import { createLeagueState, runLeagueGeneration, type LeagueConfig, type LeagueState } from './league';
+import { createLeagueState, runLeagueGeneration, type LeagueConfig, type LeagueState, type TelemetryRow } from './league';
 import { renderLeagueReport } from './leagueReport';
 import type { FabioJob, FabioOutcome } from './match';
 import { PROFILES, profileById } from './profiles';
@@ -107,11 +107,25 @@ export async function runLeagueCli(args: string[], workerScript: string): Promis
         h.duel.wins, h.duel.losses, h.duel.draws].join(';'))].join('\n'));
   };
 
+  // One line per match: the map, the profiles, who won. Kept between sessions for later study.
+  const telemetryPath = join(out, 'telemetria.jsonl');
+  let pending: TelemetryRow[] = [];
+  const sink = (rows: TelemetryRow[]) => { pending.push(...rows); };
+  const flush = async () => {
+    if (!pending.length) return;
+    const text = pending.map((row) => JSON.stringify(row)).join('\n') + '\n';
+    pending = [];
+    await appendFile(telemetryPath, text).catch(() => undefined);
+  };
+  saved.state.hall ??= [];
+  saved.state.mapStats ??= {};
+
   try {
     await persist(true);
     // Time is checked between generations, so the last one may run a few minutes over.
     for (let count = 0; count < generationLimit && elapsed() < hours * 3600; count += 1) {
-      saved.state = await runLeagueGeneration(saved.state, saved.config, pool.run);
+      saved.state = await runLeagueGeneration(saved.state, saved.config, pool.run, sink);
+      await flush();
       await persist(true);
       const record = saved.state.history.at(-1)!;
       const { wins, losses, draws } = record.duel;

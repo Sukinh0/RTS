@@ -3,6 +3,7 @@ import type { FabioTuning } from '../../core/ai/FabioController';
 import { SeededRng } from '../../core/game/SeededRng';
 import { Simulation } from '../../core/game/Simulation';
 import type { Team } from '../../map/MapGrid';
+import { summarizeMap, type MapSummary } from './mapSummary';
 import { points, quality, type SideFacts } from './score';
 
 export interface FabioJob {
@@ -13,6 +14,19 @@ export interface FabioJob {
   maxSeconds: number;
   /** Play against the game's older AI instead of `opponent`: an outside yardstick. */
   externalAI?: boolean;
+  /** Who is playing, for the league's records; not used by the match itself. */
+  labels?: { challenger: string; opponent: string };
+}
+
+/** What happened in one match, in a form that is cheap to store and read later. */
+export interface MatchTelemetry {
+  seed: number;
+  map: MapSummary;
+  /** Resources the challenger collected, and what it lost to the other side. */
+  collected: number;
+  workersLost: number;
+  troopsLost: number;
+  buildingsLost: number;
 }
 
 export interface FabioOutcome {
@@ -21,11 +35,13 @@ export interface FabioOutcome {
   seconds: number;
   quality: number;
   points: number;
+  telemetry?: MatchTelemetry;
 }
 
 /** One headless match between two Fabios, seen from the challenger. */
 export function playFabioMatch({ challenger, opponent, seed, side, maxSeconds, externalAI }: FabioJob): FabioOutcome {
   const simulation = new Simulation(seed);
+  const map = summarizeMap(simulation);
   // Small timing differences, tied to the colour, so seeds give different matches.
   const timing = new SeededRng((seed ^ 0x5ca1ab1e) >>> 0);
   for (const team of ['blue', 'red'] as const) {
@@ -89,6 +105,10 @@ export function playFabioMatch({ challenger, opponent, seed, side, maxSeconds, e
 
   const winner = simulation.result?.winner;
   const result = !winner ? 'draw' : winner === side ? 'win' : 'loss';
-  const matchQuality = quality(facts(side), facts(side === 'blue' ? 'red' : 'blue'));
-  return { result, side, seconds, quality: matchQuality, points: points(result, matchQuality) };
+  const own = facts(side);
+  const matchQuality = quality(own, facts(side === 'blue' ? 'red' : 'blue'));
+  return {
+    result, side, seconds, quality: matchQuality, points: points(result, matchQuality),
+    telemetry: { seed, map, collected: own.collected, workersLost: own.workersLost, troopsLost: own.troopsLost, buildingsLost: own.buildingsLost },
+  };
 }
