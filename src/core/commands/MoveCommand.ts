@@ -1,5 +1,5 @@
 import type { Point, Team } from '../../map/MapGrid';
-import type { BuildingKind, UnitKind } from '../entities/EntityStore';
+import type { BuildingKind, Stance, UnitKind } from '../entities/EntityStore';
 
 export interface MoveCommand {
   type: 'move';
@@ -67,6 +67,21 @@ export interface SetRallyPointCommand {
   point: Point | null;
 }
 
+/** Sets (or clears, with null) the retreat point of one worker or builder. */
+export interface SetSafePointCommand {
+  type: 'set-safe-point';
+  team: Team;
+  unitId: string;
+  point: Point | null;
+}
+
+/** Sends one worker or builder to its own safe point. */
+export interface RetreatToSafePointCommand {
+  type: 'retreat-to-safe-point';
+  team: Team;
+  unitId: string;
+}
+
 /** Sends an archer into a tower. */
 export interface GarrisonCommand {
   type: 'garrison';
@@ -91,7 +106,32 @@ export interface VillageChoiceCommand {
   choice: VillageChoice;
 }
 
+/** Pays for the next work of a village the side holds. */
+export interface VillageUpgradeCommand {
+  type: 'village-upgrade';
+  team: Team;
+  villageId: string;
+}
+
+/** A hypnotist takes control of one enemy unit. */
+export interface HypnotizeCommand {
+  type: 'hypnotize';
+  team: Team;
+  unitId: string;
+  targetId: string;
+}
+
+export interface SetStanceCommand {
+  type: 'set-stance';
+  team: Team;
+  unitId: string;
+  stance: Stance;
+}
+
 export type GameCommand =
+  | SetSafePointCommand
+  | RetreatToSafePointCommand
+  | SetStanceCommand
   | MoveCommand
   | AttackMoveCommand
   | WorkCommand
@@ -103,7 +143,9 @@ export type GameCommand =
   | SetRallyPointCommand
   | GarrisonCommand
   | UngarrisonCommand
-  | VillageChoiceCommand;
+  | VillageChoiceCommand
+  | VillageUpgradeCommand
+  | HypnotizeCommand;
 
 export type CommandFailureReason =
   | 'game-over'
@@ -142,7 +184,13 @@ export type CommandFailureReason =
   | 'target-not-visible'
   | 'out-of-range'
   | 'not-a-village'
-  | 'no-choice-pending';
+  | 'no-choice-pending'
+  | 'upgrade-unavailable'
+  | 'upgrade-in-progress'
+  | 'not-civilian'
+  | 'no-safe-point'
+  | 'not-hypnotist'
+  | 'target-immune';
 
 export type CommandResult =
   | { accepted: true }

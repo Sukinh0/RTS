@@ -109,22 +109,25 @@ export function dispatchGroupAttack(
       continue;
     }
 
-    const dist = simulation.combat.distance(unit, target);
+    // A taunted unit takes the order against the shieldbearer holding it.
+    const goal = simulation.combat.tauntFor(unit) ?? target;
+    const goalId = goal.id;
+    const dist = simulation.combat.distance(unit, goal);
     if (dist <= unit.range) {
-      let result = simulation.issueCommand({ type: 'attack', team, unitId, targetId });
+      let result = simulation.issueCommand({ type: 'attack', team, unitId, targetId: goalId });
       if (queueOnCooldown && !result.accepted && result.reason === 'cooldown') {
         interrupt(simulation, unit);
         simulation.movement.cancel(unitId);
-        simulation.combat.setManualTarget(unitId, targetId);
+        simulation.combat.setManualTarget(unitId, goalId);
         result = { accepted: true };
       }
       results.push({ unitId, result });
     } else {
-      if (unit.moveTarget !== null && simulation.combat.manualTargetFor(unitId) === targetId) {
+      if (unit.moveTarget !== null && simulation.combat.manualTargetFor(unitId) === goalId) {
         results.push({ unitId, result: { accepted: true } });
         continue;
       }
-      const targetCell = findReachableAttackCell(simulation, unit, target, reserved);
+      const targetCell = findReachableAttackCell(simulation, unit, goal, reserved);
       if (!targetCell) {
         results.push({ unitId, result: { accepted: false, reason: 'no-path' } });
         continue;
@@ -139,7 +142,7 @@ export function dispatchGroupAttack(
       }
       if (moveRes.accepted) {
         reserved.add(`${targetCell[0]},${targetCell[1]}`);
-        simulation.combat.setManualTarget(unitId, targetId);
+        simulation.combat.setManualTarget(unitId, goalId);
       }
       results.push({ unitId, result: moveRes });
     }

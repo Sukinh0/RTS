@@ -6,6 +6,11 @@ import { renderLeagueReport } from './leagueReport';
 import { PROFILES, withinProfile } from './profiles';
 import { points } from './score';
 import { sanitizeFabio } from './genome';
+import { mapLayout } from '../../config/map';
+import { SeededRng } from '../../core/game/SeededRng';
+import { BENCHMARK_SEED } from './evolution';
+import { curriculumSeeds, kindOfSeed } from './curriculum';
+import type { TelemetryRow } from './league';
 
 const config: LeagueConfig = {
   population: 8, seedsPerOpponent: 2, titleSeeds: 4, benchmarkSeeds: 2, attempts: 2, redWeight: 0.6, maxSeconds: 1500,
@@ -70,5 +75,50 @@ describe('profile league', () => {
     expect(winsTitle(asBlue, 0.6)).toBe(false);
     expect(tallyFabio(asRed, 0.6).score).toBeGreaterThan(tallyFabio(asBlue, 0.6).score);
     expect(tallyFabio(asRed, 0.5).score).toBeCloseTo(tallyFabio(asRed).score);
+  });
+
+  it('freezes a fallen leader in the Hall of Fame and trains against it afterwards', async () => {
+    const jobsSeen: FabioJob[] = [];
+    const watch = async (jobs: FabioJob[]) => { jobsSeen.push(...jobs); return workersWin(jobs); };
+    let state = await runLeagueGeneration(createLeagueState(5), config, watch);
+    expect(state.leader).toBe('economista');
+    expect(state.hall).toHaveLength(1);
+    expect(state.hall![0]).toMatchObject({ id: 'fabio', generation: 1 });
+    jobsSeen.length = 0;
+    state = await runLeagueGeneration(state, config, watch);
+    const hall = jobsSeen.filter((job) => job.labels?.opponent.startsWith('hall:'));
+    expect(hall.length).toBe(2 * (config.hallSeeds ?? 1) * (config.population + 1));
+    expect(hall[0].opponent).toEqual(state.hall![0].tuning);
+  });
+
+  it('records the map of every labelled match, per kind and in the telemetry sink', async () => {
+    const withMap = async (jobs: FabioJob[]) => (await workersWin(jobs)).map((o, i) => ({
+      ...o, telemetry: {
+        seed: jobs[i].seed, collected: 10, workersLost: 1, troopsLost: 2, buildingsLost: 0,
+        map: { waterRatio: 0.3, mountainRatio: 0.05, narrowest: 0.5, villages: 4, baseDistance: 150, kind: 'agua' as const },
+      },
+    }));
+    const rows: TelemetryRow[] = [];
+    const state = await runLeagueGeneration(createLeagueState(6), config, withMap, (batch) => rows.push(...batch));
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.every((row) => row.mapKind === 'agua' && row.generation === 1)).toBe(true);
+    expect(rows.some((row) => row.winner === 'economista')).toBe(true);
+    expect(state.mapStats!.economista.agua.games).toBe(rows.length);
+    expect(state.mapStats!.economista.aberto.games).toBe(0);
+    expect(renderLeagueReport(state, 60, false)).toContain('Vitórias por tipo de mapa');
+  });
+
+  it('builds training lots with the same number of open, bottleneck and water maps', () => {
+    mapLayout.mode = 'random';
+    try {
+      const seeds = curriculumSeeds(new SeededRng(11), 9);
+      expect(seeds).toHaveLength(9);
+      expect(seeds.every((seed) => seed >= 0 && seed < BENCHMARK_SEED)).toBe(true);
+      const count = (kind: string) => seeds.filter((seed) => kindOfSeed(seed) === kind).length;
+      expect([count('aberto'), count('gargalo'), count('agua')]).toEqual([3, 3, 3]);
+      expect(curriculumSeeds(new SeededRng(11), 9)).toEqual(seeds);
+    } finally {
+      mapLayout.mode = 'fixed';
+    }
   });
 });

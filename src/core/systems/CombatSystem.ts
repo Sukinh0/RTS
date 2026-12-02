@@ -1,5 +1,6 @@
 import { TOWER_GARRISON } from './GarrisonSystem';
 import { BALANCE } from '../../config/balance';
+import { RACE_CONFIG } from '../races/races';
 import { TICKS_PER_SECOND } from '../../config/runtime';
 import type { AttackCommand, CommandResult } from '../commands/MoveCommand';
 import { EntityStore, type BuildingKind, type GameEntity, type UnitEntity, type UnitKind, type BuildingEntity } from '../entities/EntityStore';
@@ -28,11 +29,30 @@ export interface CombatEvent {
   attackerDied: boolean;
 }
 
+/** How long a blow holds the attacker in place. */
+export function strikePauseTicks(kind: UnitKind): number {
+  const own = (BALANCE.units[kind] as { strikePauseSeconds?: number }).strikePauseSeconds;
+  return Math.round((own ?? BALANCE.combat.strikePauseSeconds) * TICKS_PER_SECOND);
+}
+
 /** From the nearest cell of the tower to a unit. */
 export function towerDistance(tower: BuildingEntity, unit: { x: number; y: number }): number {
   const x = Math.max(tower.x, Math.min(unit.x, tower.x + tower.width - 1));
   const y = Math.max(tower.y, Math.min(unit.y, tower.y + tower.height - 1));
   return Math.hypot(unit.x - x, unit.y - y);
+}
+
+/** A building's shot: it leaves from its middle and is not an entity of the map. */
+function standIn(
+  building: BuildingEntity, team: Owner, shot: { damage: number; range: number; cooldownSeconds: number },
+): UnitEntity {
+  return {
+    id: building.id, category: 'unit', kind: 'soldier', team: team as Team,
+    x: building.x + (building.width - 1) / 2, y: building.y + (building.height - 1) / 2,
+    hp: 1, maxHp: 1, vision: 0, movement: 0, movementCooldownSeconds: 1,
+    cooldownSeconds: shot.cooldownSeconds, cooldownUntilTick: 0, moveReadyTick: 0, moveTarget: null, attackMoveTarget: null,
+    carriedWood: 0, carriedStone: 0, damage: shot.damage, range: shot.range, stance: 'hold',
+  };
 }
 
 /** Handles manual attack orders, auto-targeting, deterministic damage, range, and reflection. */
@@ -41,6 +61,7 @@ export class CombatSystem {
   private readonly manualTargets = new Map<string, string>();
   private villages: Parameters<CombatSystem['setVillages']>[0] | null = null;
   private readonly villageCooldown = new Map<string, number>();
+  private readonly lastHitBy = new Map<string, Owner>();
 
   constructor(
     private readonly entities: EntityStore,
@@ -77,7 +98,8 @@ export class CombatSystem {
     if (dist > attacker.range) return { accepted: false, reason: 'out-of-range' };
 
     this.manualTargets.set(attacker.id, target.id);
-    this.executeAttack(attacker, target, currentTick);
+    // A taunted attacker keeps its order, but this blow lands on the shieldbearer.
+    this.executeAttack(attacker, this.tauntInRange(attacker) ?? target, currentTick);
     return { accepted: true };
   }
 
@@ -93,6 +115,15 @@ export class CombatSystem {
       if (attacker.moveTarget !== null) continue;
 
       const manualTargetId = this.manualTargets.get(attacker.id);
+      // A passive unit only fights on an order, taunted or not.
+      if (attacker.stance === 'passive' && !manualTargetId) continue;
+      // The manual order is kept, so it resumes once the taunt ends.
+      const taunter = this.tauntInRange(attacker);
+      if (taunter) {
+        planned.push({ attacker, target: taunter });
+        continue;
+      }
+
       if (manualTargetId) {
         const manualTarget = this.entities.get(manualTargetId);
         if (
@@ -106,6 +137,7 @@ export class CombatSystem {
           continue;
         } else {
           this.manualTargets.delete(attacker.id);
+          if (attacker.stance === 'passive') continue;
         }
       }
 
@@ -130,12 +162,41 @@ export class CombatSystem {
 
     for (const shot of this.towerShots(currentTick)) planned.push(shot);
     for (const shot of this.villageShots(currentTick)) planned.push(shot);
+    for (const shot of this.outpostShots(currentTick)) planned.push(shot);
 
     for (const { attacker, target } of planned) this.executeAttack(attacker, target, currentTick, true);
     for (const entity of this.entities.all()) {
       if (entity.hp <= 0) this.killEntity(entity);
     }
     return planned.length;
+  }
+
+  /**
+   * The shieldbearer's passive: an enemy unit this close to it must pick it as its target.
+   * One that can neither hit it from where it stands nor walk to it is not held.
+   */
+  tauntFor(attacker: UnitEntity): UnitEntity | null {
+    if (attacker.damage <= 0) return null;
+    const radius = BALANCE.units.shieldbearer.tauntRadius;
+    let best: UnitEntity | null = null;
+    let bestDistance = Infinity;
+    for (const other of this.entities.nearby(attacker.x, attacker.y, radius)) {
+      if (other.category !== 'unit' || other.kind !== 'shieldbearer' || other.team === attacker.team || other.hp <= 0) continue;
+      const distance = this.distance(attacker, other);
+      if (distance > radius || distance > bestDistance
+        || (distance === bestDistance && best && other.id.localeCompare(best.id) > 0)) continue;
+      if (!this.fog.isEntityVisible(attacker.team, other)) continue;
+      if (distance > attacker.range
+        && !this.entities.map.hasStaticConnection([attacker.x, attacker.y], [other.x, other.y])) continue;
+      best = other;
+      bestDistance = distance;
+    }
+    return best;
+  }
+
+  private tauntInRange(attacker: UnitEntity): UnitEntity | null {
+    const taunter = this.tauntFor(attacker);
+    return taunter && this.distance(attacker, taunter) <= attacker.range ? taunter : null;
   }
 
   /** Each garrisoned tower shoots the closest enemy unit in range, one at a time. */
@@ -164,6 +225,13 @@ export class CombatSystem {
     return shots;
   }
 
+  private attackSpeed: (attacker: UnitEntity) => number = () => 1;
+
+  /** How much faster a unit attacks, such as under a strategist's aura. */
+  setAttackSpeedRule(rule: (attacker: UnitEntity) => number): void {
+    this.attackSpeed = rule;
+  }
+
   /** Hooks the village rules in: who may be shot at, and what happens when the life bar is gone. */
   setVillages(villages: {
     shotOf: (village: BuildingEntity) => { damage: number; range: number; cooldownSeconds: number } | null;
@@ -184,21 +252,34 @@ export class CombatSystem {
       const target = this.entities.nearby(village.x, village.y, shot.range + Math.max(village.width, village.height))
         .filter((entity): entity is UnitEntity => entity.category === 'unit' && entity.team !== owner
           && entity.hp > 0 && towerDistance(village, entity) <= shot.range
+          // A neutral village has no fog of its own, but a hidden ambusher still fools it from afar.
+          && (!entity.hidden || towerDistance(village, entity) <= RACE_CONFIG.units.ambusher.revealDistance)
           && (owner === 'neutral' || this.fog.isEntityVisible(owner, entity)))
         .sort((a, b) => towerDistance(village, a) - towerDistance(village, b) || a.hp - b.hp || a.id.localeCompare(b.id))[0];
       if (!target) continue;
       this.villageCooldown.set(village.id, currentTick + Math.round(shot.cooldownSeconds * TICKS_PER_SECOND));
       // A stand-in attacker: it shoots from the middle of the village and is not an entity of the map.
-      shots.push({
-        attacker: {
-          id: village.id, category: 'unit', kind: 'soldier', team: owner as Team,
-          x: village.x + (village.width - 1) / 2, y: village.y + (village.height - 1) / 2,
-          hp: 1, maxHp: 1, vision: 0, movement: 0, movementCooldownSeconds: 1,
-          cooldownSeconds: shot.cooldownSeconds, cooldownUntilTick: 0, moveTarget: null, attackMoveTarget: null,
-          carriedWood: 0, carriedStone: 0, damage: shot.damage, range: shot.range,
-        },
-        target,
-      });
+      shots.push({ attacker: standIn(village, owner as Team, shot), target });
+    }
+    return shots;
+  }
+
+  /** A village's tower needs no archer: it shoots the closest enemy unit in range. */
+  private outpostShots(currentTick: number): Array<{ attacker: UnitEntity; target: GameEntity }> {
+    const shots: Array<{ attacker: UnitEntity; target: GameEntity }> = [];
+    const config = RACE_CONFIG.villageUpgrades.tower;
+    for (const tower of this.entities.all()) {
+      if (tower.category !== 'building' || tower.kind !== 'tower' || !tower.outpost || tower.underConstruction
+        || tower.hp <= 0 || tower.team === 'neutral') continue;
+      if (currentTick < (this.villageCooldown.get(tower.id) ?? 0)) continue;
+      const owner = tower.team;
+      const target = this.entities.nearby(tower.x, tower.y, config.range + Math.max(tower.width, tower.height))
+        .filter((entity): entity is UnitEntity => entity.category === 'unit' && entity.team !== owner
+          && entity.hp > 0 && towerDistance(tower, entity) <= config.range && this.fog.isEntityVisible(owner, entity))
+        .sort((a, b) => towerDistance(tower, a) - towerDistance(tower, b) || a.hp - b.hp || a.id.localeCompare(b.id))[0];
+      if (!target) continue;
+      this.villageCooldown.set(tower.id, currentTick + Math.round(config.cooldownSeconds * TICKS_PER_SECOND));
+      shots.push({ attacker: standIn(tower, owner, config), target });
     }
     return shots;
   }
@@ -217,15 +298,24 @@ export class CombatSystem {
   }
 
   private executeAttack(attacker: UnitEntity, target: GameEntity, currentTick: number, deferDeath = false): void {
-    const damage = attacker.damage;
+    const damage = attacker.hidden
+      ? attacker.damage * RACE_CONFIG.units.ambusher.ambushDamageMultiplier : attacker.damage;
+    // Striking gives the ambusher away, and it has to stand still again to hide.
+    if (attacker.kind === 'ambusher') {
+      attacker.hidden = false;
+      attacker.restingSince = currentTick;
+    }
     target.hp = Math.max(0, target.hp - damage);
+    this.lastHitBy.set(target.id, attacker.team as Owner);
     // A village whose life bar runs out changes hands instead of dying.
     if (target.category === 'building' && target.kind === 'village' && target.hp <= 0 && this.villages
       && (attacker.team as Owner) !== 'neutral' && attacker.team !== target.team) {
       target.hp = 1;
       this.villages.fall(target, attacker.team);
     }
-    attacker.cooldownUntilTick = currentTick + Math.round(attacker.cooldownSeconds * TICKS_PER_SECOND);
+    attacker.cooldownUntilTick = currentTick
+      + Math.round(attacker.cooldownSeconds * TICKS_PER_SECOND / this.attackSpeed(attacker));
+    attacker.moveReadyTick = Math.max(attacker.moveReadyTick, currentTick + strikePauseTicks(attacker.kind));
 
     let reflectedDamage = 0;
     if (target.category === 'unit' && target.kind === 'shieldbearer') {
@@ -266,6 +356,11 @@ export class CombatSystem {
     }
   }
 
+  /** Who dealt the last hit on an entity; a neutral village does not count as a side's kill. */
+  killerOf(id: string): Owner | undefined {
+    return this.lastHitBy.get(id);
+  }
+
   private killEntity(entity: GameEntity): void {
     this.entities.remove(entity.id);
     this.manualTargets.delete(entity.id);
@@ -273,6 +368,7 @@ export class CombatSystem {
       if (v === entity.id) this.manualTargets.delete(k);
     }
     this.onEntityDeath?.(entity);
+    this.lastHitBy.delete(entity.id);
     this.fog.update();
   }
 

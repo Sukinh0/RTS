@@ -15,6 +15,14 @@ interface EntityBase {
   maxHp: number;
 }
 
+/** How a unit with no order reacts to enemies. Part of the simulation, so both sides obey it. */
+export type Stance = 'alert' | 'hold' | 'passive';
+
+export const defaultStance = (kind: UnitKind): Stance =>
+  kind === 'soldier' || kind === 'archer' || kind === 'shieldbearer' ? 'alert'
+    // The ambusher waits where it hides, and strikes whoever comes into reach.
+    : kind === 'ambusher' ? 'hold' : 'passive';
+
 export interface UnitEntity extends EntityBase {
   category: 'unit';
   kind: UnitKind;
@@ -22,13 +30,23 @@ export interface UnitEntity extends EntityBase {
   movement: number;
   movementCooldownSeconds: number;
   cooldownSeconds: number;
+  /** Next attack or work action. */
   cooldownUntilTick: number;
+  /** Next step. A blow holds it for a short moment. */
+  moveReadyTick: number;
   moveTarget: Point | null;
   attackMoveTarget: Point | null;
   carriedWood: number;
   carriedStone: number;
   damage: number;
   range: number;
+  /** An ambusher that has stood still long enough: enemies only see it up close. */
+  hidden?: boolean;
+  /** Since which tick that unit has been standing still without attacking. */
+  restingSince?: number;
+  stance: Stance;
+  /** Where a worker or builder retreats to on command; null until the player sets one. */
+  safePoint?: Point | null;
 }
 
 export interface BuildingEntity extends Omit<EntityBase, 'team'> {
@@ -41,6 +59,8 @@ export interface BuildingEntity extends Omit<EntityBase, 'team'> {
   buildProgressTicks: number;
   buildTotalTicks: number;
   rallyPoint: Point | null;
+  /** Set on what a village's upgrades raised: the id of that village. */
+  outpost?: string;
   /** The archer inside a tower; it is off the map while there. */
   garrison?: UnitEntity | null;
 }
@@ -69,6 +89,9 @@ export class EntityStore {
   revision = 0;
   spatialRevision = 0;
 
+  /** Rules that shape a unit as it enters the map, such as its side's race. */
+  onUnitCreated: (unit: UnitEntity) => void = () => {};
+
   constructor(readonly map: MapGrid) {
     for (const team of ['blue', 'red'] as const) {
       const start = map.definition.teamStarts[team];
@@ -91,8 +114,8 @@ export class EntityStore {
           x, y, hp: worker.hp, maxHp: worker.hp,
           vision: worker.vision, movement: worker.movement, movementCooldownSeconds: worker.movementCooldownSeconds,
           cooldownSeconds: worker.cooldownSeconds,
-          cooldownUntilTick: 0, moveTarget: null, attackMoveTarget: null, carriedWood: 0, carriedStone: 0,
-          damage: worker.damage, range: worker.range,
+          cooldownUntilTick: 0, moveReadyTick: 0, moveTarget: null, attackMoveTarget: null, carriedWood: 0, carriedStone: 0,
+          damage: worker.damage, range: worker.range, stance: defaultStance('worker'),
         });
       });
       this.nextUnitSequence.set(`${team}-worker`, start.workers.length + 1);
@@ -111,9 +134,10 @@ export class EntityStore {
       id: `${team}-${kind}-${next}`, category: 'unit', kind, team, x, y,
       hp: config.hp, maxHp: config.hp, vision: config.vision, movement: config.movement,
       movementCooldownSeconds: config.movementCooldownSeconds,
-      cooldownSeconds: config.cooldownSeconds, cooldownUntilTick: 0, moveTarget: null, attackMoveTarget: null, carriedWood: 0, carriedStone: 0,
-      damage: config.damage, range: config.range,
+      cooldownSeconds: config.cooldownSeconds, cooldownUntilTick: 0, moveReadyTick: 0, moveTarget: null, attackMoveTarget: null, carriedWood: 0, carriedStone: 0,
+      damage: config.damage, range: config.range, stance: defaultStance(kind),
     };
+    this.onUnitCreated(unit);
     this.add(unit);
     this.nextUnitSequence.set(counterKey, next + 1);
     return unit;
@@ -156,6 +180,21 @@ export class EntityStore {
     this.byId.set(newId, entity);
     this.snapshot = null;
     this.revision++;
+  }
+
+  /** A building changes sides, as the works of a village do when it falls. */
+  changeBuildingOwner(building: BuildingEntity, team: Owner): void {
+    building.team = team;
+    this.map.clearStructure(building.x, building.y, building.width, building.height);
+    this.map.occupyStructure(building.x, building.y, building.width, building.height, team);
+    this.revision++;
+  }
+
+  /** A unit changes sides for good, keeping its id. */
+  changeUnitOwner(unit: UnitEntity, team: Team): void {
+    unit.team = team;
+    this.revision++;
+    this.spatialRevision++;
   }
 
   /** Puts back a unit that had left the map, keeping its id and state. */

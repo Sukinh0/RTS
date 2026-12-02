@@ -9,6 +9,8 @@ function warnMissingAsset(message: string): void {
 }
 import type { BuildingKind, UnitKind } from '../core/entities/EntityStore';
 import type { Owner, Team } from '../map/MapGrid';
+import { isUniqueKind, paintedSheet, UNIQUE_KINDS } from './unitVariants';
+import { preloadVillagePieces } from './villageArt';
 
 // Tiny Swords is a presentation set. Neither its frame count nor its size affects the simulation.
 export type UnitVisualState = 'idle' | 'move' | 'attack' | 'guard' | 'gatherWood'
@@ -41,14 +43,11 @@ export const WORLD_VISUAL_METRICS = {
   unitSelectionEllipseHeight: 7,
   terrainViewportMarginCells: 4,
   mountainCliffHeightCells: 2,
-  hiddenMountainAlpha: 0.3,
-  hiddenWaterAlpha: 0.3,
 } as const;
 
 export const WORLD_LAYER_DEPTHS = {
   contour: 0.15,
   ground: 0.2,
-  fogRelief: 0.4,
   entityOverlays: 3,
   combat: 4,
   worldEffects: 5,
@@ -95,6 +94,17 @@ export const UNIT_VISUALS: Record<UnitKind, UnitVisualDefinition> = {
     guard: { file: 'Warrior_Guard', frames: 6 },
     attack: { file: 'Warrior_Attack2', frames: 4 },
   } },
+  // The unique units start from pack sheets and are repainted at load time (unitVariants.ts).
+  ambusher: { family: 'Pawn', frameDisplaySize: 41, visibleWidth: 13, visibleHeight: 16.2, originY: 0.703, states: {
+    idle: { file: 'Pawn_Idle Knife', frames: 8 }, move: { file: 'Pawn_Run Knife', frames: 6 },
+    attack: { file: 'Pawn_Interact Knife', frames: 4 },
+  } },
+  hypnotist: { family: 'Monk', frameDisplaySize: 45, visibleWidth: 14, visibleHeight: 18.8, originY: 0.698, states: {
+    idle: { file: 'Idle', frames: 6 }, move: { file: 'Run', frames: 4 },
+  } },
+  strategist: { family: 'Pawn', frameDisplaySize: 45, visibleWidth: 13, visibleHeight: 18, originY: 0.703, states: {
+    idle: { file: 'Pawn_Idle', frames: 8 }, move: { file: 'Pawn_Run', frames: 6 },
+  } },
   // Foot scout: the Lancer's spear creates a distinct exploration silhouette without implying magic or a mount.
   // Unlike the other units, its sheets use 320 px frames, with the feet at y=198.
   scout: { family: 'Lancer', frameDisplaySize: 74, visibleWidth: 16.5, visibleHeight: 34.5, originY: 0.619, states: {
@@ -115,14 +125,17 @@ export const BUILDING_VISUALS: Record<BuildingKind, DisplayMetrics> = {
   house: { width: 22, height: 33, visibleWidth: 19.3, visibleHeight: 27, originX: 0.5, originY: 0.901 },
   barracks: { width: 36, height: 48, visibleWidth: 34.5, visibleHeight: 35.1, originX: 0.5, originY: 0.957 },
   tower: { width: 24, height: 48, visibleWidth: 22.5, visibleHeight: 34.5, originX: 0.5, originY: 0.898 },
-  barricade: { width: 16, height: 16, visibleWidth: 15.5, visibleHeight: 10.5, originX: 0.5, originY: 0.8125 },
-  // A village is a house drawn larger, since it fills a 4x4 footprint.
-  village: { width: 36, height: 54, visibleWidth: 31.6, visibleHeight: 44.2, originX: 0.5, originY: 0.901 },
+  barricade: { width: 16, height: 18.67, visibleWidth: 15, visibleHeight: 11, originX: 0.5, originY: 0.839 },
+  // Composed by worksArt.ts. Without the pack it borrows the house art, tinted and marked with a coin.
+  goldmine: { width: 28, height: 26, visibleWidth: 24, visibleHeight: 22, originX: 0.5, originY: 0.962 },
+  // A village is a small hamlet composed by villageArt.ts, filling a 4x4 footprint.
+  village: { width: 56, height: 52.9, visibleWidth: 52, visibleHeight: 47, originX: 0.5, originY: 0.965 },
 };
 
 export const BARRICADE_VISUALS = {
   texturePrefix: 'tiny-barricade-wood-mask-',
-  sourceKey: 'tiny-woodResource',
+  // House3 lends its wood grain.
+  sourceKey: 'tiny-village-blue-house3',
 } as const;
 
 export type BarricadeVariant = 'isolated' | 'horizontal-end' | 'vertical-end'
@@ -248,7 +261,7 @@ const staticAssets = {
 const buildingFiles: Record<BuildingKind, string> = {
   base: 'Castle', house: 'House1', barracks: 'Barracks', tower: 'Tower',
   // No wall/fence/palisade exists in this free pack. A rock keeps the 1x1 footprint legible.
-  barricade: '', village: 'House1',
+  barricade: '', village: 'House1', goldmine: 'House1',
 };
 
 export function unitSheetKey(team: Team, kind: UnitKind, state: UnitVisualState): string {
@@ -274,6 +287,7 @@ export function preloadTinySwords(scene: Phaser.Scene): void {
   // fallback rendering or the private ZIP importer instead of fetching 100+ 404s.
   if (!__TINY_SWORDS_INSTALLED__) return;
   const loaded = new Set<string>();
+  preloadVillagePieces(scene, root, teamColor);
   for (const [key, file] of Object.entries(staticAssets)) {
     const id = `tiny-${key}`;
     if (scene.textures.exists(id)) continue;
@@ -321,7 +335,33 @@ export function frameCount(kind: UnitKind, state: UnitVisualState): number {
   return UNIT_VISUALS[kind].states[state]?.frames ?? UNIT_VISUALS[kind].states.idle?.frames ?? 1;
 }
 
+/** Repaints the unique units' sheets into their own textures, once the pack has loaded. */
+export function registerUnitVariants(scene: Phaser.Scene): void {
+  for (const team of ['blue', 'red'] as const) {
+    for (const kind of UNIQUE_KINDS) {
+      for (const [state, sheet] of Object.entries(UNIT_VISUALS[kind].states) as [UnitVisualState, Sheet][]) {
+        const base = unitSheetKey(team, kind, state);
+        const target = variantKey(team, kind, state);
+        if (scene.textures.exists(target) || !scene.textures.exists(base)) continue;
+        const size = sheet.frameSize ?? 192;
+        const source = scene.textures.get(base).getSourceImage() as HTMLImageElement;
+        const texture = scene.textures.addCanvas(target, paintedSheet(kind, source, size));
+        for (let frame = 0; texture && frame < sheet.frames; frame += 1) texture.add(frame, 0, frame * size, 0, size, size);
+      }
+    }
+  }
+}
+
+export function variantKey(team: Team, kind: UnitKind, state: UnitVisualState): string {
+  return `${unitSheetKey(team, kind, state)}-${kind}`;
+}
+
 export function availableUnitKey(scene: Phaser.Scene, team: Team, kind: UnitKind, state: UnitVisualState): string | null {
+  if (isUniqueKind(kind)) {
+    for (const key of [variantKey(team, kind, state), variantKey(team, kind, 'idle')]) {
+      if (scene.textures.exists(key)) return key;
+    }
+  }
   const requested = unitSheetKey(team, kind, state);
   if (scene.textures.exists(requested)) return requested;
   const fallback = unitSheetKey(team, kind, 'idle');

@@ -50,7 +50,8 @@ export class GarrisonSystem {
     const tower = this.entities.get(buildingId);
     if (!tower || tower.category !== 'building') return { accepted: false, reason: 'unknown-building' };
     if (tower.team !== team) return { accepted: false, reason: 'wrong-owner' };
-    if (tower.kind !== 'tower') return { accepted: false, reason: 'unsupported-building' };
+    // A village's own tower shoots by itself and takes nobody in.
+    if (tower.kind !== 'tower' || tower.outpost) return { accepted: false, reason: 'unsupported-building' };
     if (tower.underConstruction) return { accepted: false, reason: 'under-construction' };
     return tower;
   }
@@ -85,15 +86,8 @@ export class GarrisonSystem {
     const cells = cellsAround(tower)
       .filter(([x, y]) => this.entities.isFreeForUnit(x, y, unit.id))
       .sort((a, b) => Math.hypot(a[0] - unit.x, a[1] - unit.y) - Math.hypot(b[0] - unit.x, b[1] - unit.y));
-    return cells.some((destination) => {
-      const result = this.movement.issue({ type: 'move', team: unit.team, unitId: unit.id, destination }, currentTick);
-      // An order given during the cooldown is kept, as for any other march.
-      if (!result.accepted && result.reason === 'cooldown' && this.movement.hasStaticPath(unit, destination)) {
-        unit.moveTarget = destination;
-        return true;
-      }
-      return result.accepted;
-    });
+    return cells.some((destination) =>
+      this.movement.issue({ type: 'move', team: unit.team, unitId: unit.id, destination }, currentTick).accepted);
   }
 
   update(currentTick: number): boolean {
@@ -113,7 +107,7 @@ export class GarrisonSystem {
         this.entities.remove(unit.id);
         tower.garrison = unit;
         changed = true;
-      } else if (!unit.moveTarget && currentTick >= unit.cooldownUntilTick && !this.walkTo(unit, tower, currentTick)) {
+      } else if (!unit.moveTarget && !this.walkTo(unit, tower, currentTick)) {
         this.walking.delete(unitId);
       }
     }

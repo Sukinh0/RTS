@@ -143,7 +143,7 @@ test.describe('V1.1.1 — Sistema de Formações Militares Persistentes', () => 
     await page.goto('/?noai=1');
     await page.waitForSelector('#game[data-ready="true"]');
 
-    // Spawna 1 escudeiro (lento: 2) e 1 batedor (rápido: 6)
+    // Spawna 1 escudeiro (5) e 1 batedor (mais rápido: 6)
     await page.evaluate(() => {
       const sim = (window as Window & { __simulation?: Simulation }).__simulation;
       if (sim) {
@@ -168,7 +168,7 @@ test.describe('V1.1.1 — Sistema de Formações Militares Persistentes', () => 
     await page.mouse.click(targetPos.x, targetPos.y, { button: 'right' });
     await expect(page.locator('#command-feedback')).toContainText('ordem(ns) de movimento recebida(s)');
 
-    // Verifica que a simulação criou uma formação militar ativa com velocidade do mais lento (2)
+    // Verifica que a simulação criou uma formação militar ativa com velocidade do mais lento (5)
     const formationState = await page.evaluate(() => {
       const sim = (window as Window & { __simulation?: Simulation }).__simulation;
       const groups = sim?.formations.getAllGroups() ?? [];
@@ -181,8 +181,8 @@ test.describe('V1.1.1 — Sistema de Formações Militares Persistentes', () => 
     });
 
     expect(formationState).not.toBeNull();
-    // Velocidade coletiva limitada pelo escudeiro (2)
-    expect(formationState!.collectiveSpeed).toBe(2);
+    // Velocidade coletiva limitada pelo escudeiro (5)
+    expect(formationState!.collectiveSpeed).toBe(5);
     expect(formationState!.state).toBe('MARCHANDO');
   });
 

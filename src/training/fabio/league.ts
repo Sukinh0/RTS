@@ -7,6 +7,8 @@
 import type { FabioTuning } from '../../core/ai/FabioController';
 import { SeededRng } from '../../core/game/SeededRng';
 import { BENCHMARK_SEED, jobsFor, runGroups, tallyFabio, type FabioTally, type RunFabioMatches } from './evolution';
+import { curriculumSeeds, MAP_KINDS } from './curriculum';
+import type { MapKind } from './mapSummary';
 import type { FabioOutcome } from './match';
 import { decodeFabio, encodeFabio, FABIO_GENES } from './genome';
 import { profileById, PROFILES, withinProfile, type ProfileId } from './profiles';
@@ -22,7 +24,25 @@ export interface LeagueConfig {
   /** How much the red matches count, from 0 to 1; 0.5 treats both colours alike. */
   redWeight: number;
   maxSeconds: number;
+  /** Matches per colour against a past leader from the Hall of Fame, each generation (default 1). */
+  hallSeeds?: number;
 }
+
+/** A frozen leader of the past, kept to make sure the league does not forget how to beat it. */
+export interface HallEntry { id: ProfileId; generation: number; tuning: FabioTuning }
+export const HALL_SIZE = 6;
+export interface KindTally { games: number; wins: number; losses: number; draws: number }
+/** How each profile did, as the challenger, on each kind of map. */
+export type MapStats = Record<string, Record<MapKind, KindTally>>;
+
+/** One line of the telemetry file: the map, who played and who won. */
+export interface TelemetryRow {
+  time: string; generation: number; seed: number; side: string; challenger: string; opponent: string;
+  winner: string | null; seconds: number; quality: number;
+  mapKind: MapKind; waterRatio: number; narrowest: number; villages: number; baseDistance: number;
+  collected: number; workersLost: number; troopsLost: number; buildingsLost: number;
+}
+export type TelemetrySink = (rows: TelemetryRow[]) => void;
 
 export interface Contender {
   tuning: FabioTuning;
@@ -58,6 +78,8 @@ export interface LeagueState {
   yardstick: Yardstick | null;
   initialYardstick: Yardstick | null;
   history: LeagueRecord[];
+  hall?: HallEntry[];
+  mapStats?: MapStats;
 }
 
 /** Whether the challenger won the title match, with each colour counting by its weight. */
@@ -97,37 +119,75 @@ async function measure(tuning: FabioTuning, config: LeagueConfig, run: RunFabioM
 }
 
 export async function runLeagueGeneration(
-  previous: LeagueState, config: LeagueConfig, run: RunFabioMatches,
+  previous: LeagueState, config: LeagueConfig, rawRun: RunFabioMatches, sink?: TelemetrySink,
 ): Promise<LeagueState> {
   const state: LeagueState = structuredClone(previous);
+  state.hall ??= [];
+  state.mapStats ??= {};
   const rng = new SeededRng(state.rngSeed);
   let matches = 0;
+  // Every labelled match feeds the per-map table and, when asked, the telemetry file.
+  const run: RunFabioMatches = async (jobs) => {
+    const outcomes = await rawRun(jobs);
+    const rows: TelemetryRow[] = [];
+    jobs.forEach((job, i) => {
+      const outcome = outcomes[i];
+      const t = outcome?.telemetry;
+      if (!job.labels || !t) return;
+      const table = (state.mapStats![job.labels.challenger] ??= Object.fromEntries(
+        MAP_KINDS.map((kind) => [kind, { games: 0, wins: 0, losses: 0, draws: 0 }])) as Record<MapKind, KindTally>);
+      const tally = table[t.map.kind];
+      tally.games += 1;
+      if (outcome.result === 'win') tally.wins += 1; else if (outcome.result === 'loss') tally.losses += 1; else tally.draws += 1;
+      rows.push({
+        time: new Date().toISOString(), generation: state.generation + 1, seed: t.seed, side: job.side,
+        challenger: job.labels.challenger, opponent: job.labels.opponent,
+        winner: outcome.result === 'win' ? job.labels.challenger : outcome.result === 'loss' ? job.labels.opponent : null,
+        seconds: outcome.seconds, quality: outcome.quality, mapKind: t.map.kind, waterRatio: t.map.waterRatio,
+        narrowest: t.map.narrowest, villages: t.map.villages, baseDistance: t.map.baseDistance,
+        collected: t.collected, workersLost: t.workersLost, troopsLost: t.troopsLost, buildingsLost: t.buildingsLost,
+      });
+    });
+    if (sink && rows.length) sink(rows);
+    return outcomes;
+  };
   if (!state.yardstick) {
     const first = await measure(state.contenders[state.leader].tuning, config, run);
     state.yardstick = state.initialYardstick = first.yardstick;
     matches += first.matches;
   }
   const normal = () => Math.sqrt(-2 * Math.log(1 - rng.next())) * Math.cos(2 * Math.PI * rng.next());
-  const freshSeeds = (count: number) => Array.from({ length: count }, () => Math.floor(rng.next() * BENCHMARK_SEED));
+  // Training seeds come in balanced lots of open, bottleneck and water maps.
+  const freshSeeds = (count: number) => curriculumSeeds(rng, count);
 
   const leaderId = state.leader;
   const challengerId = state.queue[0];
   const profile = profileById(challengerId)!;
   const challenger = state.contenders[challengerId];
   const leader = state.contenders[leaderId].tuning;
-  const others = challengersOf(leaderId).filter((id) => id !== challengerId).map((id) => state.contenders[id].tuning);
+  const otherIds = challengersOf(leaderId).filter((id) => id !== challengerId);
+  const others = otherIds.map((id) => state.contenders[id].tuning);
 
   // The leader counts twice; one of the other two keeps the challenger honest.
   const sparring = others[state.generation % others.length];
   const training = [leader, leader, sparring];
+  const labels = [leaderId, leaderId, otherIds[state.generation % others.length]];
   const seeds = training.map(() => freshSeeds(config.seedsPerOpponent));
+  // A frozen past leader joins the training, a small share of the matches.
+  const hallSeeds = config.hallSeeds ?? 1;
+  const past = state.hall!.length && hallSeeds > 0 ? state.hall![state.generation % state.hall!.length] : null;
+  const hallSet = past ? freshSeeds(hallSeeds) : [];
   const decode = (vector: readonly number[]) => withinProfile(profile, decodeFabio(vector));
   const candidates = Array.from({ length: config.population }, () => state.contenders[challengerId].mean.map(
     (mean, i) => Math.min(1, Math.max(0, mean + normal() * challenger.spread[i]))));
   // The version it already has competes too, so a bad batch cannot replace it.
   const entrants = [challenger.tuning, ...candidates.map(decode)];
-  const groups = await runGroups(run, entrants.map((tuning) => training.flatMap(
-    (opponent, i) => jobsFor(tuning, opponent, seeds[i], config.maxSeconds))));
+  const groups = await runGroups(run, entrants.map((tuning) => [
+      ...training.flatMap((opponent, i) => jobsFor(tuning, opponent, seeds[i], config.maxSeconds,
+        { challenger: challengerId, opponent: labels[i] })),
+      ...(past ? jobsFor(tuning, past.tuning, hallSet, config.maxSeconds,
+        { challenger: challengerId, opponent: `hall:${past.id}@${past.generation}` }) : []),
+    ]));
   matches += groups.reduce((sum, group) => sum + group.length, 0);
   const scores = groups.map((group) => tallyFabio(group, config.redWeight).score);
 
@@ -146,7 +206,8 @@ export async function runLeagueGeneration(
   // Title match on new seeds: whoever wins it takes the crown. The rotation is
   // what then tests a new leader against everyone else.
   const proof = freshSeeds(config.titleSeeds);
-  const title = await run(jobsFor(challenger.tuning, leader, proof, config.maxSeconds));
+  const title = await run(jobsFor(challenger.tuning, leader, proof, config.maxSeconds,
+    { challenger: challengerId, opponent: leaderId }));
   matches += title.length;
   const duel = tallyFabio(title);
   const crowned = winsTitle(title, config.redWeight);
@@ -156,6 +217,9 @@ export async function runLeagueGeneration(
   let outcome: LeagueRecord['outcome'] = 'segue tentando';
   if (crowned) {
     outcome = 'nova lideranca';
+    // The leader that falls is frozen in the Hall of Fame, as it was when it lost.
+    state.hall!.push({ id: leaderId, generation: state.generation + 1, tuning: structuredClone(leader) });
+    if (state.hall!.length > HALL_SIZE) state.hall!.shift();
     state.leader = challengerId;
     challenger.reigns += 1;
     state.crownChanges += 1;

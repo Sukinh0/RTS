@@ -120,4 +120,15 @@ describe('villages', () => {
     expect(state.pending).toBeNull();
     expect(state.choice).toBe('ally');
   });
+
+  it('do not count the fighters they shoot down as the other side\'s kills', () => {
+    const simulation = new Simulation(1);
+    const [x, y] = cellAt(simulation, 'village-blue', 2);
+    const unit = simulation.entities.spawnUnit('blue', 'soldier', x, y);
+    unit.hp = 1;
+    simulation.fog.update();
+    seconds(simulation, 8);
+    expect(simulation.entities.get(unit.id)).toBeUndefined();
+    expect(simulation.stats.snapshot().red.troopsKilled).toBe(0);
+  });
 });

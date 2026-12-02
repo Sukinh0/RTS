@@ -8,10 +8,12 @@ describe('FormationController', () => {
     const sim = new Simulation(42);
     const controller = new FormationController(sim);
 
-    // Spawn 1 shieldbearer (movement: 2), 1 soldier (movement: 3), 1 scout (movement: 6)
+    // Three different speeds: shieldbearer 2, soldier 3, scout 6
     const shield = sim.instantSpawn('blue', 'shieldbearer', 20, 20)!;
+    shield.movement = 2; // one slower unit, whatever the balance says today
     const soldier = sim.instantSpawn('blue', 'soldier', 21, 20)!;
     const scout = sim.instantSpawn('blue', 'scout', 22, 20)!;
+    soldier.movement = 3;
 
     const group = controller.createFormation('blue', [shield.id, soldier.id, scout.id], 'wedge', [50, 20]);
     expect(group).not.toBeNull();
@@ -27,8 +29,10 @@ describe('FormationController', () => {
     const controller = new FormationController(sim);
 
     const shield = sim.instantSpawn('blue', 'shieldbearer', 20, 20)!;
+    shield.movement = 2; // one slower unit, whatever the balance says today
     const soldier = sim.instantSpawn('blue', 'soldier', 21, 20)!;
     const scout = sim.instantSpawn('blue', 'scout', 22, 20)!;
+    soldier.movement = 3;
 
     const group = controller.createFormation('blue', [shield.id, soldier.id, scout.id], 'line', [50, 20])!;
     expect(group.collectiveSpeed).toBe(2);
@@ -83,8 +87,10 @@ describe('FormationController', () => {
     const controller = new FormationController(sim);
 
     const shield = sim.instantSpawn('blue', 'shieldbearer', 20, 20)!;
+    shield.movement = 2; // one slower unit, whatever the balance says today
     const soldier = sim.instantSpawn('blue', 'soldier', 21, 20)!;
     const scout = sim.instantSpawn('blue', 'scout', 22, 20)!;
+    soldier.movement = 3;
 
     const group = controller.createFormation('blue', [shield.id, soldier.id, scout.id], 'line', [50, 20])!;
     expect(group.collectiveSpeed).toBe(2);

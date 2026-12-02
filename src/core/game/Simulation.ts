@@ -1,26 +1,31 @@
 import { FixedStepClock } from './FixedStepClock';
 import { PerformanceMonitor } from './PerformanceMonitor';
 import { SeededRng } from './SeededRng';
-import { MAP_DEFINITION } from '../../config/map';
-import { MapGrid } from '../../map/MapGrid';
+import { matchMap } from '../../config/map';
+import { MapGrid, type Point } from '../../map/MapGrid';
 import { EntityStore, type UnitEntity, type UnitKind } from '../entities/EntityStore';
 import { BALANCE } from '../../config/balance';
-import type { CommandResult, GameCommand, AttackMoveCommand, MoveCommand } from '../commands/MoveCommand';
+import type { CommandResult, GameCommand, AttackMoveCommand, MoveCommand, SetSafePointCommand, RetreatToSafePointCommand } from '../commands/MoveCommand';
 import { dispatchGroupMove } from '../commands/dispatchGroupMove';
 import { MovementSystem } from '../systems/MovementSystem';
 import { FogOfWar } from '../systems/FogOfWar';
 import { EconomySystem, type TeamStock } from '../systems/EconomySystem';
 import { ConstructionSystem } from '../systems/ConstructionSystem';
-import { ProductionSystem } from '../systems/ProductionSystem';
+import { ProductionSystem, isCivilianUnit } from '../systems/ProductionSystem';
 import { CombatSystem } from '../systems/CombatSystem';
+import { StanceSystem } from '../systems/StanceSystem';
 import { GarrisonSystem } from '../systems/GarrisonSystem';
 import { VillageSystem } from '../systems/VillageSystem';
+import { SanctuarySystem } from '../races/SanctuarySystem';
+import { VillageUpgradeSystem } from '../races/VillageUpgradeSystem';
+import { RaceAbilitySystem } from '../races/RaceAbilitySystem';
 import { MarchEngagementSystem, findBlockingEnemyStructure } from '../systems/MarchEngagementSystem';
 import { FormationController } from '../formations/FormationController';
 import { DEFAULT_STRATEGY, type AIStrategy } from '../ai/AIStrategy';
 import { AIController, type TeamController } from '../ai/AIController';
 import { FabioController, type FabioTuning } from '../ai/FabioController';
 import type { Team } from '../../map/MapGrid';
+import { applyRaceToUnit, RACE_CONFIG, buildingCost, buildingSight, economyMultiplier, raceOf, unitCost, uniqueUnitOf, type Race, type TeamRaces } from '../races/races';
 import { MatchStats, type MatchStatsSnapshot } from './MatchStats';
 
 export interface GameResult {
@@ -38,14 +43,21 @@ export interface GameResult {
   stats: MatchStatsSnapshot;
 }
 
+/** Holds the seed so the fields below can already use it when they are created. */
+class SeededMatch {
+  constructor(readonly seed: number) {}
+}
+
 /** Headless simulation entry point. Gameplay systems will attach here by phase. */
-export class Simulation {
+export class Simulation extends SeededMatch {
   readonly diagnostics = new PerformanceMonitor();
+  readonly races: TeamRaces = { blue: null, red: null };
   readonly clock = new FixedStepClock();
   readonly rng: SeededRng;
-  readonly map = new MapGrid(MAP_DEFINITION);
-  readonly entities = new EntityStore(this.map);
-  readonly movement = new MovementSystem(this.entities);
+  // Bases are drawn from the match seed: read positions from here, never from the map file.
+  readonly map: MapGrid = new MapGrid(matchMap(this.seed));
+  readonly entities: EntityStore = new EntityStore(this.map);
+  readonly movement: MovementSystem = new MovementSystem(this.entities);
   readonly formations: FormationController;
   readonly fog = new FogOfWar(this.map, this.entities);
   readonly teams: TeamStock = {
@@ -65,6 +77,7 @@ export class Simulation {
   readonly production = new ProductionSystem(this.entities, this.teams, this.fog);
   readonly combat: CombatSystem;
   readonly engagements = new MarchEngagementSystem(this);
+  readonly stances = new StanceSystem(this);
   readonly garrisons = new GarrisonSystem(this.entities, this.movement, (unit) => {
     this.movement.cancel(unit.id);
     this.formations.removeUnit(unit.id);
@@ -76,19 +89,89 @@ export class Simulation {
   });
   readonly villages = new VillageSystem(
     this.entities, this.teams,
-    (team, coins, wood, stone) => this.stats.collected(team, coins, wood, stone),
-    (unit) => {
+    (unit, village) => {
       this.fog.update();
+      // The village's own rally point wins; otherwise the troops gather in front of the base.
+      const rally = this.production.getRallyPoint(village.id);
+      if (rally) {
+        dispatchGroupMove(this, unit.team, [unit.id], rally);
+        return;
+      }
       const base = this.entities.get(`${unit.team}-base`);
       if (base && base.category === 'building') dispatchGroupMove(this, unit.team, [unit.id], [base.x + (unit.team === 'blue' ? base.width + 2 : -2), base.y + 1]);
     },
   );
+  readonly upgrades = new VillageUpgradeSystem(this.entities, this.villages, this.teams, this.races);
+  readonly sanctuaries = new SanctuarySystem(this.entities, this.villages, this.races);
+  readonly abilities: RaceAbilitySystem = new RaceAbilitySystem(this.entities, {
+    canSee: (team, unit) => this.fog.isEntityVisible(team, unit),
+    roomFor: (team, unit) => {
+      const capacity = this.production.getCapacity(team);
+      if (capacity.totalUnits + capacity.totalQueued >= capacity.maxTotalUnits) return 'unit-cap-reached';
+      if (isCivilianUnit(unit.kind)) {
+        return capacity.civilianUnits + capacity.civilianQueued >= capacity.civilianCapacity ? 'civilian-capacity-reached' : null;
+      }
+      if (this.villages.isLevy(unit.id)) return null;
+      return capacity.militaryUnits + capacity.militaryQueued >= capacity.militaryCapacity ? 'military-capacity-reached' : null;
+    },
+    halt: (unit) => this.dropOrders(unit),
+    approach: (unit, target, range, tick) => this.approach(unit, target, range, tick),
+    convert: (unit, team) => {
+      this.dropOrders(unit);
+      for (const ai of this.aiControllers.values()) ai.memory.lastSeenEnemies.delete(unit.id);
+      if (this.villages.isLevy(unit.id)) this.villages.release(unit.id);
+      this.entities.changeUnitOwner(unit, team);
+      this.fog.update();
+    },
+  });
   readonly aiControllers = new Map<Team, TeamController>();
   readonly stats = new MatchStats();
   result: GameResult | null = null;
 
-  constructor(readonly seed: number, enableRedAI = false) {
+  private dropOrders(unit: UnitEntity): void {
+    this.formations.removeUnit(unit.id);
+    this.movement.cancel(unit.id);
+    this.garrisons.cancel(unit.id);
+    this.engagements.cancel(unit.id);
+    this.combat.cancel(unit.id);
+    this.economy.cancel(unit.id);
+    this.construction.cancel(unit.id);
+    unit.attackMoveTarget = null;
+  }
+
+  /** Marches a unit to the nearest free cell within `range` of the target that it can walk to. */
+  private approach(unit: UnitEntity, target: UnitEntity, range: number, tick: number): boolean {
+    const reach = Math.floor(range);
+    const cells: [number, number][] = [];
+    for (let dy = -reach; dy <= reach; dy += 1) {
+      for (let dx = -reach; dx <= reach; dx += 1) {
+        const x = target.x + dx;
+        const y = target.y + dy;
+        if (Math.hypot(dx, dy) <= range && this.map.contains(x, y)
+          && this.entities.isFreeForUnit(x, y, unit.id)) cells.push([x, y]);
+      }
+    }
+    cells.sort((a, b) => Math.hypot(a[0] - unit.x, a[1] - unit.y) - Math.hypot(b[0] - unit.x, b[1] - unit.y));
+    return cells.some((destination) => this.movement.issue(
+      { type: 'move', team: unit.team as Team, unitId: unit.id, destination }, tick).accepted);
+  }
+
+  /** A side picks its race before the match starts. */
+  setRace(team: Team, race: Race | null): void {
+    if (this.clock.ticks > 0) throw new Error('A race can only be chosen before the match starts');
+    this.races[team] = race;
+    this.fog.update();
+  }
+
+  constructor(seed: number, enableRedAI = false) {
+    super(seed);
     this.map.diagnostics = this.diagnostics;
+    this.entities.onUnitCreated = (unit) => applyRaceToUnit(unit, this.races[unit.team]);
+    this.fog.setSightRule((owner, radius) => buildingSight(raceOf(this.races, owner), radius));
+    this.economy.setSpeedRule((team) => economyMultiplier(this.races[team]));
+    this.construction.setCostRule((team, kind) => buildingCost(this.races[team], kind));
+    this.production.setCostRule((team, kind) => unitCost(this.races[team], kind));
+    this.production.setUniqueUnitRule((team) => uniqueUnitOf(this.races[team]));
     this.rng = new SeededRng(seed);
     this.formations = new FormationController(this);
     this.movement.setSpeedLimitProvider((unit) => this.formations.getEffectiveSpeed(unit));
@@ -97,7 +180,8 @@ export class Simulation {
         for (const ai of this.aiControllers.values()) {
           if (this.fog.isEntityVisible(ai.team, entity)) ai.memory.lastSeenEnemies.delete(entity.id);
         }
-        this.stats.killed(entity.team, entity.kind);
+        // A unit a neutral village shot down is nobody's kill.
+        if (this.combat.killerOf(entity.id) !== 'neutral') this.stats.killed(entity.team, entity.kind);
         this.formations.handleUnitDeath(entity.id);
       }
       this.movement.cancel(entity.id);
@@ -128,12 +212,21 @@ export class Simulation {
         };
       }
     }, () => this.result !== null);
+    this.combat.setAttackSpeedRule((unit) => this.abilities.attackSpeed(unit));
     this.combat.setVillages({
       shotOf: (village) => this.villages.shotOf(village),
       fall: (village, team) => { this.villages.fall(village, team, this.clock.ticks); this.fog.update(); },
     });
     this.production.setFreeOfCapacity((id) => this.villages.isLevy(id));
-    this.villages.create(MAP_DEFINITION);
+    this.villages.setRaceRule((team) => this.races[team]);
+    this.villages.setLevyBonus((id) => this.upgrades.levyBonus(id));
+    this.villages.onFall((village, team) => {
+      this.production.clearRallyPoint(village.id); // the new owner chooses his own
+      for (const building of this.upgrades.handOver(village.id, team)) this.production.cancel(building.id);
+    });
+    this.production.setIdleBuildings((building) => this.upgrades.isIdle(building));
+    this.upgrades.setOnBuilt(() => this.fog.update());
+    this.villages.create(this.map.definition);
     this.production.setOnUnitSpawned((unit, _building, rally) => {
       dispatchGroupMove(this, unit.team, [unit.id], rally);
     });
@@ -185,7 +278,7 @@ export class Simulation {
     const monitor = this.diagnostics;
     monitor.enable();
     monitor.watch(this, 'advance', 'simulation');
-    for (const key of ['movement', 'fog', 'economy', 'construction', 'production', 'engagements', 'formations', 'combat'] as const) {
+    for (const key of ['movement', 'fog', 'economy', 'construction', 'production', 'engagements', 'formations', 'stances', 'combat'] as const) {
       monitor.watch(this[key], 'update', key);
     }
     for (const controller of this.aiControllers.values()) monitor.watch(controller, 'update', 'ai');
@@ -227,6 +320,17 @@ export class Simulation {
     return null;
   }
 
+  /** The shieldbearer whose taunt has the unit right now: it is striking it, ordered to it or walking to it. */
+  tauntHolding(unit: UnitEntity): UnitEntity | null {
+    const taunter = this.combat.tauntFor(unit);
+    if (!taunter) return null;
+    const ordered = this.combat.manualTargetFor(unit.id);
+    if (ordered === taunter.id || this.engagements.statusFor(unit.id)?.targetId === taunter.id
+      || this.stances.statusFor(unit.id)?.targetId === taunter.id) return taunter;
+    const striking = unit.moveTarget === null && (unit.stance !== 'passive' || ordered !== null);
+    return striking && this.combat.distance(unit, taunter) <= unit.range ? taunter : null;
+  }
+
   advance(deltaMs: number, maxSteps = Infinity): number {
     if (this.result) return 0;
     const effective = deltaMs * this.gameSpeed;
@@ -238,7 +342,25 @@ export class Simulation {
 
   issueCommand(command: GameCommand): CommandResult {
     if (this.result) return { accepted: false, reason: 'game-over' };
+    const result = this.dispatch(command);
+    if (result.accepted && command.type !== 'hypnotize') {
+      if ('unitId' in command) this.abilities.forget(command.unitId);
+      if ('builderId' in command) this.abilities.forget(command.builderId);
+    }
+    return result;
+  }
+
+  private dispatch(command: GameCommand): CommandResult {
+    if (command.type === 'set-stance') return this.stances.issue(command);
+    if (command.type === 'set-safe-point') return this.setSafePoint(command);
+    if (command.type === 'retreat-to-safe-point') return this.retreatToSafePoint(command);
     if (command.type === 'village-choice') return this.villages.choose(command, this.clock.ticks);
+    if (command.type === 'village-upgrade') {
+      const result = this.upgrades.order(command, this.clock.ticks);
+      if (result.accepted) this.stats.spent(command.team, RACE_CONFIG.villageUpgrades.cost, 0, 0);
+      return result;
+    }
+    if (command.type === 'hypnotize') return this.abilities.hypnotize(command, this.clock.ticks);
     if (command.type === 'ungarrison') {
       const result = this.garrisons.leave(command);
       if (result.accepted) this.fog.update();
@@ -374,11 +496,53 @@ export class Simulation {
     return { accepted: false, reason: 'invalid-destination' };
   }
 
+  private civilianFor(unitId: string, team: Team): UnitEntity | CommandResult {
+    const unit = this.entities.get(unitId);
+    if (!unit || unit.category !== 'unit') return { accepted: false, reason: 'unknown-unit' };
+    if (unit.team !== team) return { accepted: false, reason: 'wrong-owner' };
+    if (unit.kind !== 'worker' && unit.kind !== 'builder') return { accepted: false, reason: 'not-civilian' };
+    return unit;
+  }
+
+  private setSafePoint(command: SetSafePointCommand): CommandResult {
+    const unit = this.civilianFor(command.unitId, command.team);
+    if (!('category' in unit)) return unit;
+    if (command.point === null) {
+      unit.safePoint = null;
+      return { accepted: true };
+    }
+    const [x, y] = command.point;
+    if (!this.map.contains(x, y)) return { accepted: false, reason: 'invalid-destination' };
+    unit.safePoint = [x, y];
+    return { accepted: true };
+  }
+
+  /** Walks to the safe point itself, or to the nearest free cell around it when it is taken. */
+  private retreatToSafePoint(command: RetreatToSafePointCommand): CommandResult {
+    const unit = this.civilianFor(command.unitId, command.team);
+    if (!('category' in unit)) return unit;
+    if (!unit.safePoint) return { accepted: false, reason: 'no-safe-point' };
+    const [sx, sy] = unit.safePoint;
+    let destination: Point | null = null;
+    for (let radius = 0; radius <= 3 && !destination; radius++) {
+      for (let dy = -radius; dy <= radius && !destination; dy++) {
+        for (let dx = -radius; dx <= radius && !destination; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== radius) continue;
+          const x = sx + dx;
+          const y = sy + dy;
+          if (this.map.contains(x, y) && this.entities.isFreeForUnit(x, y, unit.id)) destination = [x, y];
+        }
+      }
+    }
+    if (!destination) return { accepted: false, reason: 'invalid-destination' };
+    if (unit.x === destination[0] && unit.y === destination[1]) return { accepted: false, reason: 'already-there' };
+    return this.dispatch({ type: 'move', team: command.team, unitId: unit.id, destination });
+  }
+
   private issueAttackMove(command: AttackMoveCommand | (MoveCommand & { attackMove?: boolean })): CommandResult {
     const unit = this.entities.get(command.unitId);
     if (!unit || unit.category !== 'unit') return { accepted: false, reason: 'unknown-unit' };
     if (unit.team !== command.team) return { accepted: false, reason: 'wrong-owner' };
-    if (this.clock.ticks < unit.cooldownUntilTick && !unit.moveTarget) return { accepted: false, reason: 'cooldown' };
     const [x, y] = command.destination;
     const formation = this.formations.getFormationForUnit(command.unitId);
     if (formation) {
@@ -431,9 +595,13 @@ export class Simulation {
 
   private tick(): void {
     if (this.movement.update(this.clock.ticks) > 0) this.fog.update();
+    this.abilities.update(this.clock.ticks);
     const beforeEconomy = { blue: { ...this.teams.blue }, red: { ...this.teams.red } };
     this.economy.update(this.clock.ticks);
     this.villages.update(this.clock.ticks);
+    // Inside the income snapshot, so what the village mines pay is counted once.
+    this.upgrades.update(this.clock.ticks);
+    this.sanctuaries.update(this.clock.ticks);
     for (const team of ['blue', 'red'] as const) {
       this.stats.collected(team, this.teams[team].coins - beforeEconomy[team].coins,
         this.teams[team].wood - beforeEconomy[team].wood,
@@ -453,6 +621,7 @@ export class Simulation {
     if (this.garrisons.update(this.clock.ticks)) this.fog.update();
     this.engagements.update(this.clock.ticks);
     this.formations.update(this.clock.ticks);
+    this.stances.update(this.clock.ticks);
     this.combat.update(this.clock.ticks);
     if (this.result) return;
     if (!this.aiPaused) {

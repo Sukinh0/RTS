@@ -25,6 +25,17 @@ export interface MapDefinition {
     seed?: number;
     roughness?: number;
   }>;
+  /** Ground turned plain around a rectangle (a starting base), after the terrain patches. */
+  clearings?: Array<{ x: number; y: number; width: number; height: number; radius: number }>;
+  /**
+   * Sea of one match, one entry per row with runs such as "10-24,90-101". Painted after the
+   * clearings, so that no base or village ever carves a hole in it.
+   */
+  water?: string[];
+  /** Which water version the match drew, such as "3C". */
+  waterId?: string;
+  /** Patches added for one match; they only cover plain ground. */
+  startPatches?: MapDefinition['terrainPatches'];
 }
 
 export interface MapCell {
@@ -57,21 +68,31 @@ export class MapGrid {
       labels.fill(0);
       const queue = new Int32Array(labels.length);
       let component = 0;
+      const { width, height } = this;
+      // The map is flooded often during a match, so cells are read straight from the arrays.
+      const open = new Uint8Array(labels.length);
       for (let index = 0; index < labels.length; index++) {
-        if (labels[index] || !this.isPassable(index % this.width, Math.floor(index / this.width))) continue;
+        open[index] = this.terrain[index] !== 1 && this.terrain[index] !== 2 && this.structures[index] === 0 ? 1 : 0;
+      }
+      let tail = 0;
+      const visit = (next: number) => {
+        if (!open[next] || labels[next]) return;
+        labels[next] = component;
+        queue[tail++] = next;
+      };
+      for (let index = 0; index < labels.length; index++) {
+        if (labels[index] || !open[index]) continue;
         component++;
-        let head = 0, tail = 0;
-        queue[tail++] = index;
-        labels[index] = component;
+        let head = 0;
+        tail = 0;
+        visit(index);
         while (head < tail) {
           const cell = queue[head++];
-          const x = cell % this.width, y = Math.floor(cell / this.width);
-          for (const next of [cell - this.width, cell + 1, cell + this.width, cell - 1]) {
-            const nx = next % this.width, ny = Math.floor(next / this.width);
-            if (Math.abs(nx - x) + Math.abs(ny - y) !== 1 || !this.isPassable(nx, ny) || labels[next]) continue;
-            labels[next] = component;
-            queue[tail++] = next;
-          }
+          const x = cell % width;
+          if (cell >= width) visit(cell - width);
+          if (x < width - 1) visit(cell + 1);
+          if (cell < width * (height - 1)) visit(cell + width);
+          if (x > 0) visit(cell - 1);
         }
       }
       this.componentRevision = this.navigationRevision;
@@ -95,6 +116,12 @@ export class MapGrid {
       }
       this.paintPatch(patch, code);
       if (patch.mirrorX) this.paintPatch({ ...patch, x: this.width - patch.x - patch.width }, code);
+    }
+
+    for (const clearing of definition.clearings ?? []) this.clearGround(clearing);
+    if (definition.water) this.paintWater(definition.water);
+    for (const patch of definition.startPatches ?? []) {
+      this.paintPatch(patch, TERRAINS.indexOf(patch.terrain), true);
     }
 
     for (const team of ['blue', 'red'] as const) {
@@ -183,7 +210,7 @@ export class MapGrid {
     return y * this.width + x;
   }
 
-  private paintPatch(patch: MapDefinition['terrainPatches'][number], code: number): void {
+  private paintPatch(patch: MapDefinition['terrainPatches'][number], code: number, plainOnly = false): void {
     const { x, y, width, height } = patch;
     const isBlob = patch.shape === 'blob';
     const roughness = patch.roughness ?? 0.2;
@@ -208,7 +235,30 @@ export class MapGrid {
           const edge = 1 + roughness * wave;
           if (nx * nx + ny * ny > edge * edge) continue;
         }
+        if (plainOnly && this.terrain[this.index(col, row)] !== 0) continue;
         this.terrain[this.index(col, row)] = code;
+      }
+    }
+  }
+
+  private paintWater(rows: string[]): void {
+    const code = TERRAINS.indexOf('water');
+    if (rows.length !== this.height) throw new Error('Invalid water rows');
+    rows.forEach((row, y) => {
+      for (const run of row ? row.split(',') : []) {
+        const [from, to] = run.split('-').map(Number);
+        if (!this.contains(from, y) || !this.contains(to, y) || to < from) throw new Error('Invalid water run');
+        this.terrain.fill(code, this.index(from, y), this.index(to, y) + 1);
+      }
+    });
+  }
+
+  private clearGround({ x, y, width, height, radius }: NonNullable<MapDefinition['clearings']>[number]): void {
+    for (let row = Math.max(0, y - radius); row <= Math.min(this.height - 1, y + height - 1 + radius); row += 1) {
+      for (let col = Math.max(0, x - radius); col <= Math.min(this.width - 1, x + width - 1 + radius); col += 1) {
+        const dx = Math.max(0, x - col, col - (x + width - 1));
+        const dy = Math.max(0, y - row, row - (y + height - 1));
+        if (dx * dx + dy * dy <= radius * radius) this.terrain[this.index(col, row)] = 0;
       }
     }
   }

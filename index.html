@@ -6,7 +6,7 @@
     <aside id="hud" aria-label="Painel do jogo">
       <div class="top-hud" aria-label="Informações da partida">
         <section id="resource-bar" aria-label="Recursos da colônia">
-          <div class="resource-pill" tabindex="0" aria-label="Ouro" data-tooltip-title="Ouro" data-tooltip-description="Usado para treinar unidades e construir estruturas. Operários livres também geram moedas; minas produzem 50 moedas por ciclo de 30 segundos.">
+          <div class="resource-pill" tabindex="0" aria-label="Ouro" data-tooltip-title="Ouro" data-tooltip-description="Usado para treinar unidades e construir estruturas. Operários só geram ouro trabalhando nas minas: 80 por ciclo de 30 segundos.">
             <span class="resource-icon gold-icon" aria-hidden="true">✦</span><span class="resource-label sr-only">Ouro</span><strong id="gold-value">0</strong>
           </div>
           <div class="resource-pill" tabindex="0" aria-label="Madeira" data-tooltip-title="Madeira" data-tooltip-description="Coletada em florestas e usada em construções, barricadas e reparos.">
@@ -21,6 +21,7 @@
         </section>
         <div class="match-clock" aria-label="Tempo de partida" tabindex="0" data-tooltip-title="Tempo de partida" data-tooltip-description="Tempo decorrido nesta partida."><strong id="match-timer">00:00</strong></div>
         <div class="header-controls">
+          <span id="team-race" aria-label="Sua raça"></span>
           <button id="btn-help" type="button" aria-label="Ajuda" aria-haspopup="dialog" aria-controls="help-dialog" data-tooltip-title="Ajuda" data-tooltip-description="Consulte os comandos de seleção, movimentação e formações.">?</button>
           <button id="btn-sound-toggle" type="button" class="btn-sound-toggle" aria-label="Ativar ou desativar áudio" data-tooltip-title="Áudio" data-tooltip-description="Alterna os sons do jogo">🔊</button>
           <button id="btn-toggle-sandbox" type="button" class="btn-sandbox-toggle" aria-label="Sandbox" data-tooltip-title="Sandbox" data-tooltip-description="Abre ferramentas de teste. Elas não fazem parte da partida normal.">🧪</button>
@@ -62,6 +63,9 @@
             <button id="sb-spawn-scout" type="button" class="btn-sb-unit">Batedor</button>
             <button id="sb-spawn-builder" type="button" class="btn-sb-unit">Construtor</button>
             <button id="sb-spawn-worker" type="button" class="btn-sb-unit">Operário</button>
+            <button id="sb-spawn-ambusher" type="button" class="btn-sb-unit">Emboscador</button>
+            <button id="sb-spawn-hypnotist" type="button" class="btn-sb-unit">Hipnotizador</button>
+            <button id="sb-spawn-strategist" type="button" class="btn-sb-unit">Estrategista</button>
           </div>
           <button id="sb-spawn-squad" type="button" class="btn-sb-accent">⚔️ Spawnar 5 Soldados (Grupo)</button>
           <button id="sb-spawn-mixed-army" type="button" class="btn-sb-accent" style="margin-top: 4px;">🛡️ Spawnar Exército Misto (10 Tropas)</button>
@@ -105,9 +109,12 @@
           <p><kbd>Arrastar</kbd> Seleção em área</p>
           <p><kbd>Botão direito</kbd> Mover ou atacar</p>
           <p><kbd>A</kbd> Ativar Attack Move</p>
+          <p><kbd>Z</kbd> Alerta · <kbd>X</kbd> Manter posição · <kbd>C</kbd> Passivo</p>
+          <p>Escudeiro: inimigos a até 3 casas são obrigados a mirar nele.</p>
           <p><kbd>Ctrl + 1–9</kbd> Gravar grupo · <kbd>1–9</kbd> Selecionar grupo</p>
           <p><kbd>Roda</kbd> Ajustar zoom · <kbd>Esc</kbd> Cancelar ação atual</p>
           <p>Formações: Linha, Cunha, Bloco e Duas Fileiras.</p>
+          <p>Arte: <em>Tiny Swords</em>, de Pixel Frog.</p>
         </div>
       </dialog>
       <div id="game-tooltip" role="tooltip" hidden><strong></strong><span></span></div>
@@ -117,7 +124,7 @@
       <p id="ai-debug" hidden>Debug IA: aguardando ciclo de decisão.</p>
     </aside>
     <section id="game-result" role="dialog" aria-modal="true" aria-labelledby="result-title" hidden>
-      <div class="result-card"><h1 id="result-title"></h1><p id="result-summary"></p><p id="result-duration"></p><div class="result-table-wrap"><table id="result-stats"><thead><tr><th scope="col">Indicador</th><th scope="col">Azul</th><th scope="col">Vermelho</th></tr></thead><tbody></tbody></table></div><p class="result-note">Produção e coleta contam apenas o que foi concluído durante a partida; o saldo inicial aparece em “restante”.</p><button id="restart-game" type="button">Jogar novamente</button></div>
+      <div class="result-card"><h1 id="result-title"></h1><p id="result-summary"></p><div id="result-visual"></div><details class="result-details"><summary>Ver todos os números</summary><div class="result-table-wrap"><table id="result-stats"><thead><tr><th scope="col">Indicador</th><th scope="col">Você</th><th scope="col">Inimigo</th></tr></thead><tbody></tbody></table></div><p class="result-note">Produção e coleta contam apenas o que foi concluído durante a partida; o saldo inicial aparece em “restante”.</p></details><p class="result-note">Arte: Tiny Swords, de Pixel Frog.</p><button id="restart-game" type="button">Jogar novamente</button></div>
     </section>
     <script type="module" src="/src/main.ts"></script>
   </body>

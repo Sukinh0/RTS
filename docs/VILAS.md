@@ -1,7 +1,9 @@
 # Vilas neutras (protótipo)
 
-O mapa tem quatro vilas: uma do lado de cada jogador (`near`) e duas no meio (`center`), definidas em `config/map-test-01.json`.
+Nas partidas há cinco vilas, sorteadas pela semente: duas de cada lado (`near`) e uma central (`center`), em cima da linha que divide o mapa. As regras de posição estão em [CONTRATO_MAPA.md](CONTRATO_MAPA.md). O cenário fixo dos testes (`config/map-test-01.json`) continua com quatro.
 Os números ficam em `config/balance.v1.json`, em `buildings.village.tiers`.
+
+As regras abaixo valem para o lado **sem raça**. Com raça, renda e tropas mudam, e a vila pode ser melhorada: veja [RACAS.md](RACAS.md).
 
 ## Regras
 
@@ -24,4 +26,4 @@ A primeira vila cai por volta de 11 a 13 minutos, porque o exército só se form
 
 ## Fora do protótipo
 
-Melhorar a vila (defesa), torres avançadas ao lado dela, regeneração da vida da vila neutra e arte própria (hoje usa a casa, cinza quando neutra).
+Melhorias de vila para o lado sem raça (e para a IA), regeneração da vida da vila neutra e arte própria (hoje usa a casa, cinza quando neutra).

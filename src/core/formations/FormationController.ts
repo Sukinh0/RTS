@@ -374,7 +374,9 @@ export class FormationController {
         }
 
         // Combat status check
-        const inEngagement = this.simulation.engagements.isEngaged(unit.id);
+        // A unit that left on its own (alert) counts as fighting: the formation must not pull it back.
+        const inEngagement = this.simulation.engagements.isEngaged(unit.id)
+          || this.simulation.stances.statusFor(unit.id) !== null;
         const manualTarget = this.simulation.combat.manualTargetFor(unit.id) !== null;
         if (inEngagement || manualTarget) {
           anyInCombat = true;
@@ -387,7 +389,7 @@ export class FormationController {
         if (!inEngagement && !manualTarget) {
           if (!unit.moveTarget && !isArrivedAtFinal) {
             const timeSinceReissue = currentTick - (slot.lastReissueTick ?? 0);
-            if (timeSinceReissue >= 6 && currentTick >= unit.cooldownUntilTick) {
+            if (timeSinceReissue >= 6) {
               slot.lastReissueTick = currentTick;
               anyRegrouping = true;
               // Re-issue movement towards assigned marching slot

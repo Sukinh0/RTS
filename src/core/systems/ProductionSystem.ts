@@ -41,6 +41,12 @@ export class ProductionSystem {
   private onUnitProduced?: (unit: UnitEntity) => void;
   instantProduction = false;
 
+  private costRule: (team: Team, kind: UnitKind) => { coins: number; wood: number } = (_team, kind) => BALANCE.units[kind];
+
+  setCostRule(rule: ProductionSystem['costRule']): void {
+    this.costRule = rule;
+  }
+
   constructor(
     private readonly entities: EntityStore,
     private readonly stocks: TeamStock,
@@ -71,7 +77,7 @@ export class ProductionSystem {
     const building = this.entities.get(command.buildingId);
     if (!building || building.category !== 'building') return { accepted: false, reason: 'unknown-building' };
     if (building.team !== command.team) return { accepted: false, reason: 'wrong-owner' };
-    if (building.kind !== 'house' && building.kind !== 'barracks') {
+    if (building.kind !== 'house' && building.kind !== 'barracks' && building.kind !== 'village') {
       return { accepted: false, reason: 'unsupported-building' };
     }
     if (command.point !== null) {
@@ -90,11 +96,25 @@ export class ProductionSystem {
     return { accepted: true };
   }
 
+  private uniqueUnit: (team: Team) => UnitKind | null = () => null;
+
+  /** The one extra unit a side's barracks trains. */
+  setUniqueUnitRule(rule: (team: Team) => UnitKind | null): void {
+    this.uniqueUnit = rule;
+  }
+
   /** Fighters that do not use barracks room, such as those an allied village hands over. */
   private freeOfCapacity: (unitId: string) => boolean = () => false;
 
   setFreeOfCapacity(predicate: (unitId: string) => boolean): void {
     this.freeOfCapacity = predicate;
+  }
+
+  /** Buildings that stand but grant no room and train nobody, such as an allied village's barracks. */
+  private isIdle: (building: BuildingEntity) => boolean = () => false;
+
+  setIdleBuildings(predicate: (building: BuildingEntity) => boolean): void {
+    this.isIdle = predicate;
   }
 
   getCapacity(team: Team): TeamCapacity {
@@ -115,7 +135,7 @@ export class ProductionSystem {
         }
       } else if (entity.category === 'building') {
         if (entity.garrison) militaryUnits += 1;
-        if (!entity.underConstruction && entity.hp > 0) {
+        if (!entity.underConstruction && entity.hp > 0 && !this.isIdle(entity)) {
           const config = BALANCE.buildings[entity.kind];
           civilianCapacity += config.civilianCapacity ?? 0;
           militaryCapacity += config.militaryCapacity ?? 0;
@@ -160,11 +180,13 @@ export class ProductionSystem {
     if (!building || building.category !== 'building') return { accepted: false, reason: 'unknown-building' };
     if (building.team !== command.team) return { accepted: false, reason: 'wrong-owner' };
     if (building.underConstruction) return { accepted: false, reason: 'under-construction' };
+    if (this.isIdle(building)) return { accepted: false, reason: 'unsupported-building' };
 
     if (building.kind === 'house') {
       if (command.unitKind !== 'worker' && command.unitKind !== 'builder') return { accepted: false, reason: 'invalid-unit-kind' };
     } else if (building.kind === 'barracks') {
-      if (!['soldier', 'archer', 'shieldbearer', 'scout'].includes(command.unitKind)) {
+      if (!['soldier', 'archer', 'shieldbearer', 'scout'].includes(command.unitKind)
+        && command.unitKind !== this.uniqueUnit(command.team)) {
         return { accepted: false, reason: 'invalid-unit-kind' };
       }
     } else {
@@ -187,12 +209,13 @@ export class ProductionSystem {
     }
 
     const unitConfig = BALANCE.units[command.unitKind];
+    const cost = this.costRule(command.team, command.unitKind);
     const stock = this.stocks[command.team];
-    if (stock.coins < unitConfig.coins) return { accepted: false, reason: 'insufficient-coins' };
-    if (stock.wood < unitConfig.wood) return { accepted: false, reason: 'insufficient-wood' };
+    if (stock.coins < cost.coins) return { accepted: false, reason: 'insufficient-coins' };
+    if (stock.wood < cost.wood) return { accepted: false, reason: 'insufficient-wood' };
 
-    stock.coins -= unitConfig.coins;
-    stock.wood -= unitConfig.wood;
+    stock.coins -= cost.coins;
+    stock.wood -= cost.wood;
 
     const totalTicks = Math.round(unitConfig.productionSeconds * TICKS_PER_SECOND);
     const item: ProductionItem = {

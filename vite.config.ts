@@ -23,5 +23,6 @@ export default defineConfig(({ command }) => ({
   test: {
     include: ['src/**/*.test.ts'],
     environment: 'node',
+    setupFiles: ['src/test/fixedLayout.ts'],
   },
 }));

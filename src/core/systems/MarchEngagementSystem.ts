@@ -74,8 +74,10 @@ export class MarchEngagementSystem {
     }
   }
 
+  /** Called on every new order, so it also drops what the unit was doing on its own. */
   cancel(unitId: string): void {
     this.active.delete(unitId);
+    this.simulation.stances.cancel(unitId);
   }
 
   update(currentTick: number): void {
@@ -114,18 +116,25 @@ export class MarchEngagementSystem {
         }
 
         // All threats cleared: resume march towards destination
-        if (currentTick >= unit.cooldownUntilTick) {
-          unit.attackMoveTarget = state.destination;
-          const res = this.simulation.issueCommand({
-            type: 'attack-move',
-            team: unit.team,
-            unitId,
-            destination: state.destination,
-          });
-          if (res.accepted) {
-            this.active.delete(unitId);
-          }
+        unit.attackMoveTarget = state.destination;
+        const res = this.simulation.issueCommand({
+          type: 'attack-move',
+          team: unit.team,
+          unitId,
+          destination: state.destination,
+        });
+        if (res.accepted) {
+          this.active.delete(unitId);
         }
+        continue;
+      }
+
+      // A shieldbearer close by takes the unit's attention.
+      const taunter = this.simulation.combat.tauntFor(unit);
+      if (taunter && taunter.id !== state.targetId) {
+        state.targetId = taunter.id;
+        this.simulation.combat.cancel(unitId);
+        this.simulation.movement.cancel(unitId);
         continue;
       }
 
@@ -135,7 +144,9 @@ export class MarchEngagementSystem {
         this.simulation.combat.setManualTarget(unitId, target.id);
         continue;
       }
-      if (unit.moveTarget || currentTick < unit.cooldownUntilTick) continue;
+      // Keep walking while the cell it is heading to still reaches the target.
+      if (unit.moveTarget && this.simulation.combat.distance(
+        { ...unit, x: unit.moveTarget[0], y: unit.moveTarget[1] }, target) <= unit.range) continue;
       const approach = findReachableAttackCell(this.simulation, unit, target, new Set());
       if (approach) {
         this.simulation.movement.issue({ type: 'move', team: unit.team, unitId, destination: approach }, currentTick);
@@ -177,6 +188,8 @@ export class MarchEngagementSystem {
 
   private pickTarget(unit: UnitEntity): GameEntity | null {
     if (unit.damage <= 0) return null;
+    const taunter = this.simulation.combat.tauntFor(unit);
+    if (taunter) return taunter;
     const reach = Math.max(unit.vision, TOWER_GARRISON.range);
     const candidates = this.simulation.entities.nearby(unit.x, unit.y, reach).filter((target) => {
       if (target.team === unit.team || target.hp <= 0) return false;
