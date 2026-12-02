@@ -45,6 +45,8 @@ export interface UnitEntity extends EntityBase {
   /** Since which tick that unit has been standing still without attacking. */
   restingSince?: number;
   stance: Stance;
+  /** Where a worker or builder retreats to on command; null until the player sets one. */
+  safePoint?: Point | null;
 }
 
 export interface BuildingEntity extends Omit<EntityBase, 'team'> {

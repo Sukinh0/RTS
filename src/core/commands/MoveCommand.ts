@@ -67,6 +67,21 @@ export interface SetRallyPointCommand {
   point: Point | null;
 }
 
+/** Sets (or clears, with null) the retreat point of one worker or builder. */
+export interface SetSafePointCommand {
+  type: 'set-safe-point';
+  team: Team;
+  unitId: string;
+  point: Point | null;
+}
+
+/** Sends one worker or builder to its own safe point. */
+export interface RetreatToSafePointCommand {
+  type: 'retreat-to-safe-point';
+  team: Team;
+  unitId: string;
+}
+
 /** Sends an archer into a tower. */
 export interface GarrisonCommand {
   type: 'garrison';
@@ -114,6 +129,8 @@ export interface SetStanceCommand {
 }
 
 export type GameCommand =
+  | SetSafePointCommand
+  | RetreatToSafePointCommand
   | SetStanceCommand
   | MoveCommand
   | AttackMoveCommand
@@ -170,6 +187,8 @@ export type CommandFailureReason =
   | 'no-choice-pending'
   | 'upgrade-unavailable'
   | 'upgrade-in-progress'
+  | 'not-civilian'
+  | 'no-safe-point'
   | 'not-hypnotist'
   | 'target-immune';
 
