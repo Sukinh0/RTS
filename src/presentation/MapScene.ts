@@ -2176,6 +2176,28 @@ export class MapScene extends Phaser.Scene {
     return `${this.simulation.upgrades.nextKind(villageId) ?? 'done'}:${job ? (job.delivering ? 'delivery' : 'work') : 'idle'}`;
   }
 
+  /** Where the troops an allied village makes gather after they appear. */
+  private addVillageRallyControls(actionBar: Element, village: BuildingEntity): void {
+    const active = this.rallyPlacementMode && this.rallyBuildingId === village.id;
+    const wrapper = document.createElement('div');
+    wrapper.innerHTML = `
+      <button id="btn-set-rally" type="button" aria-label="Definir ponto de reunião" class="btn-set-rally ${active ? 'active' : ''}">${actionLabel('rally', '⚑', 'Reunião')}</button>
+      ${village.rallyPoint ? `<button id="btn-clear-rally" type="button" aria-label="Remover ponto de reunião" class="btn-clear-rally">${actionLabel('clear', '×', 'Remover')}</button>` : ''}
+    `;
+    actionBar.append(...Array.from(wrapper.children));
+    document.querySelector('#btn-set-rally')?.addEventListener('click', () => {
+      this.soundSystem.play('click');
+      this.toggleRallyPlacementMode(village.id);
+    }, { signal: this.domListeners.signal });
+    document.querySelector('#btn-clear-rally')?.addEventListener('click', () => {
+      this.soundSystem.play('click');
+      const res = this.simulation.issueCommand({ type: 'set-rally-point', team: 'blue', buildingId: village.id, point: null });
+      const fb = document.querySelector('#command-feedback');
+      if (fb) fb.textContent = res.accepted ? 'Ponto de reunião removido: as tropas voltam a reunir na frente da base.' : 'Erro ao remover ponto de reunião.';
+      this.refreshSelection();
+    }, { signal: this.domListeners.signal });
+  }
+
   /** A side with a race pays here for the village's next work. */
   private addVillageUpgradeControls(actionBar: Element, villageId: string): void {
     const village = this.simulation.entities.get(villageId);
@@ -3293,7 +3315,7 @@ export class MapScene extends Phaser.Scene {
         const garrisonKey = building.garrison ? ':manned' : '';
         const village = building.kind === 'village' ? this.simulation.villages.stateOf(building.id) : undefined;
         targetMode = village
-          ? `village:${building.id}:${village.pending ? 'pending' : village.choice ?? 'none'}:${this.villageWorksKey(building.id)}`
+          ? `village:${building.id}:${village.pending ? 'pending' : village.choice ?? 'none'}:${this.villageWorksKey(building.id)}:${rallyKey}:${rallyModeKey}`
           : `${building.kind}:${building.id}:${building.underConstruction ? 'building' : 'ready'}:${rallyKey}:${rallyModeKey}${garrisonKey}`;
       } else if (blueUnits.some((u) => isMilitaryKind(u.kind))) {
         const militaryCount = blueUnits.filter((u) => isMilitaryKind(u.kind)).length;
@@ -3550,6 +3572,7 @@ export class MapScene extends Phaser.Scene {
             const text = state?.choice === 'ally' ? `Vila aliada: ${state.levy.size}/${offer.levy.count} tropas`
               : state?.choice === 'colonize' ? `Vila colonizada: ${colonizeText(offer)}` : 'Vila';
             actionBar.innerHTML = `<div class="action-bar-header">${text}</div>`;
+            if (state?.choice === 'ally') this.addVillageRallyControls(actionBar, village);
             this.addVillageUpgradeControls(actionBar, village.id);
           }
         } else if (targetMode.startsWith('tower:')) {

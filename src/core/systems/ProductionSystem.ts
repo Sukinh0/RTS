@@ -77,7 +77,7 @@ export class ProductionSystem {
     const building = this.entities.get(command.buildingId);
     if (!building || building.category !== 'building') return { accepted: false, reason: 'unknown-building' };
     if (building.team !== command.team) return { accepted: false, reason: 'wrong-owner' };
-    if (building.kind !== 'house' && building.kind !== 'barracks') {
+    if (building.kind !== 'house' && building.kind !== 'barracks' && building.kind !== 'village') {
       return { accepted: false, reason: 'unsupported-building' };
     }
     if (command.point !== null) {
