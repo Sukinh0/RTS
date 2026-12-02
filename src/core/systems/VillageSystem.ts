@@ -73,7 +73,7 @@ export class VillageSystem {
   constructor(
     private readonly entities: EntityStore,
     private readonly teams: TeamStock,
-    private readonly onLevy: (unit: UnitEntity) => void,
+    private readonly onLevy: (unit: UnitEntity, village: BuildingEntity) => void,
   ) {}
 
   create(definition: MapDefinition): void {
@@ -179,7 +179,7 @@ export class VillageSystem {
       applyRaceToLevy(unit, offer.race);
       state.levy.add(unit.id);
       state.nextLevyTick = tick + Math.round(offer.levy.restockSeconds * TICKS_PER_SECOND);
-      this.onLevy(unit);
+      this.onLevy(unit, village);
     }
   }
 

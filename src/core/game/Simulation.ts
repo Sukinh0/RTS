@@ -89,8 +89,14 @@ export class Simulation extends SeededMatch {
   });
   readonly villages = new VillageSystem(
     this.entities, this.teams,
-    (unit) => {
+    (unit, village) => {
       this.fog.update();
+      // The village's own rally point wins; otherwise the troops gather in front of the base.
+      const rally = this.production.getRallyPoint(village.id);
+      if (rally) {
+        dispatchGroupMove(this, unit.team, [unit.id], rally);
+        return;
+      }
       const base = this.entities.get(`${unit.team}-base`);
       if (base && base.category === 'building') dispatchGroupMove(this, unit.team, [unit.id], [base.x + (unit.team === 'blue' ? base.width + 2 : -2), base.y + 1]);
     },
@@ -215,6 +221,7 @@ export class Simulation extends SeededMatch {
     this.villages.setRaceRule((team) => this.races[team]);
     this.villages.setLevyBonus((id) => this.upgrades.levyBonus(id));
     this.villages.onFall((village, team) => {
+      this.production.clearRallyPoint(village.id); // the new owner chooses his own
       for (const building of this.upgrades.handOver(village.id, team)) this.production.cancel(building.id);
     });
     this.production.setIdleBuildings((building) => this.upgrades.isIdle(building));
