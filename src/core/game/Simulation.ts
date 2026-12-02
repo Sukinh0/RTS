@@ -2,10 +2,10 @@ import { FixedStepClock } from './FixedStepClock';
 import { PerformanceMonitor } from './PerformanceMonitor';
 import { SeededRng } from './SeededRng';
 import { matchMap } from '../../config/map';
-import { MapGrid } from '../../map/MapGrid';
+import { MapGrid, type Point } from '../../map/MapGrid';
 import { EntityStore, type UnitEntity, type UnitKind } from '../entities/EntityStore';
 import { BALANCE } from '../../config/balance';
-import type { CommandResult, GameCommand, AttackMoveCommand, MoveCommand } from '../commands/MoveCommand';
+import type { CommandResult, GameCommand, AttackMoveCommand, MoveCommand, SetSafePointCommand, RetreatToSafePointCommand } from '../commands/MoveCommand';
 import { dispatchGroupMove } from '../commands/dispatchGroupMove';
 import { MovementSystem } from '../systems/MovementSystem';
 import { FogOfWar } from '../systems/FogOfWar';
@@ -345,6 +345,8 @@ export class Simulation extends SeededMatch {
 
   private dispatch(command: GameCommand): CommandResult {
     if (command.type === 'set-stance') return this.stances.issue(command);
+    if (command.type === 'set-safe-point') return this.setSafePoint(command);
+    if (command.type === 'retreat-to-safe-point') return this.retreatToSafePoint(command);
     if (command.type === 'village-choice') return this.villages.choose(command, this.clock.ticks);
     if (command.type === 'village-upgrade') {
       const result = this.upgrades.order(command, this.clock.ticks);
@@ -485,6 +487,49 @@ export class Simulation extends SeededMatch {
       return this.production.setRallyPoint(command);
     }
     return { accepted: false, reason: 'invalid-destination' };
+  }
+
+  private civilianFor(unitId: string, team: Team): UnitEntity | CommandResult {
+    const unit = this.entities.get(unitId);
+    if (!unit || unit.category !== 'unit') return { accepted: false, reason: 'unknown-unit' };
+    if (unit.team !== team) return { accepted: false, reason: 'wrong-owner' };
+    if (unit.kind !== 'worker' && unit.kind !== 'builder') return { accepted: false, reason: 'not-civilian' };
+    return unit;
+  }
+
+  private setSafePoint(command: SetSafePointCommand): CommandResult {
+    const unit = this.civilianFor(command.unitId, command.team);
+    if (!('category' in unit)) return unit;
+    if (command.point === null) {
+      unit.safePoint = null;
+      return { accepted: true };
+    }
+    const [x, y] = command.point;
+    if (!this.map.contains(x, y)) return { accepted: false, reason: 'invalid-destination' };
+    unit.safePoint = [x, y];
+    return { accepted: true };
+  }
+
+  /** Walks to the safe point itself, or to the nearest free cell around it when it is taken. */
+  private retreatToSafePoint(command: RetreatToSafePointCommand): CommandResult {
+    const unit = this.civilianFor(command.unitId, command.team);
+    if (!('category' in unit)) return unit;
+    if (!unit.safePoint) return { accepted: false, reason: 'no-safe-point' };
+    const [sx, sy] = unit.safePoint;
+    let destination: Point | null = null;
+    for (let radius = 0; radius <= 3 && !destination; radius++) {
+      for (let dy = -radius; dy <= radius && !destination; dy++) {
+        for (let dx = -radius; dx <= radius && !destination; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== radius) continue;
+          const x = sx + dx;
+          const y = sy + dy;
+          if (this.map.contains(x, y) && this.entities.isFreeForUnit(x, y, unit.id)) destination = [x, y];
+        }
+      }
+    }
+    if (!destination) return { accepted: false, reason: 'invalid-destination' };
+    if (unit.x === destination[0] && unit.y === destination[1]) return { accepted: false, reason: 'already-there' };
+    return this.dispatch({ type: 'move', team: command.team, unitId: unit.id, destination });
   }
 
   private issueAttackMove(command: AttackMoveCommand | (MoveCommand & { attackMove?: boolean })): CommandResult {

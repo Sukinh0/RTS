@@ -48,7 +48,10 @@ import { meadowNoise, paintMeadowCell, paintMineGround, plateauFrame } from './T
 import { ContourLayer } from './TerrainContour';
 
 const CELL_SIZE = WORLD_VISUAL_METRICS.cellSize;
-const PAN_SPEED = 500;
+const PAN_SPEED = 800;
+/** Time the camera takes to reach full pan speed or stop, in ms. */
+const PAN_SMOOTHING_MS = 90;
+const ZOOM_STEP = 1.12;
 const MIN_ZOOM = 0.38;
 const MAX_ZOOM = 2.5;
 /** Opening framing: close enough to read the base and workers. */
@@ -289,6 +292,9 @@ export class MapScene extends Phaser.Scene {
   private barricadeLineValidation: { valid: boolean; reason?: string } | null = null;
   private attackMoveMode = false;
   private rallyPlacementMode = false;
+  private safePointPlacementMode = false;
+  private panVelocity = { x: 0, y: 0 };
+  private cameraBoundsKey = '';
   private rallyBuildingId: string | null = null;
   private currentActionBarMode = 'none';
   private tooltipManager?: TooltipManager;
@@ -737,7 +743,7 @@ export class MapScene extends Phaser.Scene {
       const militaryUnits = this.selection.selectedEntities.filter(
         (e): e is UnitEntity => e.category === 'unit' && e.team === 'blue' && isMilitaryKind(e.kind) && e.hp > 0,
       );
-      if (militaryUnits.length >= 2 && this.selection.formation !== null && !this.placementMode && !this.rallyPlacementMode && !this.dragged) {
+      if (militaryUnits.length >= 2 && this.selection.formation !== null && !this.placementMode && !this.rallyPlacementMode && !this.safePointPlacementMode && !this.dragged) {
         this.formationPreviewGraphics.clear();
         const world = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
         const gx = Math.floor(world.x / CELL_SIZE);
@@ -783,7 +789,7 @@ export class MapScene extends Phaser.Scene {
       if (this.dragged && this.dragMode === 'pan') {
         this.cameras.main.scrollX -= (pointer.x - this.lastPointer.x) / this.cameras.main.zoom;
         this.cameras.main.scrollY -= (pointer.y - this.lastPointer.y) / this.cameras.main.zoom;
-      } else if (this.dragged && this.dragMode === 'select' && !this.placementMode && !this.attackMoveMode && !this.rallyPlacementMode) {
+      } else if (this.dragged && this.dragMode === 'select' && !this.placementMode && !this.attackMoveMode && !this.rallyPlacementMode && !this.safePointPlacementMode) {
         const world = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
         this.drawSelectionBox(this.dragStart.worldX, this.dragStart.worldY, world.x, world.y);
       }
@@ -791,6 +797,33 @@ export class MapScene extends Phaser.Scene {
     });
     this.input.on('pointerup', (pointer: Phaser.Input.Pointer) => {
       if (this.simulation.result) return;
+      if (this.safePointPlacementMode) {
+        const feedback = document.querySelector('#command-feedback');
+        if (pointer.button === 0 && !this.dragged) {
+          const world = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
+          const point: Point = [Math.floor(world.x / CELL_SIZE), Math.floor(world.y / CELL_SIZE)];
+          const civilians = this.selectedBlueCivilians();
+          const accepted = civilians.filter((unit) => this.simulation.issueCommand(
+            { type: 'set-safe-point', team: 'blue', unitId: unit.id, point }).accepted).length;
+          if (accepted > 0) this.soundSystem.play('order');
+          if (feedback) {
+            feedback.textContent = accepted > 0
+              ? `Safe point definido em (${point.join(', ')}) para ${accepted} unidade(s).`
+              : 'Safe point indisponível para essa posição.';
+          }
+        } else if (pointer.button === 2 && feedback) {
+          feedback.textContent = 'Definição de safe point cancelada.';
+        }
+        this.safePointPlacementMode = false;
+        this.placementGhostGraphics.clear();
+        this.dragStart = null;
+        this.lastPointer = null;
+        this.dragMode = null;
+        this.selectionBoxGraphics.clear();
+        this.refreshSelection();
+        this.drawSelectionVisuals();
+        return;
+      }
       if (this.rallyPlacementMode) {
         if (pointer.button === 0 && !this.dragged) {
           const world = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
@@ -1158,7 +1191,14 @@ export class MapScene extends Phaser.Scene {
     this.input.on('wheel', (_pointer: Phaser.Input.Pointer, _objects: unknown, _dx: number, dy: number) => {
       if (this.simulation.result) return;
       const camera = this.cameras.main;
-      camera.setZoom(Phaser.Math.Clamp(camera.zoom * (dy < 0 ? 1.15 : 1 / 1.15), this.getMapCoverZoom(), MAX_ZOOM));
+      const pointer = this.input.activePointer;
+      const before = camera.getWorldPoint(pointer.x, pointer.y);
+      const zoom = Phaser.Math.Clamp(camera.zoom * (dy < 0 ? ZOOM_STEP : 1 / ZOOM_STEP), this.getMapCoverZoom(), MAX_ZOOM);
+      camera.setZoom(zoom);
+      this.updateCameraBounds();
+      // Keep the cell under the cursor in place while zooming.
+      camera.scrollX = before.x - camera.width / 2 - (pointer.x - camera.width / 2) / zoom;
+      camera.scrollY = before.y - camera.height / 2 - (pointer.y - camera.height / 2) / zoom;
     });
 
     this.input.keyboard?.on('keydown-A', () => {
@@ -1453,7 +1493,48 @@ export class MapScene extends Phaser.Scene {
     }
   }
 
+  private selectedBlueCivilians(): UnitEntity[] {
+    return this.selection.selectedEntities.filter(
+      (e): e is UnitEntity => e.category === 'unit' && e.team === 'blue' && (e.kind === 'worker' || e.kind === 'builder'));
+  }
+
+  private toggleSafePointMode(): void {
+    this.placementMode = null;
+    this.rallyPlacementMode = false;
+    this.rallyBuildingId = null;
+    this.attackMoveMode = false;
+    this.safePointPlacementMode = !this.safePointPlacementMode;
+    this.placementGhostGraphics.clear();
+    const fb = document.querySelector('#command-feedback');
+    if (fb) {
+      fb.textContent = this.safePointPlacementMode
+        ? 'Clique no mapa para definir o safe point da seleção. Botão direito cancela.'
+        : 'Definição de safe point cancelada.';
+    }
+    this.refreshSelection();
+  }
+
+  private retreatSelectionToSafePoint(): void {
+    const civilians = this.selectedBlueCivilians();
+    const fb = document.querySelector('#command-feedback');
+    let moved = 0;
+    let withoutPoint = 0;
+    for (const unit of civilians) {
+      const res = this.simulation.issueCommand({ type: 'retreat-to-safe-point', team: 'blue', unitId: unit.id });
+      if (res.accepted) moved++;
+      else if (res.reason === 'no-safe-point') withoutPoint++;
+    }
+    if (moved > 0) this.soundSystem.play('order');
+    if (fb) {
+      fb.textContent = moved > 0
+        ? `${moved} unidade(s) recuando para o safe point.`
+        : withoutPoint > 0 ? 'Defina um safe point antes de recuar.' : 'Nada a recuar: já estão no safe point.';
+    }
+    this.refreshSelection();
+  }
+
   private toggleAttackMoveMode(): void {
+    this.safePointPlacementMode = false;
     this.placementMode = null;
     this.rallyPlacementMode = false;
     this.rallyBuildingId = null;
@@ -1469,6 +1550,7 @@ export class MapScene extends Phaser.Scene {
   }
 
   private toggleRallyPlacementMode(buildingId: string): void {
+    this.safePointPlacementMode = false;
     if (this.rallyPlacementMode && this.rallyBuildingId === buildingId) {
       this.rallyPlacementMode = false;
       this.rallyBuildingId = null;
@@ -1757,13 +1839,22 @@ export class MapScene extends Phaser.Scene {
     this.minimap.render(this.cameras.main.worldView, CELL_SIZE, this.displayPositions, visionChanged);
     if (this.simulation.result) return;
     const camera = this.cameras.main;
-    const movement = PAN_SPEED * delta / 1000 / camera.zoom;
+    this.updateCameraBounds();
     // Com tropas selecionadas, A pertence ao Attack Move e não move a câmera.
     const aPans = this.keys.A?.isDown && !this.hasSelectedBlueUnits();
-    if (aPans || this.keys.LEFT?.isDown) camera.scrollX -= movement;
-    if (this.keys.D?.isDown || this.keys.RIGHT?.isDown) camera.scrollX += movement;
-    if (this.keys.W?.isDown || this.keys.UP?.isDown) camera.scrollY -= movement;
-    if (this.keys.S?.isDown || this.keys.DOWN?.isDown) camera.scrollY += movement;
+    const left = aPans || this.keys.LEFT?.isDown;
+    const right = this.keys.D?.isDown || this.keys.RIGHT?.isDown;
+    const up = this.keys.W?.isDown || this.keys.UP?.isDown;
+    const down = this.keys.S?.isDown || this.keys.DOWN?.isDown;
+    const targetX = ((right ? 1 : 0) - (left ? 1 : 0)) * PAN_SPEED;
+    const targetY = ((down ? 1 : 0) - (up ? 1 : 0)) * PAN_SPEED;
+    const blend = Math.min(1, delta / PAN_SMOOTHING_MS);
+    this.panVelocity.x += (targetX - this.panVelocity.x) * blend;
+    this.panVelocity.y += (targetY - this.panVelocity.y) * blend;
+    if (Math.abs(this.panVelocity.x) < 1) this.panVelocity.x = 0;
+    if (Math.abs(this.panVelocity.y) < 1) this.panVelocity.y = 0;
+    camera.scrollX += this.panVelocity.x * delta / 1000 / camera.zoom;
+    camera.scrollY += this.panVelocity.y * delta / 1000 / camera.zoom;
 
     const root = document.querySelector('#game');
     if (ticks > 0) {
@@ -2991,6 +3082,14 @@ export class MapScene extends Phaser.Scene {
   private drawSelectionVisuals(): void {
     this.selectionGraphics.clear();
     const selected = this.selection.selectedEntities;
+    for (const unit of this.selectedBlueCivilians()) {
+      if (!unit.safePoint) continue;
+      const cx = (unit.safePoint[0] + 0.5) * CELL_SIZE;
+      const cy = (unit.safePoint[1] + 0.5) * CELL_SIZE;
+      const r = CELL_SIZE * 0.4;
+      this.selectionGraphics.lineStyle(2, 0x38bdf8, 0.9).strokeCircle(cx, cy, r);
+      this.selectionGraphics.fillStyle(0x38bdf8, 0.35).fillCircle(cx, cy, r * 0.5);
+    }
     for (const entity of selected) {
       const position = entity.category === 'unit' ? this.displayPositions.get(entity.id) ?? entity : entity;
       const width = entity.category === 'unit' ? UNIT_VISUALS[entity.kind].visibleWidth : BUILDING_VISUALS[entity.kind].visibleWidth;
@@ -3200,9 +3299,9 @@ export class MapScene extends Phaser.Scene {
         const militaryCount = blueUnits.filter((u) => isMilitaryKind(u.kind)).length;
         targetMode = `units:${blueUnits.length}:${militaryCount}:${this.attackMoveMode ? 'on' : 'off'}:${this.selection.formation ?? 'none'}:${sharedStance(blueUnits) ?? 'mixed'}`;
       } else if (blueBuilders.length > 0) {
-        targetMode = `builder:${blueBuilders[0].id}:${this.attackMoveMode ? 'on' : 'off'}:${sharedStance(blueUnits) ?? 'mixed'}`;
+        targetMode = `builder:${blueBuilders[0].id}:${this.safePointPlacementMode ? 'sp' : 'nosp'}:${this.attackMoveMode ? 'on' : 'off'}:${sharedStance(blueUnits) ?? 'mixed'}`;
       } else if (blueWorkers.length > 0) {
-        targetMode = `worker:${blueWorkers[0].id}:${this.attackMoveMode ? 'on' : 'off'}:${sharedStance(blueUnits) ?? 'mixed'}`;
+        targetMode = `worker:${blueWorkers[0].id}:${this.safePointPlacementMode ? 'sp' : 'nosp'}:${this.attackMoveMode ? 'on' : 'off'}:${sharedStance(blueUnits) ?? 'mixed'}`;
       } else if (blueUnits.length > 0) {
         const militaryCount = blueUnits.filter((u) => isMilitaryKind(u.kind)).length;
         targetMode = `units:${blueUnits.length}:${militaryCount}:${this.attackMoveMode ? 'on' : 'off'}:${this.selection.formation ?? 'none'}:${sharedStance(blueUnits) ?? 'mixed'}`;
@@ -3233,10 +3332,21 @@ export class MapScene extends Phaser.Scene {
             ${isBuilder ? `<button id="btn-build-barricade" type="button">${actionLabel('blue-barricade', '▰', 'Barricada')}</button>` : ''}
             ${isBuilder ? `<button id="btn-build-tower" type="button">${actionLabel('blue-tower', '♜', 'Torre')}</button>` : ''}
             <button id="btn-attack-move" type="button" class="btn-attack-move ${this.attackMoveMode ? 'active' : ''}">${actionLabel('sword', '⚔', 'Atacar e mover')}</button>
+            <div class="action-bar-header">Safe point</div>
+            <button id="btn-set-safe-point" type="button" aria-label="Definir safe point" class="btn-set-rally ${this.safePointPlacementMode ? 'active' : ''}">${actionLabel('rally', '⚑', 'Definir')}</button>
+            <button id="btn-retreat-safe-point" type="button" aria-label="Recuar para o safe point">${actionLabel('rally', '↩', 'Recuar')}</button>
           `;
           document.querySelector('#btn-attack-move')?.addEventListener('click', () => {
             this.soundSystem.play('click');
             this.toggleAttackMoveMode();
+          }, { signal: this.domListeners.signal });
+          document.querySelector('#btn-set-safe-point')?.addEventListener('click', () => {
+            this.soundSystem.play('click');
+            this.toggleSafePointMode();
+          }, { signal: this.domListeners.signal });
+          document.querySelector('#btn-retreat-safe-point')?.addEventListener('click', () => {
+            this.soundSystem.play('click');
+            this.retreatSelectionToSafePoint();
           }, { signal: this.domListeners.signal });
           this.bindStanceButtons();
           document.querySelector('#btn-build-house')?.addEventListener('click', () => {
@@ -3692,6 +3802,11 @@ export class MapScene extends Phaser.Scene {
       this.placementGhostGraphics.clear();
       cancelled = true;
     }
+    if (this.safePointPlacementMode) {
+      this.safePointPlacementMode = false;
+      this.placementGhostGraphics.clear();
+      cancelled = true;
+    }
 
     // If tactical formation is active, cancel it (switch to Free Mode)
     // and detach selected units from formation constraints so they can move/attack freely
@@ -3728,6 +3843,27 @@ export class MapScene extends Phaser.Scene {
     const clampedX = Math.max(0, Math.min(this.map.width - 1, cellX));
     const clampedY = Math.max(0, Math.min(this.map.height - 1, cellY));
     this.cameras.main.centerOn((clampedX + 0.5) * CELL_SIZE, (clampedY + 0.5) * CELL_SIZE);
+  }
+
+  /**
+   * The HUD floats over the canvas, so the map edges would stay hidden under it.
+   * Widen the camera bounds by the height the HUD covers, in world units for the current zoom.
+   */
+  private updateCameraBounds(): void {
+    const camera = this.cameras.main;
+    const game = document.querySelector('#game')?.getBoundingClientRect();
+    if (!game || game.height <= 0) return;
+    const topHud = document.querySelector('.top-hud')?.getBoundingClientRect();
+    const bottomHud = document.querySelector('#bottom-command-hud')?.getBoundingClientRect();
+    const toCanvas = this.scale.height / game.height;
+    const topCovered = topHud ? Math.max(0, topHud.bottom - game.top) * toCanvas : 0;
+    const bottomCovered = bottomHud ? Math.max(0, game.bottom - bottomHud.top) * toCanvas : 0;
+    const key = `${camera.zoom.toFixed(3)}:${Math.round(topCovered)}:${Math.round(bottomCovered)}:${this.map.width}`;
+    if (key === this.cameraBoundsKey) return;
+    this.cameraBoundsKey = key;
+    const worldWidth = this.map.width * CELL_SIZE;
+    const worldHeight = this.map.height * CELL_SIZE;
+    camera.setBounds(0, -topCovered / camera.zoom, worldWidth, worldHeight + (topCovered + bottomCovered) / camera.zoom);
   }
 
   private getMapCoverZoom(): number {
