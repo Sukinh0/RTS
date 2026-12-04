@@ -90,6 +90,14 @@ vencedor coroado, o outro em ruínas com fumaça), a duração, três destaques 
 e cinco barras de disputa com ícone. A tabela completa fica recolhida em "Ver todos os números". Os lados
 se chamam "Você" e "Inimigo", porque o time azul usa a arte amarela.
 
+## Feedback de combate
+
+- Golpe em unidade: rajada de faíscas âmbar com núcleo claro (`burst`), junto da marca de impacto que já existia.
+- Queda de unidade: estilhaços de tecido na cor do time, azul/amarelo ou vermelho (`shards`), junto da poeira.
+- Golpe em estrutura: lascas que caem com gravidade (`chunks`), junto dos detritos.
+- Tudo parte da posição do evento, sem estado por partícula, e passa pelo mesmo limite e pela mesma névoa dos outros efeitos (`addWorldEffect`).
+- Código em `src/presentation/combatFx.ts`. Só apresentação: não toca em simulação, IA ou balanceamento.
+
 ## Regras aprovadas
 
 - Cada povo precisa de um marco visual grande, legível de longe; pode redesenhar por cima das peças do

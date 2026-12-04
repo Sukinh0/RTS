@@ -209,7 +209,7 @@ interface AttackEffect {
 }
 
 interface WorldEffect {
-  kind: 'ring' | 'spark' | 'dust' | 'hit' | 'debris' | 'chips';
+  kind: 'ring' | 'spark' | 'dust' | 'hit' | 'debris' | 'chips' | CombatBurstKind;
   x: number;
   y: number;
   team: Team;
@@ -220,6 +220,8 @@ interface WorldEffect {
   priority: 0 | 1 | 2 | 3 | 4;
   sizeScale: number;
 }
+
+import { COMBAT_FX, particles, seedFor, shade, teamShardColor, type CombatBurstKind } from './combatFx';
 
 declare const __RTS_RECORD__: boolean;
 
@@ -1721,6 +1723,7 @@ export class MapScene extends Phaser.Scene {
           const deathScale = event.targetKind === 'barricade' ? 0.75 : event.targetCategory === 'building' ? 1.45 : 1.15;
           this.addWorldEffect('dust', targetX, targetY, asTeam(event.targetTeam), 0xd9c69a,
             FX_VISUALS.deathDurationMs, 3, deathScale);
+          if (event.targetCategory === 'unit') this.addFallenShards(targetX, targetY, asTeam(event.targetTeam));
           if (event.targetCategory === 'building') this.addStructureDestructionEffect(
             targetX, targetY, asTeam(event.targetTeam), event.targetKind);
         } else if (event.targetCategory === 'unit') {
@@ -1732,9 +1735,11 @@ export class MapScene extends Phaser.Scene {
         }
       }
       if (event.reflectedDamage > 0) {
-        if (event.attackerDied) this.addWorldEffect('dust', attackerX, attackerY, asTeam(event.attackerTeam),
-          0xd9c69a, FX_VISUALS.deathDurationMs, 3, 1.1);
-        else this.addWorldEffect('hit', attackerX, attackerY, asTeam(event.attackerTeam), 0xeccf74,
+        if (event.attackerDied) {
+          this.addWorldEffect('dust', attackerX, attackerY, asTeam(event.attackerTeam),
+            0xd9c69a, FX_VISUALS.deathDurationMs, 3, 1.1);
+          this.addFallenShards(attackerX, attackerY, asTeam(event.attackerTeam));
+        } else this.addWorldEffect('hit', attackerX, attackerY, asTeam(event.attackerTeam), 0xeccf74,
           FX_VISUALS.hitDurationMs, 4, 0.8);
       }
     }
@@ -2791,6 +2796,7 @@ export class MapScene extends Phaser.Scene {
           fx.impactKind === 'dust' ? FX_VISUALS.deathDurationMs : FX_VISUALS.impactDurationMs,
           fx.impactKind === 'hit' ? 4 : fx.impactKind === 'dust' ? 3 : 2,
           fx.impactKind === 'dust' ? 1.2 : 0.8);
+        if (fx.impactKind === 'dust' && fx.targetCategory === 'unit') this.addFallenShards(fx.toX, fx.toY, fx.targetTeam);
         if (fx.impactKind === 'dust' && fx.targetCategory === 'building') {
           this.addStructureDestructionEffect(fx.toX, fx.toY, fx.targetTeam, fx.targetKind);
         }
@@ -2842,6 +2848,14 @@ export class MapScene extends Phaser.Scene {
       sprite.setPosition(x, y).setDisplaySize(FX_VISUALS.dust.width * sizeScale, FX_VISUALS.dust.height * sizeScale);
     }
     this.worldEffects.push({ kind, x, y, team, color, elapsedMs: 0, totalMs, sprite, priority, sizeScale });
+    // Combat accents ride along with the basic cues; each one respects the same limits and fog.
+    if (kind === 'hit') this.addWorldEffect('burst', x, y, team, color, COMBAT_FX.burstMs, 3, sizeScale * 1.1);
+    else if (kind === 'debris') this.addWorldEffect('chunks', x, y, team, color, COMBAT_FX.chunksMs, 1, sizeScale);
+  }
+
+  /** Cloth and gear flying off a fallen unit, in its team colour. */
+  private addFallenShards(x: number, y: number, team: Team, scale = 1): void {
+    this.addWorldEffect('shards', x, y, team, teamShardColor(team), COMBAT_FX.shardsMs, 3, scale);
   }
 
   private installFxDebugPanel(): void {
@@ -2870,7 +2884,10 @@ export class MapScene extends Phaser.Scene {
     const previewY = y - CELL_SIZE * 0.35;
     const buttons: Array<{ label: string; color: string; run: () => void }> = [
       { label: 'Impacto', color: '#a94c43', run: () => this.addWorldEffect('hit', previewX, previewY, 'blue', 0xfff1cc, FX_VISUALS.hitDurationMs, 4, 1) },
-      { label: 'Morte', color: '#6d6659', run: () => this.addWorldEffect('dust', previewX, previewY, 'blue', 0xd9c69a, FX_VISUALS.deathDurationMs, 3, 1.15) },
+      { label: 'Morte', color: '#6d6659', run: () => {
+        this.addWorldEffect('dust', previewX, previewY, 'blue', 0xd9c69a, FX_VISUALS.deathDurationMs, 3, 1.15);
+        this.addFallenShards(previewX, previewY, 'blue');
+      } },
       { label: 'Destruição', color: '#806953', run: () => {
         this.addWorldEffect('dust', previewX, previewY, 'blue', 0xd9c69a, FX_VISUALS.deathDurationMs, 3, 1.45);
         this.addStructureDestructionEffect(previewX, previewY, 'blue', 'barracks');
@@ -3033,6 +3050,17 @@ export class MapScene extends Phaser.Scene {
         this.worldGraphics.lineBetween(effect.x - half, effect.y + half * 0.35, effect.x - half * 0.25, effect.y - half * 0.5);
         this.worldGraphics.lineBetween(effect.x + half * 0.2, effect.y + half * 0.4, effect.x + half, effect.y - half * 0.2);
         if (effect.kind === 'debris') this.worldGraphics.lineBetween(effect.x - half * 0.1, effect.y - half, effect.x + half * 0.25, effect.y - half * 0.35);
+      } else if (effect.kind === 'burst' || effect.kind === 'shards' || effect.kind === 'chunks') {
+        const seed = seedFor(effect.x, effect.y);
+        const base = effect.kind === 'burst' ? 0xffc94d : effect.kind === 'chunks' ? shade(effect.color, 0.62) : effect.color;
+        for (const [i, p] of particles(effect.kind, seed, progress, effect.sizeScale).entries()) {
+          const color = p.bright ? 0xfff6dc : effect.kind === 'burst' ? base : i % 2 ? shade(base, 0.72) : base;
+          const half = p.size / 2;
+          this.worldGraphics.fillStyle(0x161c2e, p.alpha * 0.55)
+            .fillRect(effect.x + p.x - half - 0.5, effect.y + p.y - half - 0.5, p.size + 1, p.size + 1);
+          this.worldGraphics.fillStyle(color, p.alpha)
+            .fillRect(effect.x + p.x - half, effect.y + p.y - half, p.size, p.size);
+        }
       } else {
         this.worldGraphics.fillStyle(effect.color, alpha * 0.45);
         this.worldGraphics.fillCircle(effect.x, effect.y,
