@@ -102,6 +102,7 @@ se chamam "Você" e "Inimigo", porque o time azul usa a arte amarela.
 - Queda de unidade: estilhaços de tecido na cor do time, azul/amarelo ou vermelho (`shards`), junto da poeira.
 - Golpe em estrutura: lascas que caem com gravidade (`chunks`), junto dos detritos.
 - Tudo parte da posição do evento, sem estado por partícula, e passa pelo mesmo limite e pela mesma névoa dos outros efeitos (`addWorldEffect`).
+- Número de dano: golpe em unidade mostra o valor em pixels (fonte 3x5 desenhada com retângulos), sobe cerca de 11 px e some em 0,72 s. Vermelho-claro quando é tropa sua que apanha, amarelo-claro quando é inimiga. Só unidades (estruturas não mostram), no máximo 99, e flecha só mostra quando chega ao alvo.
 - Código em `src/presentation/combatFx.ts`. Só apresentação: não toca em simulação, IA ou balanceamento.
 
 ## Primeiros passos

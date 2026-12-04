@@ -41,3 +41,32 @@ describe('combat particles', () => {
     expect(shade(0xffffff, 0.5)).toBe(0x808080);
   });
 });
+
+describe('números de dano', () => {
+  it('desenham cada algarismo e centralizam o número', async () => {
+    const { numberLayout } = await import('./combatFx');
+    const one = numberLayout(5);
+    expect(one.width).toBe(3);
+    expect(one.pixels.length).toBeGreaterThan(5);
+    const two = numberLayout(12);
+    expect(two.width).toBe(7);
+    const xs = two.pixels.map((p) => p.x);
+    expect(Math.min(...xs)).toBeCloseTo(-two.width / 2);
+    expect(Math.max(...xs)).toBeLessThanOrEqual(two.width / 2);
+  });
+
+  it('limita valores enormes e nunca mostra negativo', async () => {
+    const { numberLayout, DAMAGE_NUMBER } = await import('./combatFx');
+    expect(numberLayout(5000).width).toBe(numberLayout(DAMAGE_NUMBER.maxValue).width);
+    expect(numberLayout(-4).width).toBe(3);
+  });
+
+  it('sobem devagar, ficam visíveis e depois somem', async () => {
+    const { numberMotion, DAMAGE_NUMBER } = await import('./combatFx');
+    expect(numberMotion(0).rise).toBe(0);
+    expect(numberMotion(0.5).alpha).toBe(1);
+    expect(numberMotion(1).rise).toBeCloseTo(DAMAGE_NUMBER.risePixels);
+    expect(numberMotion(1).alpha).toBe(0);
+    expect(numberMotion(0.8).rise).toBeGreaterThan(numberMotion(0.3).rise);
+  });
+});
