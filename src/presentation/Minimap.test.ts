@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Simulation } from '../core/game/Simulation';
 import { VisualFog } from './VisualFog';
-import { Minimap } from './Minimap';
+import { Minimap, MINIMAP_MARKS } from './Minimap';
 
 describe('Fase 9 — Minimapa', () => {
   it('posição proporcional correta: converte coordenadas de clique em células e calcula retângulo de câmera proporcionalmente', () => {
@@ -212,3 +212,46 @@ describe('Fase 9 — Minimapa', () => {
   });
 });
 
+
+describe('Minimapa — marcas estratégicas e alertas', () => {
+  const make = (seed = 3) => {
+    const sim = new Simulation(seed);
+    const fog = new VisualFog(sim.map, sim.entities, 'blue');
+    return { sim, minimap: new Minimap({ map: sim.map, entities: sim.entities, fog, playerTeam: 'blue' }) };
+  };
+
+  it('alerta de ataque: vários golpes na mesma região viram um pulso só e expiram', () => {
+    const { minimap } = make();
+    for (let i = 0; i < 12; i += 1) minimap.ping(40 + (i % 3), 50 + (i % 2), 'unit', 1000 + i * 50);
+    expect(minimap.activePings(1700)).toHaveLength(1);
+    minimap.ping(120, 120, 'building', 1700);
+    expect(minimap.activePings(1750)).toHaveLength(2);
+    expect(minimap.activePings(1700 + MINIMAP_MARKS.pingTtlMs + 500)).toHaveLength(0);
+  });
+
+  it('um golpe em construção promove o alerta da região, e a lista não passa do limite', () => {
+    const { minimap } = make();
+    minimap.ping(10, 10, 'unit', 0);
+    minimap.ping(11, 11, 'building', 100);
+    expect(minimap.activePings(150)[0].kind).toBe('building');
+    for (let i = 0; i < 30; i += 1) minimap.ping(i * 11, 5, 'unit', 200);
+    expect(minimap.activePings(250).length).toBeLessThanOrEqual(MINIMAP_MARKS.maxPings);
+  });
+
+  it('o pulso cresce em ciclos e some aos poucos', () => {
+    const { minimap } = make();
+    minimap.ping(30, 30, 'building', 0);
+    const early = minimap.activePings(100)[0];
+    const later = minimap.activePings(1000)[0];
+    expect(later.phase).toBeGreaterThan(early.phase);
+    expect(minimap.activePings(2000)[0].fade).toBeLessThan(early.fade);
+  });
+
+  it('vilas só são lembradas depois de vistas, e lembradas saem da lista quando voltam a ser visíveis', () => {
+    const { minimap } = make();
+    expect(minimap.rememberedVillages(new Set())).toHaveLength(0);
+    (minimap as unknown as { remembered: Map<string, unknown> }).remembered.set('v1', { x: 10, y: 10, width: 3, height: 3, team: 'neutral' });
+    expect(minimap.rememberedVillages(new Set())).toHaveLength(1);
+    expect(minimap.rememberedVillages(new Set(['v1']))).toHaveLength(0);
+  });
+});
