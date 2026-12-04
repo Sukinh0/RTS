@@ -1,0 +1,150 @@
+/**
+ * "Primeiros passos": a small card with icons that walks a new player through the first
+ * minutes (select a worker, gather, build, train, win a fight) and ticks each step by itself.
+ * Presentation only: it reads match numbers and never sends commands or changes the game.
+ */
+
+export type StepId = 'select' | 'gather' | 'build' | 'train' | 'fight';
+
+export interface Step {
+  id: StepId;
+  /** Name of the `--art-*` icon published by hudArt.ts, with a glyph for when there is no pack. */
+  icon: string;
+  glyph: string;
+  title: string;
+  hint: string;
+}
+
+export const STEPS: readonly Step[] = [
+  { id: 'select', icon: 'blue-worker', glyph: '☝', title: 'Selecione um operário', hint: 'Clique nele no mapa.' },
+  { id: 'gather', icon: 'gold', glyph: '✦', title: 'Colete ouro ou madeira', hint: 'Botão direito no recurso.' },
+  { id: 'build', icon: 'hammer', glyph: '⚒', title: 'Construa um quartel', hint: 'Escolha um construtor e use as ações.' },
+  { id: 'train', icon: 'blue-soldier', glyph: '⚔', title: 'Treine tropas', hint: 'Selecione o quartel e treine.' },
+  { id: 'fight', icon: 'shield', glyph: '♜', title: 'Vença um combate', hint: 'Mande as tropas contra o inimigo.' },
+];
+
+/** What the card looks at; every field comes straight from the running match. */
+export interface Progress {
+  everSelectedWorker: boolean;
+  coinsCollected: number;
+  woodCollected: number;
+  /** Own buildings that are not the base or a village (so a barracks, house or tower counts). */
+  ownBuildings: number;
+  troopsProduced: number;
+  troopsKilled: number;
+}
+
+export function completed(progress: Progress): Record<StepId, boolean> {
+  return {
+    select: progress.everSelectedWorker,
+    gather: progress.coinsCollected > 0 || progress.woodCollected > 0,
+    build: progress.ownBuildings > 0,
+    train: progress.troopsProduced > 0,
+    fight: progress.troopsKilled > 0,
+  };
+}
+
+/** The first step still open, which is the one the card highlights. */
+export function currentStep(done: Record<StepId, boolean>): StepId | null {
+  return STEPS.find((step) => !done[step.id])?.id ?? null;
+}
+
+const STORAGE_KEY = 'rts-first-steps-dismissed';
+
+/**
+ * Only plain games get the card: test, training, sandbox and effects-preview pages
+ * (and anything opened with ?dicas=0) stay clean. `?dicas=1` forces it on.
+ */
+export function shouldShow(search: string, dismissed: boolean): boolean {
+  const query = new URLSearchParams(search);
+  if (query.get('dicas') === '1') return true;
+  if (dismissed) return false;
+  if (query.get('dicas') === '0') return false;
+  return !['noai', 'sandbox', 'fxdebug'].some((flag) => query.has(flag));
+}
+
+export function wasDismissed(): boolean {
+  try { return window.localStorage.getItem(STORAGE_KEY) === '1'; } catch { return false; }
+}
+
+function remember(): void {
+  try { window.localStorage.setItem(STORAGE_KEY, '1'); } catch { /* storage can be blocked; the card just comes back */ }
+}
+
+export interface FirstStepsCard {
+  update(progress: Progress): void;
+  remove(): void;
+}
+
+/** Builds the card inside `parent` and returns the handle that ticks it. */
+export function mountFirstSteps(parent: HTMLElement): FirstStepsCard {
+  parent.querySelector('#first-steps')?.remove();
+  const root = document.createElement('aside');
+  root.id = 'first-steps';
+  root.setAttribute('aria-label', 'Primeiros passos');
+
+  const head = document.createElement('div');
+  head.className = 'first-steps-head';
+  const title = document.createElement('strong');
+  title.textContent = 'Primeiros passos';
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'first-steps-close';
+  close.setAttribute('aria-label', 'Fechar primeiros passos');
+  close.title = 'Fechar (não aparece de novo)';
+  close.textContent = '×';
+  head.append(title, close);
+
+  const list = document.createElement('ol');
+  list.className = 'first-steps-list';
+  const items = new Map<StepId, HTMLLIElement>();
+  for (const step of STEPS) {
+    const item = document.createElement('li');
+    item.dataset.step = step.id;
+    const art = document.createElement('span');
+    art.className = 'first-steps-icon';
+    art.setAttribute('aria-hidden', 'true');
+    art.dataset.glyph = step.glyph;
+    art.style.setProperty('--art', `var(--art-${step.icon})`);
+    const text = document.createElement('span');
+    text.className = 'first-steps-text';
+    const name = document.createElement('b');
+    name.textContent = step.title;
+    const hint = document.createElement('small');
+    hint.textContent = step.hint;
+    text.append(name, hint);
+    const mark = document.createElement('span');
+    mark.className = 'first-steps-check';
+    mark.setAttribute('aria-hidden', 'true');
+    item.append(art, text, mark);
+    list.append(item);
+    items.set(step.id, item);
+  }
+  root.append(head, list);
+  parent.append(root);
+
+  let finished = false;
+  const remove = (): void => { root.remove(); finished = true; };
+  close.addEventListener('click', () => { remember(); remove(); });
+
+  return {
+    update(progress) {
+      if (finished) return;
+      const done = completed(progress);
+      const current = currentStep(done);
+      for (const step of STEPS) {
+        const item = items.get(step.id)!;
+        item.classList.toggle('is-done', done[step.id]);
+        item.classList.toggle('is-current', step.id === current);
+        item.setAttribute('aria-current', step.id === current ? 'step' : 'false');
+      }
+      if (current === null) {
+        // Everything done: let the last tick show for a moment, then step aside for good.
+        root.classList.add('is-complete');
+        window.setTimeout(() => { remember(); remove(); }, 3500);
+        finished = true;
+      }
+    },
+    remove,
+  };
+}

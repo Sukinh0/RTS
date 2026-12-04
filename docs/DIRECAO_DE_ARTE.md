@@ -98,6 +98,14 @@ se chamam "Você" e "Inimigo", porque o time azul usa a arte amarela.
 - Tudo parte da posição do evento, sem estado por partícula, e passa pelo mesmo limite e pela mesma névoa dos outros efeitos (`addWorldEffect`).
 - Código em `src/presentation/combatFx.ts`. Só apresentação: não toca em simulação, IA ou balanceamento.
 
+## Primeiros passos
+
+- Cartão pequeno no canto superior esquerdo, com 5 passos e ícones do pacote: selecionar um operário, coletar, construir um quartel, treinar tropas e vencer um combate.
+- Cada passo se marca sozinho, lendo os números da partida (nada é enviado ao jogo); o passo atual fica destacado com a dica. Ao terminar, o cartão some.
+- O jogador pode fechar no X e ele não volta (guardado no navegador). Não aparece em `?noai`, `?sandbox` e `?fxdebug`; `?dicas=1` força e `?dicas=0` desliga.
+- Em telas pequenas some a dica de cada passo, e em telas muito pequenas o cartão não aparece.
+- Código em `firstSteps.ts`. Só apresentação.
+
 ## Regras aprovadas
 
 - Cada povo precisa de um marco visual grande, legível de longe; pode redesenhar por cima das peças do

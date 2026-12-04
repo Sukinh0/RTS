@@ -222,6 +222,7 @@ interface WorldEffect {
   sizeScale: number;
 }
 
+import { mountFirstSteps, shouldShow, wasDismissed, type FirstStepsCard } from './firstSteps';
 import { COMBAT_FX, particles, seedFor, shade, teamShardColor, type CombatBurstKind } from './combatFx';
 
 declare const __RTS_RECORD__: boolean;
@@ -307,6 +308,9 @@ export class MapScene extends Phaser.Scene {
   private readonly motionTracks = new Map<string, MotionTrack>();
   private readonly attackEffects: AttackEffect[] = [];
   private readonly worldEffects: WorldEffect[] = [];
+  private firstSteps: FirstStepsCard | null = null;
+  private firstStepsNextAt = 0;
+  private everSelectedWorker = false;
   private readonly effectPool: Phaser.GameObjects.Image[] = [];
   private readonly projectilePool: Phaser.GameObjects.Image[] = [];
   private lastAmbientSecond = 0;
@@ -514,8 +518,12 @@ export class MapScene extends Phaser.Scene {
         this.centerCameraOn(cellX, cellY);
       });
     }
+    const hud = document.body;
+    if (shouldShow(window.location.search, wasDismissed())) this.firstSteps = mountFirstSteps(hud);
     this.events.on('shutdown', () => {
       this.minimap.detach();
+      this.firstSteps?.remove();
+      this.firstSteps = null;
     });
 
     const soundBtn = document.querySelector<HTMLButtonElement>('#btn-sound-toggle');
@@ -1886,6 +1894,7 @@ export class MapScene extends Phaser.Scene {
       this.refreshSelectionDOM();
       this.refreshTeamStatus();
     }
+    this.refreshFirstSteps();
     this.minimap.render(this.cameras.main.worldView, CELL_SIZE, this.displayPositions, visionChanged);
     if (this.simulation.result) return;
     const camera = this.cameras.main;
@@ -3112,6 +3121,25 @@ export class MapScene extends Phaser.Scene {
           FX_VISUALS.sparkRadius + progress * FX_VISUALS.sparkGrowth);
       }
     }
+  }
+
+  /** Feeds the first-steps card from the running match, a couple of times per second. */
+  private refreshFirstSteps(): void {
+    if (!this.firstSteps || this.time.now < this.firstStepsNextAt) return;
+    this.firstStepsNextAt = this.time.now + 400;
+    if (this.selection.selectedEntities.some((entity) => entity.team === 'blue' && entity.category === 'unit' && entity.kind === 'worker')) {
+      this.everSelectedWorker = true;
+    }
+    const blue = this.simulation.stats.snapshot().blue;
+    this.firstSteps.update({
+      everSelectedWorker: this.everSelectedWorker,
+      coinsCollected: blue.coinsCollected,
+      woodCollected: blue.woodCollected,
+      ownBuildings: this.simulation.entities.all().filter((entity) => entity.team === 'blue' && entity.category === 'building'
+        && entity.kind !== 'base' && entity.kind !== 'village').length,
+      troopsProduced: blue.troopsProduced,
+      troopsKilled: blue.troopsKilled,
+    });
   }
 
   private updateMotion(delta: number): void {
