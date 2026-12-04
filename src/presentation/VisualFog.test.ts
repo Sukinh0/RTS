@@ -59,3 +59,23 @@ describe('fog over lakes and mountains', () => {
     expect(simulation.fog.stateAt('blue', centre[0], centre[1])).toBe('unknown');
   });
 });
+
+describe('drawn fog and hiding in the forest', () => {
+  it('hides a still enemy in a forest, like the simulation does, until someone comes close', () => {
+    const simulation = new Simulation(5);
+    simulation.forestCover.enabled = true;
+    for (let y = 60; y < 80; y += 1) for (let x = 90; x < 112; x += 1) simulation.map.setTerrain(x, y, 'plain');
+    simulation.map.setTerrain(100, 70, 'forest');
+    const red = simulation.entities.spawnUnit('red', 'soldier', 100, 70);
+    red.stance = 'passive';
+    simulation.entities.spawnUnit('blue', 'worker', 104, 70);
+    const fog = new VisualFog(simulation.map, simulation.entities, 'blue');
+    for (let i = 0; i < 70; i += 1) simulation.advance(100);
+    fog.update(new Map(), true);
+    expect(simulation.fog.isEntityVisible('blue', red)).toBe(false);
+    expect(fog.isEntityVisible(red)).toBe(false);
+    simulation.entities.spawnUnit('blue', 'worker', 100, 68);
+    fog.update(new Map(), true);
+    expect(fog.isEntityVisible(red)).toBe(true);
+  });
+});

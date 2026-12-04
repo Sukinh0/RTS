@@ -42,6 +42,8 @@ export interface UnitEntity extends EntityBase {
   range: number;
   /** An ambusher that has stood still long enough: enemies only see it up close. */
   hidden?: boolean;
+  /** Standing still in a forest: out of sight unless an enemy is right next to it. Set each tick. */
+  inCover?: boolean;
   /** Since which tick that unit has been standing still without attacking. */
   restingSince?: number;
   stance: Stance;
