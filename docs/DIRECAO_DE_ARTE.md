@@ -128,6 +128,13 @@ se chamam "Você" e "Inimigo", porque o time azul usa a arte amarela.
 - O texto antigo continua na página, oculto, para leitores de tela e testes. O bloco só é refeito quando algo visível muda.
 - Código: `selectionVisual.ts`; o `MapScene` só descreve a seleção. Só apresentação.
 
+## Menu de pausa
+
+- Botão ⏸ no topo e tecla Esc (quando não há seleção nem comando para cancelar) abrem o menu; Esc de novo continua.
+- A pausa só zera a velocidade da simulação (`gameSpeed = 0`) e devolve a velocidade anterior ao continuar. Nenhuma regra, IA ou balanceamento muda.
+- Cartão de papel e madeira, no mesmo estilo do HUD: Continuar, Comandos, Som e Reiniciar (pede confirmação).
+- Fim de jogo continua sendo a tela de resultado (castelos, medalhas e barras).
+
 ## Regras aprovadas
 
 - Cada povo precisa de um marco visual grande, legível de longe; pode redesenhar por cima das peças do
