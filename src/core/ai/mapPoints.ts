@@ -1,5 +1,6 @@
 import type { Simulation } from '../game/Simulation';
 import type { Point, Team } from '../../map/MapGrid';
+import { landNear } from '../commands/landNear';
 
 /** The map is 200 by 200 in the reference scenario; fixed points of the AI are written for that size. */
 const REFERENCE = 200;
@@ -24,18 +25,7 @@ export function enemySearchPoints(simulation: Simulation, team: Team): Point[] {
   return rows.flatMap((y) => columns.map((x): Point => landNear(simulation, x, y)));
 }
 
-/** Water takes a good share of the map: a search point on it is moved to the closest ground. */
-export function landNear(simulation: Simulation, x: number, y: number): Point {
-  if (simulation.map.isPassable(x, y)) return [x, y];
-  for (let radius = 1; radius <= 12; radius += 1) {
-    for (let dy = -radius; dy <= radius; dy += 1) {
-      for (let dx = -radius; dx <= radius; dx += 1) {
-        if (Math.max(Math.abs(dx), Math.abs(dy)) === radius && simulation.map.isPassable(x + dx, y + dy)) return [x + dx, y + dy];
-      }
-    }
-  }
-  return [x, y];
-}
+export { landNear } from '../commands/landNear';
 
 export function nextEnemySearch(simulation: Simulation, team: Team, from: Point): Point {
   const points = enemySearchPoints(simulation, team);
