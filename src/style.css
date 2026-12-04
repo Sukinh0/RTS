@@ -1602,3 +1602,29 @@ html:not(.has-hud-art) .result-castle::before { font-size: 64px; }
   .result-medal .result-icon { width: 24px; height: 24px; }
   .result-card .result-note { margin: 3px 0; }
 }
+
+/* Primeiros passos: cartão pequeno no canto, que se marca sozinho */
+#first-steps { position: fixed; left: 14px; top: 70px; z-index: 30; width: 232px; padding: 8px 10px 10px; border: 3px solid #6a4a2a; border-radius: 10px; background: #f4e3b8; color: #3a2a18; box-shadow: 0 4px 12px #0007; font-family: system-ui, sans-serif; }
+#first-steps .first-steps-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.07em; }
+#first-steps .first-steps-close { width: 22px; height: 22px; border: 0; border-radius: 50%; background: #c9a56a; color: #3a2a18; font: bold 15px/1 system-ui, sans-serif; cursor: pointer; }
+#first-steps .first-steps-close:hover { background: #e0bd7c; }
+#first-steps ol { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+#first-steps li { display: grid; grid-template-columns: 30px 1fr 18px; align-items: center; gap: 8px; padding: 4px 6px; border-radius: 7px; opacity: 0.55; transition: opacity 0.3s, background 0.3s; }
+#first-steps li.is-current { opacity: 1; background: #ffe48a; box-shadow: inset 0 0 0 2px #d9a22c; animation: first-steps-pulse 1.6s ease-in-out infinite; }
+#first-steps li.is-done { opacity: 0.8; }
+#first-steps li.is-done b { text-decoration: line-through; text-decoration-thickness: 2px; }
+#first-steps .first-steps-icon { width: 30px; height: 30px; background: var(--art) center / contain no-repeat; image-rendering: pixelated; }
+#first-steps .first-steps-text { display: grid; line-height: 1.15; }
+#first-steps .first-steps-text b { font-size: 13px; }
+#first-steps .first-steps-text small { font-size: 11px; color: #6b5233; }
+#first-steps li:not(.is-current) small { display: none; }
+#first-steps .first-steps-check { width: 18px; height: 18px; border: 2px solid #8a6a3c; border-radius: 50%; }
+#first-steps li.is-done .first-steps-check { border-color: #2f7d3a; background: #3fa34d; position: relative; }
+#first-steps li.is-done .first-steps-check::after { content: ''; position: absolute; left: 4px; top: 1px; width: 4px; height: 8px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(40deg); }
+#first-steps.is-complete { border-color: #2f7d3a; }
+html:not(.has-hud-art) #first-steps .first-steps-icon::before { content: attr(data-glyph); display: grid; place-items: center; height: 100%; font-size: 20px; }
+html:not(.has-hud-art) #first-steps .first-steps-icon { background: none; }
+@keyframes first-steps-pulse { 50% { box-shadow: inset 0 0 0 2px #d9a22c, 0 0 8px #f2c14e; } }
+@media (prefers-reduced-motion: reduce) { #first-steps li.is-current { animation: none; } }
+@media (max-width: 900px), (max-height: 600px) { #first-steps { width: 200px; top: 58px; left: 8px; padding: 6px 8px 8px; } #first-steps .first-steps-text small { display: none !important; } }
+@media (max-width: 560px), (max-height: 460px) { #first-steps { display: none; } }
