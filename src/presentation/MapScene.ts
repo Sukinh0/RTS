@@ -3,6 +3,7 @@ import { mapLayout } from '../config/map';
 import { BALANCE } from '../config/balance';
 import { Simulation } from '../core/game/Simulation';
 import { dispatchGroupMove, dispatchGroupAttackMove } from '../core/commands/dispatchGroupMove';
+import { resolvePlayerDestination, type PlayerDestination } from '../core/commands/landNear';
 import { dispatchGroupAttack } from '../core/commands/dispatchGroupAttack';
 import type { CommandResult } from '../core/commands/MoveCommand';
 import type { BuildingEntity, BuildingKind, GameEntity, Stance, UnitEntity, UnitKind } from '../core/entities/EntityStore';
@@ -801,14 +802,15 @@ export class MapScene extends Phaser.Scene {
         const feedback = document.querySelector('#command-feedback');
         if (pointer.button === 0 && !this.dragged) {
           const world = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
-          const point: Point = [Math.floor(world.x / CELL_SIZE), Math.floor(world.y / CELL_SIZE)];
-          const civilians = this.selectedBlueCivilians();
+          const landing = this.landClick([Math.floor(world.x / CELL_SIZE), Math.floor(world.y / CELL_SIZE)]);
+          const point: Point | null = landing?.destination ?? null;
+          const civilians = point ? this.selectedBlueCivilians() : [];
           const accepted = civilians.filter((unit) => this.simulation.issueCommand(
             { type: 'set-safe-point', team: 'blue', unitId: unit.id, point }).accepted).length;
           if (accepted > 0) this.soundSystem.play('order');
-          if (feedback) {
+          if (feedback && landing) {
             feedback.textContent = accepted > 0
-              ? `Safe point definido em (${point.join(', ')}) para ${accepted} unidade(s).`
+              ? `Safe point definido em (${landing.destination.join(', ')}) para ${accepted} unidade(s).`
               : 'Safe point indisponível para essa posição.';
           }
         } else if (pointer.button === 2 && feedback) {
@@ -827,8 +829,9 @@ export class MapScene extends Phaser.Scene {
       if (this.rallyPlacementMode) {
         if (pointer.button === 0 && !this.dragged) {
           const world = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
-          const destination: Point = [Math.floor(world.x / CELL_SIZE), Math.floor(world.y / CELL_SIZE)];
-          if (this.rallyBuildingId) {
+          const landing = this.rallyBuildingId ? this.landClick([Math.floor(world.x / CELL_SIZE), Math.floor(world.y / CELL_SIZE)]) : null;
+          if (this.rallyBuildingId && landing) {
+            const destination = landing.destination;
             const b = this.simulation.entities.get(this.rallyBuildingId);
             const bLabel = b && b.category === 'building' ? LABELS[b.kind] : 'Construção';
             const res = this.simulation.issueCommand({
@@ -836,6 +839,7 @@ export class MapScene extends Phaser.Scene {
               team: 'blue',
               buildingId: this.rallyBuildingId,
               point: destination,
+              ...(landing.requested ? { requested: landing.requested } : {}),
             });
             if (res.accepted) this.soundSystem.play('order');
             const feedback = document.querySelector('#command-feedback');
@@ -863,8 +867,18 @@ export class MapScene extends Phaser.Scene {
       if (this.attackMoveMode) {
         if (pointer.button === 0 && !this.dragged) {
           const world = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
-          const destination: [number, number] = [Math.floor(world.x / CELL_SIZE), Math.floor(world.y / CELL_SIZE)];
-          const results = dispatchGroupAttackMove(this.simulation, 'blue', this.selection.selectedIds, destination, this.selection.formation);
+          const clicked: Point = [Math.floor(world.x / CELL_SIZE), Math.floor(world.y / CELL_SIZE)];
+          const landing = this.landClick(clicked);
+          if (!landing) {
+            this.refreshSelection();
+            this.dragStart = null;
+            this.lastPointer = null;
+            this.dragMode = null;
+            this.selectionBoxGraphics.clear();
+            return;
+          }
+          const destination = landing.destination;
+          const results = dispatchGroupAttackMove(this.simulation, 'blue', this.selection.selectedIds, destination, this.selection.formation, landing.requested);
           const accepted = results.filter((item) => item.result.accepted).length;
           if (accepted > 0) {
             this.soundSystem.play('order');
@@ -1139,17 +1153,27 @@ export class MapScene extends Phaser.Scene {
           (e): e is BuildingEntity => e.category === 'building' && e.team === 'blue' && (e.kind === 'house' || e.kind === 'barracks'),
         );
         if (selectedBuilding && selectedUnits.length === 0) {
+          const landing = this.landClick(destination);
+          if (!landing) {
+            this.refreshSelection();
+            this.dragStart = null;
+            this.lastPointer = null;
+            this.dragMode = null;
+            this.selectionBoxGraphics.clear();
+            return;
+          }
           const res = this.simulation.issueCommand({
             type: 'set-rally-point',
             team: 'blue',
             buildingId: selectedBuilding.id,
-            point: destination,
+            point: landing.destination,
+            ...(landing.requested ? { requested: landing.requested } : {}),
           });
           if (res.accepted) this.soundSystem.play('order');
           const feedback = document.querySelector('#command-feedback');
           if (feedback) {
             feedback.textContent = res.accepted
-              ? `Ponto de reunião da ${LABELS[selectedBuilding.kind]} definido para (${destination.join(', ')}).`
+              ? `Ponto de reunião da ${LABELS[selectedBuilding.kind]} definido para (${landing.destination.join(', ')}).`
               : `Ponto de reunião indisponível: ${rejection(res.reason)}.`;
           }
           this.refreshSelection();
@@ -1164,21 +1188,32 @@ export class MapScene extends Phaser.Scene {
         const known = this.visualFog.stateAt(destination[0], destination[1]) !== 'unknown';
         const hasWorker = selectedUnits.some((u) => u.kind === 'worker');
         const workType = hasWorker && known && terrain === 'mine' ? 'mine' : hasWorker && known && (terrain === 'forest' || terrain === 'stone') ? 'gather' : null;
+        const landing = workType ? { destination, requested: null } : this.landClick(destination);
+        if (!landing) {
+          this.refreshSelection();
+          this.dragStart = null;
+          this.lastPointer = null;
+          this.dragMode = null;
+          this.selectionBoxGraphics.clear();
+          this.formationPreviewGraphics.clear();
+          return;
+        }
+        const target = landing.destination;
         const results = workType
           ? this.selection.selectedIds.map((unitId) => ({ unitId, result: this.simulation.issueCommand({
             type: workType, team: 'blue', unitId, target: destination,
           }) }))
-          : dispatchGroupMove(this.simulation, 'blue', this.selection.selectedIds, destination, false, this.selection.formation);
+          : dispatchGroupMove(this.simulation, 'blue', this.selection.selectedIds, target, false, this.selection.formation, landing.requested);
         const accepted = results.filter((item) => item.result.accepted).length;
         if (accepted > 0) {
           this.soundSystem.play('order');
-          this.addWorldEffect('ring', (destination[0] + 0.5) * CELL_SIZE, (destination[1] + 0.5) * CELL_SIZE, 'blue', workType ? 0xfacc15 : 0x55ff55, FX_VISUALS.orderDurationMs, 1);
+          this.addWorldEffect('ring', (target[0] + 0.5) * CELL_SIZE, (target[1] + 0.5) * CELL_SIZE, 'blue', workType ? 0xfacc15 : 0x55ff55, FX_VISUALS.orderDurationMs, 1);
         }
         const feedback = document.querySelector('#command-feedback');
         const workLabel = workType === 'mine' ? 'mina' : workType === 'gather' ? (terrain === 'stone' ? 'coleta de pedra' : 'coleta') : 'movimento';
         if (feedback) feedback.textContent = results.length === 0
           ? 'Selecione uma unidade azul para mover.'
-          : accepted > 0 ? `${accepted} ordem(ns) de ${workLabel} recebida(s) para (${destination.join(', ')}).`
+          : accepted > 0 ? `${accepted} ordem(ns) de ${workLabel} recebida(s) para (${target.join(', ')}).`
             : `Ordem indisponível: ${results[0].result.accepted ? '' : rejection(results[0].result.reason)}.`;
         this.refreshSelection();
       }
@@ -1491,6 +1526,16 @@ export class MapScene extends Phaser.Scene {
       button.dataset.tooltipDescription = description;
       button.addEventListener('click', () => this.applyStance(stance), { signal: this.domListeners.signal });
     }
+  }
+
+  /** A click on water or mountain goes to the closest ground; with none in range the player is told the order was not accepted. */
+  private landClick(clicked: Point): PlayerDestination | null {
+    const landing = resolvePlayerDestination(this.simulation, clicked);
+    if (!landing) {
+      const feedback = document.querySelector('#command-feedback');
+      if (feedback) feedback.textContent = 'Sem terra por perto: ordem não aceita.';
+    }
+    return landing;
   }
 
   private selectedBlueCivilians(): UnitEntity[] {
