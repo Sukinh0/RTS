@@ -96,6 +96,13 @@ se chamam "Você" e "Inimigo", porque o time azul usa a arte amarela.
 - Vilas já vistas ficam no minimapa, esmaecidas, quando saem da visão. Só se guarda o que já foi revelado, então a névoa continua valendo.
 - Alerta de ataque: um pulso (vermelho para estrutura, âmbar para tropa) aparece onde algo do jogador é atingido. Golpes na mesma região de 10 células viram um pulso só, com no máximo 8 ao mesmo tempo, e ele some em ~2 s sem novos golpes.
 - Código em `Minimap.ts`; o `MapScene` só avisa o golpe com `ping()`. Só apresentação.
+## Feedback de combate
+
+- Golpe em unidade: rajada de faíscas âmbar com núcleo claro (`burst`), junto da marca de impacto que já existia.
+- Queda de unidade: estilhaços de tecido na cor do time, azul/amarelo ou vermelho (`shards`), junto da poeira.
+- Golpe em estrutura: lascas que caem com gravidade (`chunks`), junto dos detritos.
+- Tudo parte da posição do evento, sem estado por partícula, e passa pelo mesmo limite e pela mesma névoa dos outros efeitos (`addWorldEffect`).
+- Código em `src/presentation/combatFx.ts`. Só apresentação: não toca em simulação, IA ou balanceamento.
 
 ## Regras aprovadas
 
