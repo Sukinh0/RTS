@@ -12,6 +12,7 @@ import { FogOfWar } from '../systems/FogOfWar';
 import { EconomySystem, type TeamStock } from '../systems/EconomySystem';
 import { ConstructionSystem } from '../systems/ConstructionSystem';
 import { ProductionSystem, isCivilianUnit } from '../systems/ProductionSystem';
+import { ForestCoverSystem } from '../systems/ForestCoverSystem';
 import { CombatSystem } from '../systems/CombatSystem';
 import { StanceSystem } from '../systems/StanceSystem';
 import { GarrisonSystem } from '../systems/GarrisonSystem';
@@ -75,6 +76,8 @@ export class Simulation extends SeededMatch {
   readonly economy = new EconomySystem(this.entities, this.movement, this.fog, this.teams);
   readonly construction = new ConstructionSystem(this.entities, this.movement, this.fog, this.teams);
   readonly production = new ProductionSystem(this.entities, this.teams, this.fog);
+  readonly forestCover = new ForestCoverSystem(this.entities, this.map,
+    (unit) => this.economy.taskFor(unit.id) !== null || this.construction.taskFor(unit.id) !== null);
   readonly combat: CombatSystem;
   readonly engagements = new MarchEngagementSystem(this);
   readonly stances = new StanceSystem(this);
@@ -617,6 +620,7 @@ export class Simulation extends SeededMatch {
         this.stats.spent(team, coinsSpent, woodSpent, stoneSpent);
       }
     }
+    this.forestCover.update(this.clock.ticks);
     this.production.update();
     if (this.garrisons.update(this.clock.ticks)) this.fog.update();
     this.engagements.update(this.clock.ticks);

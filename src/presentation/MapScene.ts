@@ -404,6 +404,8 @@ export class MapScene extends Phaser.Scene {
   private chooseRace(): void {
     const pick = (race: Race | null) => {
       this.simulation.setRace('blue', race);
+      // The game hides still units in forests; training and headless matches keep the old rules.
+      this.simulation.forestCover.enabled = true;
       this.visualFog.setSightRule((building, radius) => buildingSight(raceOf(this.simulation.races, building.team), radius));
       this.simulation.gameSpeed = 1;
       document.querySelector('#game')?.setAttribute('data-player-race', race ?? 'none');

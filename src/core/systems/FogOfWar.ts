@@ -1,5 +1,6 @@
 import { BALANCE } from '../../config/balance';
 import { RACE_CONFIG } from '../races/races';
+import { FOREST_COVER } from './ForestCoverSystem';
 import { MapGrid, type Owner, type Point, type Team, type Terrain } from '../../map/MapGrid';
 import { EntityStore, type BuildingEntity, type GameEntity, type UnitEntity } from '../entities/EntityStore';
 
@@ -99,6 +100,7 @@ export class FogOfWar {
       if (!this.isRevealed(team, entity.x, entity.y)) return false;
       // A hidden ambusher stays out of sight even on revealed ground, towers included.
       if (entity.hidden) return this.enemyWithin(entity, RACE_CONFIG.units.ambusher.revealDistance);
+      if (entity.inCover && !this.enemyWithin(entity, FOREST_COVER.revealDistance)) return false;
       if (entity.kind !== 'scout') return true;
       return this.isWithinTowerVision(team, entity.x, entity.y)
         || this.enemyWithin(entity, BALANCE.units.scout.stealthDetectionDistance);
