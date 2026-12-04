@@ -11,6 +11,50 @@ export interface VisualCell {
   building: BuildingMemory | null;
 }
 
+interface BlockedRegion {
+  cells: number[];
+  /** Cells outside the region, next to it, that are not water or mountain. */
+  border: number[];
+}
+
+/** Connected water and mountain (diagonals included) and the open cells that touch them. */
+export function findBlockedRegions(map: MapGrid): BlockedRegion[] {
+  const { width, height } = map;
+  const blocked = (index: number): boolean => {
+    const terrain = map.terrainAtIndex(index);
+    return terrain === 'water' || terrain === 'mountain';
+  };
+  const seen = new Uint8Array(width * height);
+  const regions: BlockedRegion[] = [];
+  for (let start = 0; start < width * height; start += 1) {
+    if (seen[start] || !blocked(start)) continue;
+    const cells: number[] = [];
+    const border = new Set<number>();
+    seen[start] = 1;
+    const queue = [start];
+    for (let head = 0; head < queue.length; head += 1) {
+      const index = queue[head];
+      cells.push(index);
+      const x = index % width;
+      const y = Math.floor(index / width);
+      for (let dy = -1; dy <= 1; dy += 1) {
+        for (let dx = -1; dx <= 1; dx += 1) {
+          if (dx === 0 && dy === 0) continue;
+          const nx = x + dx;
+          const ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+          const next = ny * width + nx;
+          if (blocked(next)) {
+            if (!seen[next]) { seen[next] = 1; queue.push(next); }
+          } else border.add(next);
+        }
+      }
+    }
+    regions.push({ cells, border: [...border] });
+  }
+  return regions;
+}
+
 /** Presentation-time vision and terrain memory, following interpolated unit positions. */
 export class VisualFog {
   private readonly states: Uint8Array;
@@ -20,6 +64,9 @@ export class VisualFog {
   private readonly visible: Uint8Array;
   private positions: ReadonlyMap<string, VisualPoint> = new Map();
   private lastVisionSignature = '';
+  /** Lakes and mountains the units cannot enter, with the ground cells around them. */
+  private blockedRegions: BlockedRegion[] = [];
+  private regionsRevision = -1;
 
   constructor(private readonly map: MapGrid, private readonly entities: EntityStore, readonly team: Team) {
     this.states = new Uint8Array(map.width * map.height);
@@ -82,6 +129,31 @@ export class VisualFog {
         const building = buildingsByCell.get(index);
         if (building) this.buildings.set(index, this.snapshotBuilding(building));
         else this.buildings.delete(index);
+      }
+    }
+    if (this.sealEnclosedTerrain()) changed = true;
+    return changed;
+  }
+
+  /**
+   * No unit ever stands on water or mountain, so fog there hides nothing and can never be walked away.
+   * Once all the ground around such a region has been seen, its inside is shown as explored.
+   * Presentation only: the simulation's own fog, and so the computer, is untouched.
+   */
+  private sealEnclosedTerrain(): boolean {
+    if (this.regionsRevision !== this.map.navigationRevision) {
+      this.blockedRegions = findBlockedRegions(this.map);
+      this.regionsRevision = this.map.navigationRevision;
+    }
+    let changed = false;
+    for (const region of this.blockedRegions) {
+      if (region.border.length === 0 || !region.border.every((index) => this.states[index] !== 0)) continue;
+      for (const index of region.cells) {
+        if (this.states[index] !== 0) continue;
+        this.states[index] = 1;
+        this.terrain[index] = this.map.terrainAtIndex(index);
+        this.dirtyTerrain.push([index % this.map.width, Math.floor(index / this.map.width)]);
+        changed = true;
       }
     }
     return changed;
