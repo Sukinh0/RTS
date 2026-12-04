@@ -225,6 +225,7 @@ interface WorldEffect {
   value?: number;
 }
 
+import { ratioOf, renderSelectionVisual, signature as selectionSignature, stanceChip, stateChip, type Chip, type SelectionView, type StateKey } from './selectionVisual';
 import { mountFirstSteps, resetDismissed, shouldShow, wasDismissed, type FirstStepsCard } from './firstSteps';
 import { COMBAT_FX, DAMAGE_NUMBER, numberLayout, numberMotion, particles, seedFor, shade, teamShardColor, type CombatBurstKind } from './combatFx';
 
@@ -311,6 +312,7 @@ export class MapScene extends Phaser.Scene {
   private readonly motionTracks = new Map<string, MotionTrack>();
   private readonly attackEffects: AttackEffect[] = [];
   private readonly worldEffects: WorldEffect[] = [];
+  private selectionVisualSignature = '';
   private firstSteps: FirstStepsCard | null = null;
   private firstStepsNextAt = 0;
   private everSelectedWorker = false;
@@ -3413,6 +3415,7 @@ export class MapScene extends Phaser.Scene {
       } else details.textContent = 'Selecione uma unidade ou estrutura para ver seus detalhes.';
     }
 
+    this.refreshSelectionVisual(selected, grouped);
     this.refreshPortrait(first);
 
     const status = document.querySelector('#selection-status');
@@ -3770,6 +3773,67 @@ export class MapScene extends Phaser.Scene {
         }
       }
     }
+  }
+
+  /** The icon-based summary of the selection (health bar, state chips, work and training bars). */
+  private refreshSelectionVisual(selected: readonly GameEntity[], grouped: Map<string, number>): void {
+    const container = document.querySelector<HTMLElement>('#selection-visual');
+    if (!container) return;
+    const first = selected[0];
+    let view: SelectionView | null = null;
+    if (selected.length > 1) {
+      view = {
+        chips: [], bars: [],
+        pieces: [...grouped].map(([kind, count]) => {
+          const sample = selected.find((entity) => entity.kind === kind)!;
+          return { icon: `${sample.team}-${kind}`, label: LABELS[kind], count };
+        }),
+      };
+    } else if (first?.category === 'unit') {
+      const task = this.simulation.economy.taskFor(first.id);
+      const reaction = this.simulation.stances.statusFor(first.id);
+      const engaged = this.simulation.engagements.statusFor(first.id) || this.simulation.combat.manualTargetFor(first.id);
+      const key: StateKey = this.simulation.garrisons.isHeadingTo(first.id) ? 'tower'
+        : this.simulation.tauntHolding(first) ? 'taunted'
+        : reaction ? (reaction.targetId ? 'combat' : 'returning')
+        : engaged ? 'combat'
+        : this.simulation.construction.taskFor(first.id) ? 'building'
+        : task ? (task.kind === 'mine' ? 'mine' : task.resourceKind === 'stone' ? 'stone' : 'wood')
+        : first.moveTarget ? 'moving' : 'idle';
+      const chips: Chip[] = [stateChip(key)];
+      const stance = first.team === 'blue' ? stanceChip(STANCES.find((item) => item.stance === first.stance)?.name) : null;
+      if (stance) chips.push(stance);
+      const ability = this.abilityStatus(first).replace(/^ · /, '');
+      if (ability) chips.push({ icon: null, glyph: '✦', label: ability, tone: 'info' });
+      view = { hp: { value: first.hp, max: first.maxHp }, chips, bars: [], pieces: [] };
+    } else if (first) {
+      const view0: SelectionView = { hp: { value: first.hp, max: first.maxHp }, chips: [], bars: [], pieces: [] };
+      if (first.underConstruction) {
+        const ratio = ratioOf(first.buildProgressTicks, first.buildTotalTicks);
+        view0.bars.push({ icon: 'hammer', glyph: '⚒', label: `Obra ${Math.round(ratio * 100)}%`, ratio });
+      } else if (first.team === 'blue') {
+        const queue = this.simulation.production.queueFor(first.id);
+        if (queue.length > 0) {
+          const current = queue[0];
+          view0.bars.push({
+            icon: `blue-${current.unitKind}`, glyph: LABELS[current.unitKind].charAt(0),
+            label: `Treinando ${LABELS[current.unitKind]}`, ratio: ratioOf(current.progressTicks, current.totalTicks),
+          });
+          view0.pieces = queue.slice(1, 6).map((item) => ({ icon: `blue-${item.unitKind}`, label: LABELS[item.unitKind] }));
+          if (view0.pieces.length > 0) view0.piecesLabel = 'Na fila';
+        }
+        if (first.kind === 'tower') {
+          view0.chips.push(first.garrison
+            ? { icon: 'sword', glyph: '⚔', label: 'Arqueiro na torre', tone: 'good' }
+            : { icon: null, glyph: '!', label: 'Sem arqueiro', tone: 'warn' });
+        }
+      }
+      view = view0;
+    }
+    const signature = view ? selectionSignature(view) : '';
+    if (signature === this.selectionVisualSignature) return;
+    this.selectionVisualSignature = signature;
+    renderSelectionVisual(container, view);
   }
 
   private refreshPortrait(first: GameEntity | undefined): void {

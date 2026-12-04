@@ -120,6 +120,14 @@ se chamam "Você" e "Inimigo", porque o time azul usa a arte amarela.
 - Botão "Rever primeiros passos": traz de volta o cartão de primeiros passos depois de fechado.
 - Código: o guia é HTML estático em `index.html`; o botão de rever está em `setupHelpControls` (`MapScene.ts`). Só apresentação.
 
+## Painel de seleção
+
+- A linha de texto ("HP 10/22 · Parado · Alerta") virou um bloco visual: barra de vida com o número (verde, âmbar e vermelha por faixa), fichas com ícone para estado (parado, movendo, em combate, construindo, minerando, coletando) e para a postura, e fichas extras para habilidades (Emboscador escondido, Hipnotizador recarregando).
+- Estrutura em obra mostra uma barra de progresso. Quartel ou casa com treino mostra a barra da unidade que está sendo treinada e os ícones da fila. Torre mostra se tem ou não arqueiro.
+- Seleção de várias unidades mostra os ícones por tipo, com a contagem.
+- O texto antigo continua na página, oculto, para leitores de tela e testes. O bloco só é refeito quando algo visível muda.
+- Código: `selectionVisual.ts`; o `MapScene` só descreve a seleção. Só apresentação.
+
 ## Regras aprovadas
 
 - Cada povo precisa de um marco visual grande, legível de longe; pode redesenhar por cima das peças do
