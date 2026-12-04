@@ -1,3 +1,4 @@
+import { isPauseOpen, openPauseMenu, pausedSpeed } from './pauseMenu';
 import Phaser from 'phaser';
 import { mapLayout } from '../config/map';
 import { BALANCE } from '../config/balance';
@@ -1269,7 +1270,8 @@ export class MapScene extends Phaser.Scene {
 
     const onEscapeKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !document.querySelector<HTMLDialogElement>('#help-dialog')?.open) {
-        this.handleEscape();
+        if (isPauseOpen()) this.resumeGame();
+        else this.handleEscape();
       }
     };
     window.addEventListener('keydown', onEscapeKey, { signal: this.domListeners.signal });
@@ -1351,6 +1353,7 @@ export class MapScene extends Phaser.Scene {
     const dialog = document.querySelector<HTMLDialogElement>('#help-dialog');
     button?.addEventListener('click', () => dialog?.showModal(), { signal: this.domListeners.signal });
     closeButton?.addEventListener('click', () => dialog?.close(), { signal: this.domListeners.signal });
+    document.querySelector<HTMLButtonElement>('#btn-pause')?.addEventListener('click', () => this.pauseGame(), { signal: this.domListeners.signal });
     document.querySelector<HTMLButtonElement>('#btn-reopen-first-steps')?.addEventListener('click', () => {
       resetDismissed();
       this.firstSteps?.remove();
@@ -4064,7 +4067,33 @@ export class MapScene extends Phaser.Scene {
       this.selection.clear();
       this.soundSystem.play('click');
       this.refreshSelection();
+      return;
     }
+    this.pauseGame();
+  }
+
+  private pauseClose: (() => void) | null = null;
+  private speedBeforePause = 1;
+
+  pauseGame(): void {
+    if (this.pauseClose || this.simulation.result || document.querySelector('#main-menu, #race-picker')) return;
+    const { paused, restore } = pausedSpeed(this.simulation.gameSpeed);
+    this.speedBeforePause = restore;
+    this.simulation.gameSpeed = paused;
+    this.pauseClose = openPauseMenu({
+      onResume: () => this.resumeGame(),
+      onHelp: () => document.querySelector<HTMLDialogElement>('#help-dialog')?.showModal(),
+      onToggleSound: () => document.querySelector<HTMLButtonElement>('#btn-sound-toggle')?.click(),
+      onRestart: () => window.location.reload(),
+    });
+    this.events.once('shutdown', () => this.pauseClose?.());
+  }
+
+  resumeGame(): void {
+    if (!this.pauseClose) return;
+    this.pauseClose();
+    this.pauseClose = null;
+    this.simulation.gameSpeed = this.speedBeforePause;
   }
 
   centerCameraOn(cellX: number, cellY: number): void {
