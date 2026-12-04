@@ -103,3 +103,48 @@ export const TEAM_SHARD_COLORS = { blue: 0xe0b23c, red: 0xc9473f, neutral: 0xb8b
 export function teamShardColor(team: string): number {
   return team === 'blue' ? TEAM_SHARD_COLORS.blue : team === 'red' ? TEAM_SHARD_COLORS.red : TEAM_SHARD_COLORS.neutral;
 }
+
+/** 3x5 pixel digits (one string per row, "#" is lit), drawn with plain rectangles: no text objects. */
+const DIGIT_ROWS: Record<string, readonly string[]> = {
+  '0': ['###', '#.#', '#.#', '#.#', '###'],
+  '1': ['.#.', '##.', '.#.', '.#.', '###'],
+  '2': ['###', '..#', '###', '#..', '###'],
+  '3': ['###', '..#', '###', '..#', '###'],
+  '4': ['#.#', '#.#', '###', '..#', '..#'],
+  '5': ['###', '#..', '###', '..#', '###'],
+  '6': ['###', '#..', '###', '#.#', '###'],
+  '7': ['###', '..#', '..#', '.#.', '.#.'],
+  '8': ['###', '#.#', '###', '#.#', '###'],
+  '9': ['###', '#.#', '###', '..#', '###'],
+};
+
+export const DAMAGE_NUMBER = {
+  durationMs: 720,
+  risePixels: 11,
+  /** World pixels per font pixel. */
+  pixel: 2,
+  gap: 1,
+  maxValue: 99,
+} as const;
+
+export interface NumberPixel { x: number; y: number }
+
+/** Lit pixels of a number, centred on (0, 0) and measured in font pixels. */
+export function numberLayout(value: number): { pixels: NumberPixel[]; width: number; height: number } {
+  const text = String(Math.min(DAMAGE_NUMBER.maxValue, Math.max(0, Math.round(value))));
+  const width = text.length * 3 + (text.length - 1) * DAMAGE_NUMBER.gap;
+  const pixels: NumberPixel[] = [];
+  [...text].forEach((digit, index) => {
+    const left = index * (3 + DAMAGE_NUMBER.gap) - width / 2;
+    DIGIT_ROWS[digit].forEach((row, y) => {
+      [...row].forEach((cell, x) => { if (cell === '#') pixels.push({ x: left + x, y: y - 2.5 }); });
+    });
+  });
+  return { pixels, width, height: 5 };
+}
+
+/** How far the number has floated up and how visible it is at `progress` (0..1). */
+export function numberMotion(progress: number): { rise: number; alpha: number } {
+  const t = Math.min(1, Math.max(0, progress));
+  return { rise: (1 - (1 - t) * (1 - t)) * DAMAGE_NUMBER.risePixels, alpha: t < 0.6 ? 1 : (1 - t) / 0.4 };
+}
