@@ -1725,6 +1725,7 @@ export class MapScene extends Phaser.Scene {
       if (!this.isWorldPointVisible(asTeam(event.attackerTeam), attackerX, attackerY)
         || !this.isWorldPointVisible(asTeam(event.targetTeam), targetX, targetY)) continue;
 
+      if (event.targetTeam === 'blue') this.minimap.ping(event.targetX, event.targetY, event.targetCategory, performance.now());
       this.attackVisualUntil.set(event.attackerId, this.time.now + 420);
       this.attackVisualStartedAt.set(event.attackerId, this.time.now);
       // Melee flashes on contact; arrows flash only when their projectile reaches its target.

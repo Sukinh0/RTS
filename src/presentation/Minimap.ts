@@ -66,6 +66,38 @@ const COLORS_EXPLORED: Record<Terrain, number> = {
   stone: 0xff69645e,
 };
 
+/** Strategic markers: villages and bases read at a glance, and alerts pulse where the player is hit. */
+export const MINIMAP_MARKS = {
+  pingTtlMs: 2200,
+  pingLoopMs: 1100,
+  pingMinRadius: 3,
+  pingMaxRadius: 13,
+  maxPings: 8,
+  /** Cells (not pixels) that share one alert, so a big fight is one pulse and not twenty. */
+  pingCell: 10,
+  villageMinSize: 7,
+  baseMinSize: 9,
+} as const;
+
+export interface MinimapPing {
+  x: number;
+  y: number;
+  kind: 'building' | 'unit';
+  startedAt: number;
+  lastAt: number;
+}
+
+export interface RememberedVillage {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  team: 'blue' | 'red' | 'neutral';
+}
+
+const MARK_FILL = { blue: '#4f9bff', red: '#f0524a', neutral: '#e4dfcf' } as const;
+const MARK_INK = '#101626';
+
 /**
  * Minimap model and renderer for RTS V1.1.
  * Provides strategic overview, respects fog of war, stealth and tower vision,
@@ -84,6 +116,9 @@ export class Minimap {
   private bgCanvas: HTMLCanvasElement | null = null;
   private bgCtx: CanvasRenderingContext2D | null = null;
   private bgDirty = true;
+  private readonly pings: MinimapPing[] = [];
+  /** Villages the player has seen at least once; only what was already revealed is ever stored. */
+  private readonly remembered = new Map<string, RememberedVillage>();
   private onNavigateCallback: ((cellX: number, cellY: number) => void) | null = null;
   private isDragging = false;
 
@@ -208,6 +243,49 @@ export class Minimap {
   }
 
   /**
+   * Flags that something of the player's was hit at this map position. Presentation only:
+   * the caller decides what is worth an alert (and has already checked the fog).
+   */
+  ping(cellX: number, cellY: number, kind: MinimapPing['kind'], nowMs: number): void {
+    const key = (x: number, y: number): string =>
+      `${Math.floor(x / MINIMAP_MARKS.pingCell)},${Math.floor(y / MINIMAP_MARKS.pingCell)}`;
+    const here = key(cellX, cellY);
+    const existing = this.pings.find((ping) => key(ping.x, ping.y) === here
+      && nowMs - ping.lastAt < MINIMAP_MARKS.pingTtlMs);
+    if (existing) {
+      existing.lastAt = nowMs;
+      if (kind === 'building') existing.kind = 'building';
+      return;
+    }
+    this.pruneExpired(nowMs);
+    if (this.pings.length >= MINIMAP_MARKS.maxPings) this.pings.shift();
+    this.pings.push({ x: cellX, y: cellY, kind, startedAt: nowMs, lastAt: nowMs });
+  }
+
+  /** Alerts still on screen, each with how far its pulse has grown (0..1, looping). */
+  activePings(nowMs: number): Array<MinimapPing & { phase: number; fade: number }> {
+    this.pruneExpired(nowMs);
+    return this.pings.map((ping) => ({
+      ...ping,
+      phase: ((nowMs - ping.startedAt) % MINIMAP_MARKS.pingLoopMs) / MINIMAP_MARKS.pingLoopMs,
+      fade: Math.min(1, Math.max(0, 1 - (nowMs - ping.lastAt) / MINIMAP_MARKS.pingTtlMs + 0.15)),
+    }));
+  }
+
+  private pruneExpired(nowMs: number): void {
+    for (let index = this.pings.length - 1; index >= 0; index -= 1) {
+      if (nowMs - this.pings[index].lastAt >= MINIMAP_MARKS.pingTtlMs) this.pings.splice(index, 1);
+    }
+  }
+
+  /** Last known villages that are not in view right now, for the dimmed markers. */
+  rememberedVillages(visibleIds: ReadonlySet<string>): Array<RememberedVillage & { id: string }> {
+    const list: Array<RememberedVillage & { id: string }> = [];
+    for (const [id, village] of this.remembered) if (!visibleIds.has(id)) list.push({ id, ...village });
+    return list;
+  }
+
+  /**
    * Attaches interactive controls to the minimap canvas element.
    */
   attach(canvas: HTMLCanvasElement, onNavigate: (cellX: number, cellY: number) => void): void {
@@ -292,6 +370,66 @@ export class Minimap {
     this.isDragging = false;
   }
 
+  /** A village is a roofed house, a base a fortress with a white frame; owner decides the colour. */
+  private drawMarker(
+    place: { x: number; y: number; width: number; height: number; team: 'blue' | 'red' | 'neutral' },
+    kind: 'village' | 'base',
+    alpha: number,
+  ): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const min = kind === 'base' ? MINIMAP_MARKS.baseMinSize : MINIMAP_MARKS.villageMinSize;
+    const size = Math.max(min, Math.round(Math.max(place.width, place.height) + 2)) | 1;
+    const cx = Math.round(place.x + place.width / 2);
+    const cy = Math.round(place.y + place.height / 2);
+    const left = cx - (size >> 1);
+    const top = cy - (size >> 1);
+    const fill = MARK_FILL[place.team];
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = MARK_INK;
+    ctx.fillRect(left - 1, top - 1, size + 2, size + 2);
+    ctx.fillStyle = fill;
+    ctx.fillRect(left, top, size, size);
+    if (kind === 'base') {
+      ctx.fillStyle = '#fff6dc';
+      ctx.fillRect(left, top, size, 1);
+      ctx.fillRect(left, top + size - 1, size, 1);
+      ctx.fillRect(left, top, 1, size);
+      ctx.fillRect(left + size - 1, top, 1, size);
+      ctx.fillStyle = MARK_INK;
+      ctx.fillRect(cx - 1, cy - 1, 3, 3);
+    } else {
+      // Roof: a darker band on the top, so a village reads as a house and not as a plain square.
+      ctx.fillStyle = MARK_INK;
+      ctx.globalAlpha = alpha * 0.45;
+      ctx.fillRect(left, top, size, Math.max(2, size >> 1));
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = '#fff6dc';
+      ctx.fillRect(cx, top + size - 3, 1, 2);
+    }
+    ctx.restore();
+  }
+
+  private drawPings(nowMs: number): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    for (const ping of this.activePings(nowMs)) {
+      const radius = MINIMAP_MARKS.pingMinRadius + ping.phase * (MINIMAP_MARKS.pingMaxRadius - MINIMAP_MARKS.pingMinRadius);
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, ping.fade * (1.15 - ping.phase * 0.4));
+      ctx.strokeStyle = MARK_INK;
+      ctx.lineWidth = 4.5;
+      ctx.beginPath();
+      ctx.arc(ping.x, ping.y, radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = ping.kind === 'building' ? '#ff3b30' : '#ffc233';
+      ctx.lineWidth = 2.6;
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
   /**
    * Renders the minimap frame.
    */
@@ -300,6 +438,7 @@ export class Minimap {
     cellSize: number,
     displayPositions?: ReadonlyMap<string, VisualPoint>,
     visionChanged = true,
+    nowMs = typeof performance !== 'undefined' ? performance.now() : 0,
   ): void {
     if (!this.ctx || !this.imgData || !this.pixelBuffer || !this.canvas) return;
 
@@ -338,16 +477,21 @@ export class Minimap {
       this.ctx.drawImage(this.bgCanvas, 0, 0);
     }
 
-    // 2. Render entities
+    // 2. Render entities: small things first, so villages and bases always end up on top
     const visibleEntities = this.getVisibleEntities(displayPositions);
     let allyCount = 0;
     let enemyCount = 0;
+    const visibleVillages = new Set<string>();
 
     for (const entity of visibleEntities) {
       if (entity.team === 'blue') allyCount += 1;
       else enemyCount += 1;
-
+      if (entity.kind === 'village') {
+        visibleVillages.add(entity.id);
+        this.remembered.set(entity.id, { x: entity.x, y: entity.y, width: entity.width, height: entity.height, team: entity.team });
+      }
       if (entity.category === 'building') {
+        if (entity.kind === 'village' || entity.kind === 'base') continue;
         this.ctx.fillStyle = entity.team === 'blue' ? '#3b82f6' : entity.team === 'neutral' ? '#d4d4d8' : '#ef4444';
         this.ctx.fillRect(entity.x, entity.y, entity.width, entity.height);
       } else {
@@ -357,6 +501,14 @@ export class Minimap {
         this.ctx.fillRect(Math.floor(entity.x), Math.floor(entity.y), 2, 2);
       }
     }
+    for (const village of this.rememberedVillages(visibleVillages)) {
+      this.drawMarker(village, 'village', 0.55);
+    }
+    for (const entity of visibleEntities) {
+      if (entity.kind === 'village') this.drawMarker(entity, 'village', 1);
+      else if (entity.kind === 'base') this.drawMarker(entity, 'base', 1);
+    }
+    this.drawPings(nowMs);
 
     // 3. Render camera viewport rectangle
     const camRect = this.cameraToMinimapRect(worldView, cellSize, width, height);

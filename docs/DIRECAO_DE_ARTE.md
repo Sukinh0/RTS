@@ -90,6 +90,12 @@ vencedor coroado, o outro em ruínas com fumaça), a duração, três destaques 
 e cinco barras de disputa com ícone. A tabela completa fica recolhida em "Ver todos os números". Os lados
 se chamam "Você" e "Inimigo", porque o time azul usa a arte amarela.
 
+## Minimapa
+
+- Bases e vilas viram marcas grandes com contorno escuro, na cor de quem as controla (azul, vermelho, bege para neutra). Base tem moldura clara e miolo escuro; vila tem faixa de telhado.
+- Vilas já vistas ficam no minimapa, esmaecidas, quando saem da visão. Só se guarda o que já foi revelado, então a névoa continua valendo.
+- Alerta de ataque: um pulso (vermelho para estrutura, âmbar para tropa) aparece onde algo do jogador é atingido. Golpes na mesma região de 10 células viram um pulso só, com no máximo 8 ao mesmo tempo, e ele some em ~2 s sem novos golpes.
+- Código em `Minimap.ts`; o `MapScene` só avisa o golpe com `ping()`. Só apresentação.
 ## Feedback de combate
 
 - Golpe em unidade: rajada de faíscas âmbar com núcleo claro (`burst`), junto da marca de impacto que já existia.
