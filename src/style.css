@@ -1628,3 +1628,30 @@ html:not(.has-hud-art) #first-steps .first-steps-icon { background: none; }
 @media (prefers-reduced-motion: reduce) { #first-steps li.is-current { animation: none; } }
 @media (max-width: 900px), (max-height: 600px) { #first-steps { width: 200px; top: 58px; left: 8px; padding: 6px 8px 8px; } #first-steps .first-steps-text small { display: none !important; } }
 @media (max-width: 560px), (max-height: 460px) { #first-steps { display: none; } }
+
+/* Guia rápido: cartões e teclas no lugar de uma lista de texto */
+#help-dialog { width: min(640px, calc(100vw - 32px)); }
+#help-dialog .help-guide { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; }
+#help-dialog .help-guide section:first-child, #help-dialog .help-guide section:last-child { grid-column: 1 / -1; }
+#help-dialog h3 { margin: 0 0 6px; font: 700 11px system-ui, sans-serif; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-soft, #6b5233); }
+#help-dialog ul { margin: 0; padding: 0; list-style: none; }
+#help-dialog .help-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+#help-dialog .help-cards li { display: grid; justify-items: center; gap: 6px; padding: 10px 8px; border: 2px solid #8a653f55; border-radius: 8px; background: #fff8e4; text-align: center; }
+#help-dialog .help-mouse { width: 38px; height: 46px; }
+#help-dialog small { display: block; font-size: 11px; line-height: 1.25; color: #6b5233; }
+#help-dialog .help-cards b, #help-dialog .help-troops b { display: block; font-size: 13px; }
+#help-dialog .help-keys { display: grid; gap: 5px; }
+#help-dialog .help-keys li { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border: 1px solid #8a653f40; border-radius: 6px; background: #fff8e4; font-size: 12px; }
+#help-dialog .help-keys kbd { min-width: 22px; text-align: center; padding: 3px 6px; font-size: 11px; }
+#help-dialog .help-keys span { margin-left: auto; text-align: right; }
+#help-dialog .help-troops { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px 10px; }
+#help-dialog .help-troops li { display: grid; grid-template-columns: 36px 1fr; align-items: center; gap: 8px; padding: 5px 8px; border: 1px solid #8a653f40; border-radius: 6px; background: #fff8e4; }
+#help-dialog .help-art { width: 36px; height: 36px; background: var(--art) center / contain no-repeat; image-rendering: pixelated; }
+html:not(.has-hud-art) #help-dialog .help-art { background: #8a653f33; border-radius: 6px; }
+#help-dialog .help-formations { margin: 8px 0 0; font-size: 12px; }
+#help-dialog .help-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; padding-top: 10px; border-top: 2px solid #8a653f40; font-size: 11px; color: #6b5233; }
+#help-dialog .help-foot button { padding: 6px 10px; border: 2px solid var(--timber-dark, #4a3320); border-radius: 6px; background: var(--timber, #8a653f); color: #ffe8ad; font: 700 12px system-ui, sans-serif; cursor: pointer; }
+#help-dialog .help-foot button:hover { filter: brightness(1.12); }
+@media (max-width: 620px) { #help-dialog .help-guide { grid-template-columns: 1fr; } #help-dialog .help-cards { grid-template-columns: 1fr; } #help-dialog .help-troops { grid-template-columns: 1fr; } }
+#hud #help-dialog .help-foot button { border: 2px solid var(--timber-dark) !important; background: var(--timber) !important; color: #ffe8ad !important; box-shadow: inset 0 2px 0 #b98a5c !important; }
+#help-dialog, #help-dialog * { pointer-events: auto; }

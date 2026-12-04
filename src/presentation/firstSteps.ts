@@ -67,6 +67,11 @@ export function wasDismissed(): boolean {
   try { return window.localStorage.getItem(STORAGE_KEY) === '1'; } catch { return false; }
 }
 
+/** Lets the player bring the card back after closing it (used by the help guide). */
+export function resetDismissed(): void {
+  try { window.localStorage.removeItem(STORAGE_KEY); } catch { /* nothing to undo */ }
+}
+
 function remember(): void {
   try { window.localStorage.setItem(STORAGE_KEY, '1'); } catch { /* storage can be blocked; the card just comes back */ }
 }
