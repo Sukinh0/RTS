@@ -113,6 +113,13 @@ se chamam "Você" e "Inimigo", porque o time azul usa a arte amarela.
 - Em telas pequenas some a dica de cada passo, e em telas muito pequenas o cartão não aparece.
 - Código em `firstSteps.ts`. Só apresentação.
 
+## Guia rápido (ajuda)
+
+- O "?" abre um guia por ícones em vez de uma lista de texto: três cartões de mouse (clique, arrastar, botão direito), teclas em fichas (ordens das tropas, grupos e câmera) e seis tropas com o ícone do pacote e uma frase curta.
+- As frases das tropas seguem as regras do jogo (`GAME_RULES.md`); nenhum número de balanceamento aparece na tela.
+- Botão "Rever primeiros passos": traz de volta o cartão de primeiros passos depois de fechado.
+- Código: o guia é HTML estático em `index.html`; o botão de rever está em `setupHelpControls` (`MapScene.ts`). Só apresentação.
+
 ## Regras aprovadas
 
 - Cada povo precisa de um marco visual grande, legível de longe; pode redesenhar por cima das peças do

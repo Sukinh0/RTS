@@ -225,7 +225,7 @@ interface WorldEffect {
   value?: number;
 }
 
-import { mountFirstSteps, shouldShow, wasDismissed, type FirstStepsCard } from './firstSteps';
+import { mountFirstSteps, resetDismissed, shouldShow, wasDismissed, type FirstStepsCard } from './firstSteps';
 import { COMBAT_FX, DAMAGE_NUMBER, numberLayout, numberMotion, particles, seedFor, shade, teamShardColor, type CombatBurstKind } from './combatFx';
 
 declare const __RTS_RECORD__: boolean;
@@ -1347,6 +1347,13 @@ export class MapScene extends Phaser.Scene {
     const dialog = document.querySelector<HTMLDialogElement>('#help-dialog');
     button?.addEventListener('click', () => dialog?.showModal(), { signal: this.domListeners.signal });
     closeButton?.addEventListener('click', () => dialog?.close(), { signal: this.domListeners.signal });
+    document.querySelector<HTMLButtonElement>('#btn-reopen-first-steps')?.addEventListener('click', () => {
+      resetDismissed();
+      this.firstSteps?.remove();
+      this.firstSteps = mountFirstSteps(document.body);
+      this.firstStepsNextAt = 0;
+      dialog?.close();
+    }, { signal: this.domListeners.signal });
     dialog?.addEventListener('click', (event) => {
       if (event.target === dialog) dialog.close();
     }, { signal: this.domListeners.signal });
