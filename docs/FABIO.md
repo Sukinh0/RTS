@@ -99,3 +99,21 @@ Nada disso mexe nas regras do jogo; só no treino da liga (`src/training/fabio`)
 - **Currículo de mapas** (`curriculum.ts`): as sementes de treino e de título saem em lotes com o mesmo número de mapas abertos, com gargalo e com muita água (classificação: água ≥ 22% do mapa, ou coluna central com menos de 30% passável). Antes eram sorteadas ao acaso. A régua fixa (`BENCHMARK_SEED`) não muda, então os números antes e depois continuam comparáveis.
 - **Custo**: classificar as sementes leva cerca de 1,5 s por geração, contra minutos de partidas; as partidas não ficaram mais lentas. Ligas salvas continuam: `hall` e `mapStats` começam vazios.
 - **Fica para depois**: placares por objetivo de cada perfil, raça e colonizar/aliar como genes, e o seletor de perfil durante a partida.
+
+## Liga: placar por objetivo
+
+Cada perfil agora pontua as partidas de **treino** pelas próprias prioridades, misturadas com o placar do Fabio (`objectiveBlend`, padrão 0,5; `--objetivo=0` volta ao placar único, `--objetivo=1` usa só o do perfil). A mistura só muda a "qualidade" da partida, que decide quem é melhor entre as variações de um desafiante. Não muda:
+- quem ganha a coroa (continua por vitórias e derrotas, com peso do vermelho);
+- a régua fixa contra a IA antiga e o Fabio original;
+- a regra de que vitória vale sempre mais que empate (as duas pontuações somam 1 e o piso/teto da vitória e do empate não mudam).
+
+Prioridades (pesos que somam 1; "poucas perdas" = tropas e ouro parado):
+
+| Perfil | Não ser atingido | Poucas perdas | Economia | Construções | Abates | Visão |
+|---|---|---|---|---|---|---|
+| Fabio | 0,30 | 0,20 | 0,20 | 0,15 | 0,10 | 0,05 |
+| Economista | 0,25 | 0,10 | 0,35 | 0,15 | 0,05 | 0,10 |
+| Muralha | 0,35 | 0,25 | 0,10 | 0,25 | 0,05 | 0 |
+| Caçador | 0,20 | 0,15 | 0,15 | 0,05 | 0,30 | 0,15 |
+
+As partidas passam a guardar as partes da qualidade (`parts`), então outro perfil pode reavaliar a mesma partida. Ligas salvas continuam: sem `objectiveBlend`, vale 0,5. Para comparar com as ligas anteriores, a régua fixa e a tabela de empates por mapa seguem iguais.

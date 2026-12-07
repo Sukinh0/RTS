@@ -11,7 +11,8 @@ import { curriculumSeeds, MAP_KINDS } from './curriculum';
 import type { MapKind } from './mapSummary';
 import type { FabioOutcome } from './match';
 import { decodeFabio, encodeFabio, FABIO_GENES } from './genome';
-import { profileById, PROFILES, withinProfile, type ProfileId } from './profiles';
+import { blendWeights, points, qualityOf } from './score';
+import { profileById, PROFILES, withinProfile, type Profile, type ProfileId } from './profiles';
 
 export interface LeagueConfig {
   population: number;
@@ -26,6 +27,23 @@ export interface LeagueConfig {
   maxSeconds: number;
   /** Matches per colour against a past leader from the Hall of Fame, each generation (default 1). */
   hallSeeds?: number;
+  /**
+   * How much each profile's own priorities count when scoring its training matches, from 0
+   * (his rule alone, as before) to 1 (only the profile's). Default 0.5. The crown, the
+   * yardstick and the Hall never use it: they go by wins.
+   */
+  objectiveBlend?: number;
+}
+
+/** The training matches as the profile would score them; matches without parts keep their points. */
+export function scoredFor(profile: Profile, outcomes: readonly FabioOutcome[], blend = 0.5): FabioOutcome[] {
+  if (blend <= 0) return [...outcomes];
+  const weights = blendWeights(profile.goal, blend);
+  return outcomes.map((o) => {
+    if (!o.parts) return o;
+    const matchQuality = qualityOf(o.parts, weights);
+    return { ...o, quality: matchQuality, points: points(o.result, matchQuality) };
+  });
 }
 
 /** A frozen leader of the past, kept to make sure the league does not forget how to beat it. */
@@ -189,7 +207,7 @@ export async function runLeagueGeneration(
         { challenger: challengerId, opponent: `hall:${past.id}@${past.generation}` }) : []),
     ]));
   matches += groups.reduce((sum, group) => sum + group.length, 0);
-  const scores = groups.map((group) => tallyFabio(group, config.redWeight).score);
+  const scores = groups.map((group) => tallyFabio(scoredFor(profile, group, config.objectiveBlend), config.redWeight).score);
 
   const ranked = candidates.map((vector, i) => ({ vector, score: scores[i + 1] })).sort((a, b) => b.score - a.score);
   const elites = ranked.slice(0, Math.max(2, Math.round(config.population / 4)));

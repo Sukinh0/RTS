@@ -4,7 +4,7 @@ import { SeededRng } from '../../core/game/SeededRng';
 import { Simulation } from '../../core/game/Simulation';
 import type { Team } from '../../map/MapGrid';
 import { summarizeMap, type MapSummary } from './mapSummary';
-import { points, quality, type SideFacts } from './score';
+import { points, qualityOf, qualityParts, type Quality, type SideFacts } from './score';
 
 export interface FabioJob {
   challenger: Readonly<FabioTuning>;
@@ -35,6 +35,8 @@ export interface FabioOutcome {
   seconds: number;
   quality: number;
   points: number;
+  /** What the quality is made of, so a profile can be scored by its own priorities later. */
+  parts?: Quality;
   telemetry?: MatchTelemetry;
 }
 
@@ -106,9 +108,10 @@ export function playFabioMatch({ challenger, opponent, seed, side, maxSeconds, e
   const winner = simulation.result?.winner;
   const result = !winner ? 'draw' : winner === side ? 'win' : 'loss';
   const own = facts(side);
-  const matchQuality = quality(own, facts(side === 'blue' ? 'red' : 'blue'));
+  const parts = qualityParts(own, facts(side === 'blue' ? 'red' : 'blue'));
+  const matchQuality = qualityOf(parts);
   return {
-    result, side, seconds, quality: matchQuality, points: points(result, matchQuality),
+    result, side, seconds, quality: matchQuality, points: points(result, matchQuality), parts,
     telemetry: { seed, map, collected: own.collected, workersLost: own.workersLost, troopsLost: own.troopsLost, buildingsLost: own.buildingsLost },
   };
 }
