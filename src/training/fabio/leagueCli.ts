@@ -15,7 +15,7 @@ interface SavedLeague { balanceVersion: string; genes: string[]; config: LeagueC
 /** `npm run train -- --liga`: four profiles fight for the crown. */
 export async function runLeagueCli(args: string[], workerScript: string): Promise<void> {
   const options = new Map(args.map((arg) => {
-    const match = /^--(hours|generations|out|workers|population|seeds|title-seeds|benchmark-seeds|attempts|red-weight|max-seconds|seed|game-copy)=(.+)$/.exec(arg);
+    const match = /^--(hours|generations|out|workers|population|seeds|title-seeds|benchmark-seeds|attempts|red-weight|max-seconds|seed|game-copy|objetivo)=(.+)$/.exec(arg);
     if (!match) throw new Error(`Unknown argument: ${arg}`);
     return [match[1], match[2]];
   }));
@@ -27,6 +27,11 @@ export async function runLeagueCli(args: string[], workerScript: string): Promis
   const redWeight = (previous?: number) => {
     const value = positive('red-weight', previous ?? 0.6);
     if (value >= 1) throw new RangeError('--red-weight must be below 1');
+    return value;
+  };
+  const blend = () => {
+    const value = Number(options.get('objetivo') ?? 0.5);
+    if (!Number.isFinite(value) || value < 0 || value > 1) throw new RangeError('--objetivo must be between 0 and 1');
     return value;
   };
   const hours = positive('hours', 2);
@@ -60,6 +65,7 @@ export async function runLeagueCli(args: string[], workerScript: string): Promis
     console.log(`Continuando da geração ${saved.state.generation} (${saved.state.totalMatches} partidas).`);
     // The weight may change between sessions; everything learned is kept.
     saved.config.redWeight = redWeight(saved.config.redWeight);
+    if (options.has('objetivo')) saved.config.objectiveBlend = blend(); else saved.config.objectiveBlend ??= 0.5;
   } else {
     saved = {
       balanceVersion: BALANCE.version, genes,
@@ -70,6 +76,7 @@ export async function runLeagueCli(args: string[], workerScript: string): Promis
         benchmarkSeeds: Math.floor(positive('benchmark-seeds', 20)),
         attempts: Math.floor(positive('attempts', 5)),
         redWeight: redWeight(),
+        objectiveBlend: blend(),
         maxSeconds: Math.floor(positive('max-seconds', 1500)),
       },
       state: createLeagueState(Math.floor(Number(options.get('seed') ?? Date.now() % 4_294_967_296))),
@@ -87,6 +94,7 @@ export async function runLeagueCli(args: string[], workerScript: string): Promis
     }
   });
   console.log(`${workers} partidas em paralelo. Tempo previsto: ${hours} h. Pode fechar quando quiser: o progresso é salvo a cada geração.`);
+  console.log(`Peso do objetivo de cada perfil no placar de treino: ${Math.round((saved.config.objectiveBlend ?? 0.5) * 100)}% (0 = só o placar do Fabio).`);
   console.log(`Peso das partidas no lado vermelho: ${Math.round(saved.config.redWeight * 100)}%.`);
   console.log(`Relatório: ${join(out, 'relatorio.html')}\n`);
 

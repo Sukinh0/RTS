@@ -44,10 +44,23 @@ export function qualityParts(own: SideFacts, enemy: SideFacts): Quality {
   };
 }
 
-export function quality(own: SideFacts, enemy: SideFacts): number {
-  const parts = qualityParts(own, enemy);
+/** How convincing a match was, by the given priorities (his own by default). */
+export function qualityOf(parts: Readonly<Quality>, weights: Readonly<Quality> = QUALITY_WEIGHTS): number {
   return (Object.keys(QUALITY_WEIGHTS) as (keyof Quality)[])
-    .reduce((sum, key) => sum + parts[key] * QUALITY_WEIGHTS[key], 0);
+    .reduce((sum, key) => sum + parts[key] * weights[key], 0);
+}
+
+export function quality(own: SideFacts, enemy: SideFacts): number {
+  return qualityOf(qualityParts(own, enemy));
+}
+
+/**
+ * A profile's own priorities, mixed with his. `amount` 0 is his rule alone; 1 is the
+ * profile's alone. Both sum to 1, so the mix does too and a win stays worth more than a draw.
+ */
+export function blendWeights(goal: Readonly<Quality>, amount: number): Quality {
+  const mix = (key: keyof Quality) => QUALITY_WEIGHTS[key] * (1 - amount) + goal[key] * amount;
+  return { untouched: mix('untouched'), economy: mix('economy'), losses: mix('losses'), buildings: mix('buildings'), kills: mix('kills'), vision: mix('vision') };
 }
 
 export function points(result: 'win' | 'draw' | 'loss', matchQuality: number): number {
