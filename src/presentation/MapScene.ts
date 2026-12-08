@@ -99,7 +99,7 @@ const REJECTION_REASONS: Record<string, string> = {
   'target-not-visible': 'alvo fora da visão',
   'target-not-found': 'alvo não existe mais',
   'out-of-range': 'alvo fora do alcance',
-  'out-of-build-range': 'construção a mais de 80 casas da base',
+  'out-of-build-range': 'construção fora do alcance da base e das vilas tomadas',
   'cannot-attack': 'esta unidade não ataca',
   'unit-cap': 'limite de população atingido',
   'unit-cap-reached': 'limite global de 60 unidades atingido',
@@ -677,16 +677,9 @@ export class MapScene extends Phaser.Scene {
           && stock.coins >= cost.coins && stock.wood >= cost.wood && stock.stone >= cost.stone;
         const base = this.simulation.entities.get('blue-base');
         let outOfBuildRange = false;
-        if (base && base.category === 'building') {
-          const baseCenterX = base.x + (base.width - 1) / 2;
-          const baseCenterY = base.y + (base.height - 1) / 2;
-          const buildCenterX = gx + (width - 1) / 2;
-          const buildCenterY = gy + (height - 1) / 2;
-          if (Math.hypot(buildCenterX - baseCenterX, buildCenterY - baseCenterY)
-            > BALANCE.construction.maxDistanceFromBase) {
-            valid = false;
-            outOfBuildRange = true;
-          }
+        if (this.simulation.construction.buildReach('blue', gx + (width - 1) / 2, gy + (height - 1) / 2) === 'out') {
+          valid = false;
+          outOfBuildRange = true;
         }
         for (let y = gy; y < gy + height; y += 1) {
           for (let x = gx; x < gx + width; x += 1) {
@@ -699,6 +692,12 @@ export class MapScene extends Phaser.Scene {
           const baseCenterPxY = (base.y + base.height / 2) * CELL_SIZE;
           this.placementGhostGraphics.lineStyle(1.5, 0x6da2b5, 0.35);
           this.placementGhostGraphics.strokeCircle(baseCenterPxX, baseCenterPxY, BALANCE.construction.maxDistanceFromBase * CELL_SIZE);
+        }
+        for (const village of this.simulation.entities.all()) {
+          if (village.category !== 'building' || village.kind !== 'village' || village.team !== 'blue') continue;
+          this.placementGhostGraphics.lineStyle(1.5, 0x6da2b5, 0.35);
+          this.placementGhostGraphics.strokeCircle((village.x + village.width / 2) * CELL_SIZE,
+            (village.y + village.height / 2) * CELL_SIZE, BALANCE.construction.maxDistanceFromVillage * CELL_SIZE);
         }
         const ghostCenterPxX = (gx + width / 2) * CELL_SIZE;
         const ghostCenterPxY = (gy + height / 2) * CELL_SIZE;
@@ -721,8 +720,8 @@ export class MapScene extends Phaser.Scene {
         this.placementGhostGraphics.strokeRect(gx * CELL_SIZE, gy * CELL_SIZE, width * CELL_SIZE, height * CELL_SIZE);
         if (outOfBuildRange) {
           const fb = document.querySelector('#command-feedback');
-          if (fb && fb.textContent !== 'Posição além do limite de 80 casas da Base.') {
-            fb.textContent = 'Posição além do limite de 80 casas da Base.';
+          if (fb && fb.textContent !== 'Posição além do alcance da Base e das vilas tomadas.') {
+            fb.textContent = 'Posição além do alcance da Base e das vilas tomadas.';
           }
         }
       }

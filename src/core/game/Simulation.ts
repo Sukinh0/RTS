@@ -3,7 +3,7 @@ import { PerformanceMonitor } from './PerformanceMonitor';
 import { SeededRng } from './SeededRng';
 import { matchMap } from '../../config/map';
 import { MapGrid, type Point } from '../../map/MapGrid';
-import { EntityStore, type UnitEntity, type UnitKind } from '../entities/EntityStore';
+import { EntityStore, type BuildingEntity, type UnitEntity, type UnitKind } from '../entities/EntityStore';
 import { BALANCE } from '../../config/balance';
 import type { CommandResult, GameCommand, AttackMoveCommand, MoveCommand, SetSafePointCommand, RetreatToSafePointCommand } from '../commands/MoveCommand';
 import { dispatchGroupMove } from '../commands/dispatchGroupMove';
@@ -142,6 +142,23 @@ export class Simulation extends SeededMatch {
     unit.attackMoveTarget = null;
   }
 
+  /** What a side built by the reach of a village goes to whoever takes the village. */
+  private handOverBuildings(village: BuildingEntity, team: Team): void {
+    for (const building of this.entities.all()) {
+      if (building.category !== 'building' || building.anchor !== village.id || building.team === team) continue;
+      const loser = building.team as Team;
+      if (building.garrison) this.garrisons.leave({ type: 'ungarrison', team: loser, buildingId: building.id });
+      if (building.garrison) { // no room around the tower: the archer falls with it
+        this.stats.killed(loser, building.garrison.kind);
+        building.garrison = null;
+      }
+      this.construction.abandonWorksOn(building.id);
+      this.production.cancel(building.id);
+      this.production.clearRallyPoint(building.id);
+      this.entities.changeBuildingOwner(building, team);
+    }
+  }
+
   /** Marches a unit to the nearest free cell within `range` of the target that it can walk to. */
   private approach(unit: UnitEntity, target: UnitEntity, range: number, tick: number): boolean {
     const reach = Math.floor(range);
@@ -226,6 +243,7 @@ export class Simulation extends SeededMatch {
     this.villages.onFall((village, team) => {
       this.production.clearRallyPoint(village.id); // the new owner chooses his own
       for (const building of this.upgrades.handOver(village.id, team)) this.production.cancel(building.id);
+      this.handOverBuildings(village, team);
     });
     this.production.setIdleBuildings((building) => this.upgrades.isIdle(building));
     this.upgrades.setOnBuilt(() => this.fog.update());

@@ -63,6 +63,11 @@ export interface BuildingEntity extends Omit<EntityBase, 'team'> {
   rallyPoint: Point | null;
   /** Set on what a village's upgrades raised: the id of that village. */
   outpost?: string;
+  /**
+   * Set on what was built by the reach of a village rather than the base: the id of that village.
+   * Whoever holds the village holds the building.
+   */
+  anchor?: string;
   /** The archer inside a tower; it is off the map while there. */
   garrison?: UnitEntity | null;
 }
