@@ -117,3 +117,13 @@ Prioridades (pesos que somam 1; "poucas perdas" = tropas e ouro parado):
 | Caçador | 0,20 | 0,15 | 0,15 | 0,05 | 0,30 | 0,15 |
 
 As partidas passam a guardar as partes da qualidade (`parts`), então outro perfil pode reavaliar a mesma partida. Ligas salvas continuam: sem `objectiveBlend`, vale 0,5. Para comparar com as ligas anteriores, a régua fixa e a tabela de empates por mapa seguem iguais.
+
+## Busca de ouro no começo
+
+O ouro só entra depois que um operário acha e minera uma mina, e as minas caem em qualquer altura do mapa dentro da faixa do lado (`MINE_RULES`). Medido com a simulação da liga (60 sementes, os dois lados): a IA levava em média 92 s para o primeiro ouro, com 10% das partidas acima de 2 min 30 s. As sementes de duas partidas gravadas contra o líder (885955 e 955098) reproduziram ~150–200 s: foi azar de mapa, não erro da IA.
+
+Duas mudanças só no Fabio (a IA antiga e a régua não mudam):
+- `resourceSearchPoint(..., baseWeight)`: o operário que procura é puxado de volta para perto da base (`SEARCH_BASE_WEIGHT = 1.4`), em vez de varrer só pelo ponto mais próximo dele. Padrão 0 = comportamento antigo.
+- Até achar a primeira mina e ter quartel + 2 casas, todos os operários livres procuram ouro; antes, metade ia para madeira.
+
+Resultado: primeiro ouro em média 80 s (era 92 s) e p90 de 137 a 187 s (era 157 a 245 s). Régua do líder atual, 40 partidas por linha (V/D/E): contra a IA antiga 28/5/7 (antes 27/5/8); contra o Fabio original 22/13/5 (antes 21/15/4). Dentro do ruído, sem perda. O ganho é modesto: parte da demora é a distância sorteada da mina.
