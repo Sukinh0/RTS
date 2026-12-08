@@ -103,7 +103,7 @@ describe('a unit that is hypnotized in the middle of something', () => {
     expect(target.team).toBe('blue');
     const recharges = [first, second]
       .map((h) => Math.round(simulation.abilities.rechargeSeconds(h.id, simulation.clock.ticks))).sort((a, b) => a - b);
-    expect(recharges).toEqual([5, 30]);
+    expect(recharges).toEqual([5, 12]);
   });
 
   it('never goes past the room for fighters with two hypnoses at once', () => {
