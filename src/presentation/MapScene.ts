@@ -41,7 +41,7 @@ import {
 } from '../core/formations/FormationGeometry';
 import { computeLineCells } from '../core/construction/LineGeometry';
 import {
-  availableUnitKey, registerUnitVariants, variantKey, BUILDING_VISUALS, buildingKey, FX_LIMITS, FX_VISUALS, frameCount,
+  availableUnitKey, registerRaceVariants, registerUnitVariants, variantKey, BUILDING_VISUALS, buildingKey, FX_LIMITS, FX_VISUALS, frameCount,
   preloadTinySwords, RESOURCE_VISUALS, UNIT_VISUALS, WORLD_LAYER_DEPTHS,
   WORLD_VISUAL_METRICS, ySortedWorldDepth, barricadeTextureKey, builderUnitSheetKey, type UnitVisualState,
 } from './VisualRegistry';
@@ -407,6 +407,7 @@ export class MapScene extends Phaser.Scene {
   private chooseRace(): void {
     const pick = (race: Race | null) => {
       this.simulation.setRace('blue', race);
+      registerRaceVariants(this, race);
       // The game hides still units in forests; training and headless matches keep the old rules.
       this.simulation.forestCover.enabled = true;
       this.visualFog.setSightRule((building, radius) => buildingSight(raceOf(this.simulation.races, building.team), radius));
@@ -2586,7 +2587,7 @@ export class MapScene extends Phaser.Scene {
     }
     const builderKey = unit.kind === 'builder' ? builderUnitSheetKey(unit.team, state) : null;
     const key = builderKey && this.textures.exists(builderKey)
-      ? builderKey : availableUnitKey(this, unit.team, unit.kind, state);
+      ? builderKey : availableUnitKey(this, unit.team, unit.kind, state, raceOf(this.simulation.races, unit.team));
     if (!key) return null;
     const visual = UNIT_VISUALS[unit.kind];
     let sprite = this.entitySprites.get(unit.id);
