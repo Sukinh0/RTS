@@ -29,6 +29,9 @@ const HELP: [string, string][] = [
   ['Ordenar', 'Botão direito para mover, atacar ou coletar. A ativa o ataque em movimento.'],
   ['Posturas', 'Z alerta, X manter posição, C passivo.'],
   ['Câmera', 'WASD ou setas para andar; roda do mouse para zoom.'],
+  ['Pausa', 'Esc ou o botão ⏸ do topo pausa a partida; Esc de novo continua.'],
+  ['Cancelar', 'Esc cancela o comando atual e limpa a seleção.'],
+  ['Ajuda na partida', 'O botão ? do topo abre o guia completo de comandos.'],
 ];
 
 const CREDITS: [string, string][] = [

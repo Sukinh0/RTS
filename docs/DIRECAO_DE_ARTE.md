@@ -132,7 +132,7 @@ se chamam "Você" e "Inimigo", porque o time azul usa a arte amarela.
 
 - Botão ⏸ no topo e tecla Esc (quando não há seleção nem comando para cancelar) abrem o menu; Esc de novo continua.
 - A pausa só zera a velocidade da simulação (`gameSpeed = 0`) e devolve a velocidade anterior ao continuar. Nenhuma regra, IA ou balanceamento muda.
-- Cartão de papel e madeira, no mesmo estilo do HUD: Continuar, Comandos, Som e Reiniciar (pede confirmação).
+- Cartão de papel e madeira, no mesmo estilo do HUD: Continuar, Som e Reiniciar (pede confirmação).
 - Fim de jogo continua sendo a tela de resultado (castelos, medalhas e barras).
 
 ## Regras aprovadas
