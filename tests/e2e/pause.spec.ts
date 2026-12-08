@@ -29,3 +29,15 @@ test('botão de pausa abre o menu e Esc fecha', async ({ page }) => {
   await page.keyboard.press('Escape');
   await expect(page.locator('#pause-menu')).toHaveCount(0);
 });
+
+test('botão de pausa é visível e primeiros passos minimiza', async ({ page }) => {
+  await page.goto('/?noai=1&raca=tengui&dicas=1');
+  await page.waitForSelector('#game[data-ready="true"]');
+  const box = await page.locator('#btn-pause').boundingBox();
+  expect(box?.width).toBeGreaterThan(20);
+  await page.click('.first-steps-min');
+  await expect(page.locator('#first-steps')).toHaveClass(/is-minimized/);
+  await expect(page.locator('#first-steps .first-steps-list')).toBeHidden();
+  await page.click('.first-steps-min');
+  await expect(page.locator('#first-steps .first-steps-list')).toBeVisible();
+});

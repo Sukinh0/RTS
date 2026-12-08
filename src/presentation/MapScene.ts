@@ -4081,7 +4081,6 @@ export class MapScene extends Phaser.Scene {
     this.simulation.gameSpeed = paused;
     this.pauseClose = openPauseMenu({
       onResume: () => this.resumeGame(),
-      onHelp: () => document.querySelector<HTMLDialogElement>('#help-dialog')?.showModal(),
       onToggleSound: () => document.querySelector<HTMLButtonElement>('#btn-sound-toggle')?.click(),
       onRestart: () => window.location.reload(),
     });

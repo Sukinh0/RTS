@@ -1,6 +1,5 @@
 export interface PauseActions {
   onResume: () => void;
-  onHelp: () => void;
   onToggleSound: () => void;
   onRestart: () => void;
 }
@@ -44,7 +43,6 @@ export function openPauseMenu(actions: PauseActions): () => void {
   };
 
   const resume = button('pause-resume', 'Continuar', 'primary', actions.onResume);
-  button('pause-help', 'Comandos', '', actions.onHelp);
   button('pause-sound', 'Som ligado/desligado', '', actions.onToggleSound);
   const restart = button('pause-restart', 'Reiniciar partida', 'danger', () => {
     if (restart.dataset.confirm === 'true') {

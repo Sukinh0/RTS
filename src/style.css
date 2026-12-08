@@ -1699,3 +1699,13 @@ html:not(.has-hud-art) #help-dialog .help-art { background: #8a653f33; border-ra
 .pause-btn.danger[data-confirm="true"] { background: #e07a64; border-color: #8a2e1e; box-shadow: 0 3px 0 #5e1d12; }
 .pause-foot { margin: 14px 0 0; font-size: 12px; color: #6b5330; }
 #btn-pause { font-size: 14px; }
+/* With the pack the header buttons hide their glyph, so the pause icon is drawn with two bars. */
+.has-hud-art #hud #btn-pause { background-image: linear-gradient(#fff4d4, #fff4d4), linear-gradient(#fff4d4, #fff4d4) !important; background-size: 5px 14px, 5px 14px !important; background-position: calc(50% - 5px) center, calc(50% + 5px) center !important; background-repeat: no-repeat !important; }
+
+/* Primeiros passos: minimizar */
+#first-steps .first-steps-actions { display: flex; gap: 4px; }
+#first-steps .first-steps-min { width: 22px; height: 22px; border: 0; border-radius: 50%; background: #c9a56a; color: #3a2a18; font: bold 15px/1 system-ui, sans-serif; cursor: pointer; }
+#first-steps .first-steps-min:hover { background: #e0bd7c; }
+#first-steps.is-minimized { width: auto; }
+#first-steps.is-minimized .first-steps-list { display: none; }
+#first-steps.is-minimized .first-steps-head { margin-bottom: 0; gap: 10px; }

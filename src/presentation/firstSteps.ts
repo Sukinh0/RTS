@@ -98,7 +98,17 @@ export function mountFirstSteps(parent: HTMLElement): FirstStepsCard {
   close.setAttribute('aria-label', 'Fechar primeiros passos');
   close.title = 'Fechar (não aparece de novo)';
   close.textContent = '×';
-  head.append(title, close);
+  const minimize = document.createElement('button');
+  minimize.type = 'button';
+  minimize.className = 'first-steps-min';
+  minimize.setAttribute('aria-label', 'Minimizar primeiros passos');
+  minimize.setAttribute('aria-expanded', 'true');
+  minimize.title = 'Minimizar';
+  minimize.textContent = '–';
+  const actions = document.createElement('div');
+  actions.className = 'first-steps-actions';
+  actions.append(minimize, close);
+  head.append(title, actions);
 
   const list = document.createElement('ol');
   list.className = 'first-steps-list';
@@ -131,6 +141,13 @@ export function mountFirstSteps(parent: HTMLElement): FirstStepsCard {
   let finished = false;
   const remove = (): void => { root.remove(); finished = true; };
   close.addEventListener('click', () => { remember(); remove(); });
+  minimize.addEventListener('click', () => {
+    const minimized = root.classList.toggle('is-minimized');
+    minimize.textContent = minimized ? '+' : '–';
+    minimize.title = minimized ? 'Expandir' : 'Minimizar';
+    minimize.setAttribute('aria-label', minimized ? 'Expandir primeiros passos' : 'Minimizar primeiros passos');
+    minimize.setAttribute('aria-expanded', String(!minimized));
+  });
 
   return {
     update(progress) {
