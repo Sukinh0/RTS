@@ -77,7 +77,8 @@ export class Simulation extends SeededMatch {
   readonly construction = new ConstructionSystem(this.entities, this.movement, this.fog, this.teams);
   readonly production = new ProductionSystem(this.entities, this.teams, this.fog);
   readonly forestCover = new ForestCoverSystem(this.entities, this.map,
-    (unit) => this.economy.taskFor(unit.id) !== null || this.construction.taskFor(unit.id) !== null);
+    (unit) => this.economy.taskFor(unit.id) !== null || this.construction.taskFor(unit.id) !== null
+      || this.abilities.channelOf(unit.id, this.clock.ticks) !== null);
   readonly combat: CombatSystem;
   readonly engagements = new MarchEngagementSystem(this);
   readonly stances = new StanceSystem(this);
