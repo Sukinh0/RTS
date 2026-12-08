@@ -135,6 +135,13 @@ se chamam "Você" e "Inimigo", porque o time azul usa a arte amarela.
 - Cartão de papel e madeira, no mesmo estilo do HUD: Continuar, Som e Reiniciar (pede confirmação).
 - Fim de jogo continua sendo a tela de resultado (castelos, medalhas e barras).
 
+## Exército Raffitz
+
+- As quatro tropas comuns (soldado, escudeiro, arqueiro e batedor) ganham a mesma pegada do Emboscador, pintadas por código sobre o Tiny Swords (nada derivado é versionado): pelo cinza-esverdeado, focinho com presas, orelhas rasgadas, óculos e cauda rosa.
+- Soldado e escudeiro mantêm o capacete, agora de ferro enferrujado, com óculos na testa; arqueiro e batedor usam a cabeça do Emboscador sob capuz de couro/ferrugem.
+- Armas ficam enferrujadas; escudo, tecido e lenço mantêm a cor do time.
+- Só aparece quando o jogador escolhe Raffitz; as outras raças seguem com o visual do pacote até ganharem o seu.
+
 ## Regras aprovadas
 
 - Cada povo precisa de um marco visual grande, legível de longe; pode redesenhar por cima das peças do
