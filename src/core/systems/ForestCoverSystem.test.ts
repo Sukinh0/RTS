@@ -82,3 +82,30 @@ describe('hiding in the forest', () => {
     expect(worker.inCover).toBe(false);
   });
 });
+
+describe('a hypnotist in the forest', () => {
+  it('is in sight while it channels, and hides again after the rest time', () => {
+    const { simulation, wait } = setup(true, true);
+    simulation.map.setTerrain(FOREST[0], FOREST[1], 'plain');
+    simulation.map.setTerrain(FOREST[0] + 8, FOREST[1], 'forest');
+    const base = simulation.entities.get('red-base')!;
+    for (let dx = -20; dx < 20; dx += 1) {
+      if (simulation.entities.isAreaFreeForBuilding(base.x + dx, base.y + 8, 3, 3)) {
+        simulation.entities.createBuilding('red', 'barracks', base.x + dx, base.y + 8);
+        break;
+      }
+    }
+    const hypnotist = simulation.entities.spawnUnit('red', 'hypnotist', FOREST[0] + 8, FOREST[1]);
+    hypnotist.stance = 'passive';
+    const target = simulation.entities.spawnUnit('blue', 'soldier', FOREST[0] + 11, FOREST[1]);
+    target.damage = 0;
+    simulation.fog.update();
+    wait(FOREST_COVER.restSeconds + 1);
+    expect(simulation.fog.isEntityVisible('blue', hypnotist)).toBe(false);
+    const result = simulation.issueCommand({ type: 'hypnotize', team: 'red', unitId: hypnotist.id, targetId: target.id });
+    expect(result).toEqual({ accepted: true });
+    wait(0.3);
+    expect(simulation.abilities.channelOf(hypnotist.id, simulation.clock.ticks)).not.toBeNull();
+    expect(simulation.fog.isEntityVisible('blue', hypnotist)).toBe(true);
+  });
+});
