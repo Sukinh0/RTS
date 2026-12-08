@@ -99,6 +99,8 @@ const HOME_RADIUS = 30;
 export const EPISODE_GAP_SECONDS = 90;
 export const MAX_EXTRA_TOWERS = 4;
 /** A tower this close to one of his villages guards it. */
+/** How much a searching worker is pulled back toward the base (see `resourceSearchPoint`). */
+const SEARCH_BASE_WEIGHT = 1.4;
 const VILLAGE_GUARD_RADIUS = 10;
 export const MIN_ATTACK_GROUP = 5;
 export const MIN_REINFORCEMENT = 5;
@@ -318,6 +320,8 @@ export class FabioController implements TeamController {
       stone = 0;
       wood = stock.wood < 400 ? 1 : 0;
     }
+    // Until the first mine is found, every free hand searches for it: gold decides the opening.
+    if (this.memory.discoveredMines.length === 0 && !established) wood = 0;
     if (free.length === 1) {
       wood = stock.wood < 100 && stock.coins >= 150 ? 1 : 0;
       stone = 0;
@@ -358,7 +362,7 @@ export class FabioController implements TeamController {
   private exploreWith(worker: UnitEntity): void {
     const base = this.simulation.entities.get(`${this.team}-base`);
     if (!base || base.category !== 'building') return;
-    const destination = resourceSearchPoint(this.simulation, this.team, base, [worker.x, worker.y]);
+    const destination = resourceSearchPoint(this.simulation, this.team, base, [worker.x, worker.y], SEARCH_BASE_WEIGHT);
     if (destination) this.simulation.issueCommand({ type: 'move', team: this.team, unitId: worker.id, destination });
   }
 

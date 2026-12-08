@@ -42,7 +42,9 @@ const VILLAGE_AVOID = 14;
  * columns of its own side first (mines are drawn there, also behind and beside the base), away from
  * the villages that shoot. Null when everything around is explored.
  */
-export function resourceSearchPoint(simulation: Simulation, team: Team, base: { x: number; y: number }, from: Point): Point | null {
+export function resourceSearchPoint(
+  simulation: Simulation, team: Team, base: { x: number; y: number }, from: Point, baseWeight = 0,
+): Point | null {
   const { width, height } = simulation.map;
   const villages = simulation.villages.all().filter((v) => v.team !== team);
   const inBand = (x: number) => (team === 'blue' ? x < 40 : x >= width - 40);
@@ -59,6 +61,9 @@ export function resourceSearchPoint(simulation: Simulation, team: Team, base: { 
   }
   const band = candidates.filter(([x]) => inBand(x));
   const pool = band.length > 0 ? band : candidates;
-  pool.sort((a, b) => Math.hypot(a[0] - from[0], a[1] - from[1]) - Math.hypot(b[0] - from[0], b[1] - from[1]));
+  // `baseWeight` pulls the search toward the base, so a worker does not wander far from home
+  // while ground near the base is still unexplored. 0 keeps the closest-to-the-worker rule.
+  const cost = (p: Point) => Math.hypot(p[0] - from[0], p[1] - from[1]) + baseWeight * Math.hypot(p[0] - base.x, p[1] - base.y);
+  pool.sort((a, b) => cost(a) - cost(b));
   return pool[0] ?? null;
 }
