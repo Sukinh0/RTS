@@ -13,7 +13,8 @@
     "bases": 1
   },
   "construction": {
-    "maxDistanceFromBase": 80
+    "maxDistanceFromBase": 80,
+    "maxDistanceFromVillage": 40
   },
   "economy": {
     "mine": {
