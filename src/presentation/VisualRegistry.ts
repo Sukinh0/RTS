@@ -10,6 +10,8 @@ function warnMissingAsset(message: string): void {
 import type { BuildingKind, UnitKind } from '../core/entities/EntityStore';
 import type { Owner, Team } from '../map/MapGrid';
 import { isUniqueKind, paintedSheet, UNIQUE_KINDS } from './unitVariants';
+import type { Race } from '../core/races/races';
+import { skinKey, skinnedCanvas, skinOf, SKINNED_BUILDINGS } from './raceSkin';
 import { preloadVillagePieces } from './villageArt';
 
 // Tiny Swords is a presentation set. Neither its frame count nor its size affects the simulation.
@@ -352,11 +354,46 @@ export function registerUnitVariants(scene: Phaser.Scene): void {
   }
 }
 
+/** Repinta, para quem joga com raça, as construções e as tropas comuns. Chamada ao escolher a raça. */
+export function registerRaceSkins(scene: Phaser.Scene, team: Team, race: Race | null): void {
+  const skin = skinOf(race);
+  if (!race || !skin) return;
+  const repaint = (base: string, target: string): Phaser.Textures.Texture | null => {
+    if (scene.textures.exists(target) || !scene.textures.exists(base)) return null;
+    const source = scene.textures.get(base).getSourceImage() as HTMLImageElement;
+    return scene.textures.addCanvas(target, skinnedCanvas(source, skin));
+  };
+  for (const kind of SKINNED_BUILDINGS) repaint(buildingKey(team, kind), skinKey(buildingKey(team, kind), race));
+  for (const [kind, definition] of Object.entries(UNIT_VISUALS) as [UnitKind, UnitVisualDefinition][]) {
+    if (isUniqueKind(kind) || kind === 'builder') continue;
+    for (const [state, sheet] of Object.entries(definition.states) as [UnitVisualState, Sheet][]) {
+      const base = unitSheetKey(team, kind, state);
+      const texture = repaint(base, skinKey(base, race));
+      const size = sheet.frameSize ?? 192;
+      for (let frame = 0; texture && frame < sheet.frames; frame += 1) texture.add(frame, 0, frame * size, 0, size, size);
+    }
+  }
+}
+
+/** A construção com a pele da raça, quando existe; senão a do pacote. */
+export function raceBuildingKey(scene: Phaser.Scene, team: Owner, kind: BuildingKind, race: Race | null): string {
+  const base = buildingKey(team, kind);
+  if (!race || team === 'neutral') return base;
+  const skinned = skinKey(base, race);
+  return scene.textures.exists(skinned) ? skinned : base;
+}
+
 export function variantKey(team: Team, kind: UnitKind, state: UnitVisualState): string {
   return `${unitSheetKey(team, kind, state)}-${kind}`;
 }
 
-export function availableUnitKey(scene: Phaser.Scene, team: Team, kind: UnitKind, state: UnitVisualState): string | null {
+export function availableUnitKey(scene: Phaser.Scene, team: Team, kind: UnitKind, state: UnitVisualState, race: Race | null = null): string | null {
+  if (race && !isUniqueKind(kind)) {
+    for (const base of [unitSheetKey(team, kind, state), unitSheetKey(team, kind, 'idle')]) {
+      const skinned = skinKey(base, race);
+      if (scene.textures.exists(skinned)) return skinned;
+    }
+  }
   if (isUniqueKind(kind)) {
     for (const key of [variantKey(team, kind, state), variantKey(team, kind, 'idle')]) {
       if (scene.textures.exists(key)) return key;

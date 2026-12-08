@@ -55,6 +55,21 @@ A pintura se ancora no rosto (no Monk, no topo da cabeça). Se uma versão futur
 paleta e a cabeça não for encontrada, o quadro fica sem alteração. Sem o pacote, valem os marcadores
 desenhados por código.
 
+## Pele de raça (construções e tropas comuns)
+
+`src/presentation/raceSkin.ts` repinta, ao escolher a raça, as construções (castelo, casa, quartel, torre) e as
+tropas comuns de quem joga com ela. Nada é gravado: as texturas nascem em memória a partir das do pacote
+(`registerRaceSkins`). Só mudam os pixels quase cinzentos (pedra, ferro, aço), que seguem a rampa da raça;
+telhado, roupa e bandeira (cor do time), madeira, pele e contorno ficam como no pacote. A raça se lê pelo
+material, o time pela cor. Sem o pacote, nada muda.
+
+| Raça | Rampa | Estado |
+| --- | --- | --- |
+| Raffitz | fuligem → cobre queimado → cobre claro (sucata) | feita |
+| Tengui, Puggnas | a definir, uma de cada vez | pendente |
+
+Não se aplica a unidades únicas, construtor e vilas, que têm arte própria. O adversário (sem raça) não muda.
+
 ## Vilas e santuário
 
 `src/presentation/villageArt.ts` compõe a vila em tempo de execução com peças do pacote. O estado se lê
