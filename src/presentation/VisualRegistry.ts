@@ -10,6 +10,8 @@ function warnMissingAsset(message: string): void {
 import type { BuildingKind, UnitKind } from '../core/entities/EntityStore';
 import type { Owner, Team } from '../map/MapGrid';
 import { isUniqueKind, paintedSheet, UNIQUE_KINDS } from './unitVariants';
+import { isRaffitzKind, paintedRaffitzSheet, RAFFITZ_KINDS } from './raceVariants';
+import type { Race } from '../core/races/races';
 import { preloadVillagePieces } from './villageArt';
 
 // Tiny Swords is a presentation set. Neither its frame count nor its size affects the simulation.
@@ -352,11 +354,38 @@ export function registerUnitVariants(scene: Phaser.Scene): void {
   }
 }
 
+/** Repaints the common troops of a race into their own textures (only Raffitz so far). */
+export function registerRaceVariants(scene: Phaser.Scene, race: Race | null): void {
+  if (race !== 'raffitz') return;
+  for (const team of ['blue', 'red'] as const) {
+    for (const kind of RAFFITZ_KINDS) {
+      for (const [state, sheet] of Object.entries(UNIT_VISUALS[kind].states) as [UnitVisualState, Sheet][]) {
+        const base = unitSheetKey(team, kind, state);
+        const target = raceVariantKey(team, kind, state, race);
+        if (scene.textures.exists(target) || !scene.textures.exists(base)) continue;
+        const size = sheet.frameSize ?? 192;
+        const source = scene.textures.get(base).getSourceImage() as HTMLImageElement;
+        const texture = scene.textures.addCanvas(target, paintedRaffitzSheet(kind, source, size));
+        for (let frame = 0; texture && frame < sheet.frames; frame += 1) texture.add(frame, 0, frame * size, 0, size, size);
+      }
+    }
+  }
+}
+
+export function raceVariantKey(team: Team, kind: UnitKind, state: UnitVisualState, race: Race): string {
+  return `${unitSheetKey(team, kind, state)}-${race}`;
+}
+
 export function variantKey(team: Team, kind: UnitKind, state: UnitVisualState): string {
   return `${unitSheetKey(team, kind, state)}-${kind}`;
 }
 
-export function availableUnitKey(scene: Phaser.Scene, team: Team, kind: UnitKind, state: UnitVisualState): string | null {
+export function availableUnitKey(scene: Phaser.Scene, team: Team, kind: UnitKind, state: UnitVisualState, race: Race | null = null): string | null {
+  if (race === 'raffitz' && isRaffitzKind(kind)) {
+    for (const key of [raceVariantKey(team, kind, state, race), raceVariantKey(team, kind, 'idle', race)]) {
+      if (scene.textures.exists(key)) return key;
+    }
+  }
   if (isUniqueKind(kind)) {
     for (const key of [variantKey(team, kind, state), variantKey(team, kind, 'idle')]) {
       if (scene.textures.exists(key)) return key;

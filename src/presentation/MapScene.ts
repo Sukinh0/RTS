@@ -1,8 +1,10 @@
+import { isPauseOpen, openPauseMenu, pausedSpeed } from './pauseMenu';
 import Phaser from 'phaser';
 import { mapLayout } from '../config/map';
 import { BALANCE } from '../config/balance';
 import { Simulation } from '../core/game/Simulation';
 import { dispatchGroupMove, dispatchGroupAttackMove } from '../core/commands/dispatchGroupMove';
+import { resolvePlayerDestination, type PlayerDestination } from '../core/commands/landNear';
 import { dispatchGroupAttack } from '../core/commands/dispatchGroupAttack';
 import type { CommandResult } from '../core/commands/MoveCommand';
 import type { BuildingEntity, BuildingKind, GameEntity, Stance, UnitEntity, UnitKind } from '../core/entities/EntityStore';
@@ -39,7 +41,7 @@ import {
 } from '../core/formations/FormationGeometry';
 import { computeLineCells } from '../core/construction/LineGeometry';
 import {
-  availableUnitKey, registerUnitVariants, variantKey, BUILDING_VISUALS, buildingKey, FX_LIMITS, FX_VISUALS, frameCount,
+  availableUnitKey, registerRaceVariants, registerUnitVariants, variantKey, BUILDING_VISUALS, buildingKey, FX_LIMITS, FX_VISUALS, frameCount,
   preloadTinySwords, RESOURCE_VISUALS, UNIT_VISUALS, WORLD_LAYER_DEPTHS,
   WORLD_VISUAL_METRICS, ySortedWorldDepth, barricadeTextureKey, builderUnitSheetKey, type UnitVisualState,
 } from './VisualRegistry';
@@ -97,7 +99,7 @@ const REJECTION_REASONS: Record<string, string> = {
   'target-not-visible': 'alvo fora da visão',
   'target-not-found': 'alvo não existe mais',
   'out-of-range': 'alvo fora do alcance',
-  'out-of-build-range': 'construção a mais de 80 casas da base',
+  'out-of-build-range': 'construção fora do alcance da base e das vilas tomadas',
   'cannot-attack': 'esta unidade não ataca',
   'unit-cap': 'limite de população atingido',
   'unit-cap-reached': 'limite global de 60 unidades atingido',
@@ -206,10 +208,11 @@ interface AttackEffect {
   targetTeam: Team;
   targetCategory: 'unit' | 'building';
   targetKind: UnitKind | BuildingKind;
+  damage: number;
 }
 
 interface WorldEffect {
-  kind: 'ring' | 'spark' | 'dust' | 'hit' | 'debris' | 'chips';
+  kind: 'ring' | 'spark' | 'dust' | 'hit' | 'debris' | 'chips' | 'number' | CombatBurstKind;
   x: number;
   y: number;
   team: Team;
@@ -219,7 +222,13 @@ interface WorldEffect {
   sprite?: Phaser.GameObjects.Image;
   priority: 0 | 1 | 2 | 3 | 4;
   sizeScale: number;
+  /** Damage shown by a `number` effect. */
+  value?: number;
 }
+
+import { ratioOf, renderSelectionVisual, signature as selectionSignature, stanceChip, stateChip, type Chip, type SelectionView, type StateKey } from './selectionVisual';
+import { mountFirstSteps, resetDismissed, shouldShow, wasDismissed, type FirstStepsCard } from './firstSteps';
+import { COMBAT_FX, DAMAGE_NUMBER, numberLayout, numberMotion, particles, seedFor, shade, teamShardColor, type CombatBurstKind } from './combatFx';
 
 declare const __RTS_RECORD__: boolean;
 
@@ -304,6 +313,10 @@ export class MapScene extends Phaser.Scene {
   private readonly motionTracks = new Map<string, MotionTrack>();
   private readonly attackEffects: AttackEffect[] = [];
   private readonly worldEffects: WorldEffect[] = [];
+  private selectionVisualSignature = '';
+  private firstSteps: FirstStepsCard | null = null;
+  private firstStepsNextAt = 0;
+  private everSelectedWorker = false;
   private readonly effectPool: Phaser.GameObjects.Image[] = [];
   private readonly projectilePool: Phaser.GameObjects.Image[] = [];
   private lastAmbientSecond = 0;
@@ -394,6 +407,9 @@ export class MapScene extends Phaser.Scene {
   private chooseRace(): void {
     const pick = (race: Race | null) => {
       this.simulation.setRace('blue', race);
+      registerRaceVariants(this, race);
+      // The game hides still units in forests; training and headless matches keep the old rules.
+      this.simulation.forestCover.enabled = true;
       this.visualFog.setSightRule((building, radius) => buildingSight(raceOf(this.simulation.races, building.team), radius));
       this.simulation.gameSpeed = 1;
       document.querySelector('#game')?.setAttribute('data-player-race', race ?? 'none');
@@ -511,8 +527,12 @@ export class MapScene extends Phaser.Scene {
         this.centerCameraOn(cellX, cellY);
       });
     }
+    const hud = document.body;
+    if (shouldShow(window.location.search, wasDismissed())) this.firstSteps = mountFirstSteps(hud);
     this.events.on('shutdown', () => {
       this.minimap.detach();
+      this.firstSteps?.remove();
+      this.firstSteps = null;
     });
 
     const soundBtn = document.querySelector<HTMLButtonElement>('#btn-sound-toggle');
@@ -658,16 +678,9 @@ export class MapScene extends Phaser.Scene {
           && stock.coins >= cost.coins && stock.wood >= cost.wood && stock.stone >= cost.stone;
         const base = this.simulation.entities.get('blue-base');
         let outOfBuildRange = false;
-        if (base && base.category === 'building') {
-          const baseCenterX = base.x + (base.width - 1) / 2;
-          const baseCenterY = base.y + (base.height - 1) / 2;
-          const buildCenterX = gx + (width - 1) / 2;
-          const buildCenterY = gy + (height - 1) / 2;
-          if (Math.hypot(buildCenterX - baseCenterX, buildCenterY - baseCenterY)
-            > BALANCE.construction.maxDistanceFromBase) {
-            valid = false;
-            outOfBuildRange = true;
-          }
+        if (this.simulation.construction.buildReach('blue', gx + (width - 1) / 2, gy + (height - 1) / 2) === 'out') {
+          valid = false;
+          outOfBuildRange = true;
         }
         for (let y = gy; y < gy + height; y += 1) {
           for (let x = gx; x < gx + width; x += 1) {
@@ -680,6 +693,12 @@ export class MapScene extends Phaser.Scene {
           const baseCenterPxY = (base.y + base.height / 2) * CELL_SIZE;
           this.placementGhostGraphics.lineStyle(1.5, 0x6da2b5, 0.35);
           this.placementGhostGraphics.strokeCircle(baseCenterPxX, baseCenterPxY, BALANCE.construction.maxDistanceFromBase * CELL_SIZE);
+        }
+        for (const village of this.simulation.entities.all()) {
+          if (village.category !== 'building' || village.kind !== 'village' || village.team !== 'blue') continue;
+          this.placementGhostGraphics.lineStyle(1.5, 0x6da2b5, 0.35);
+          this.placementGhostGraphics.strokeCircle((village.x + village.width / 2) * CELL_SIZE,
+            (village.y + village.height / 2) * CELL_SIZE, BALANCE.construction.maxDistanceFromVillage * CELL_SIZE);
         }
         const ghostCenterPxX = (gx + width / 2) * CELL_SIZE;
         const ghostCenterPxY = (gy + height / 2) * CELL_SIZE;
@@ -702,8 +721,8 @@ export class MapScene extends Phaser.Scene {
         this.placementGhostGraphics.strokeRect(gx * CELL_SIZE, gy * CELL_SIZE, width * CELL_SIZE, height * CELL_SIZE);
         if (outOfBuildRange) {
           const fb = document.querySelector('#command-feedback');
-          if (fb && fb.textContent !== 'Posição além do limite de 80 casas da Base.') {
-            fb.textContent = 'Posição além do limite de 80 casas da Base.';
+          if (fb && fb.textContent !== 'Posição além do alcance da Base e das vilas tomadas.') {
+            fb.textContent = 'Posição além do alcance da Base e das vilas tomadas.';
           }
         }
       }
@@ -801,14 +820,15 @@ export class MapScene extends Phaser.Scene {
         const feedback = document.querySelector('#command-feedback');
         if (pointer.button === 0 && !this.dragged) {
           const world = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
-          const point: Point = [Math.floor(world.x / CELL_SIZE), Math.floor(world.y / CELL_SIZE)];
-          const civilians = this.selectedBlueCivilians();
+          const landing = this.landClick([Math.floor(world.x / CELL_SIZE), Math.floor(world.y / CELL_SIZE)]);
+          const point: Point | null = landing?.destination ?? null;
+          const civilians = point ? this.selectedBlueCivilians() : [];
           const accepted = civilians.filter((unit) => this.simulation.issueCommand(
             { type: 'set-safe-point', team: 'blue', unitId: unit.id, point }).accepted).length;
           if (accepted > 0) this.soundSystem.play('order');
-          if (feedback) {
+          if (feedback && landing) {
             feedback.textContent = accepted > 0
-              ? `Safe point definido em (${point.join(', ')}) para ${accepted} unidade(s).`
+              ? `Safe point definido em (${landing.destination.join(', ')}) para ${accepted} unidade(s).`
               : 'Safe point indisponível para essa posição.';
           }
         } else if (pointer.button === 2 && feedback) {
@@ -827,8 +847,9 @@ export class MapScene extends Phaser.Scene {
       if (this.rallyPlacementMode) {
         if (pointer.button === 0 && !this.dragged) {
           const world = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
-          const destination: Point = [Math.floor(world.x / CELL_SIZE), Math.floor(world.y / CELL_SIZE)];
-          if (this.rallyBuildingId) {
+          const landing = this.rallyBuildingId ? this.landClick([Math.floor(world.x / CELL_SIZE), Math.floor(world.y / CELL_SIZE)]) : null;
+          if (this.rallyBuildingId && landing) {
+            const destination = landing.destination;
             const b = this.simulation.entities.get(this.rallyBuildingId);
             const bLabel = b && b.category === 'building' ? LABELS[b.kind] : 'Construção';
             const res = this.simulation.issueCommand({
@@ -836,6 +857,7 @@ export class MapScene extends Phaser.Scene {
               team: 'blue',
               buildingId: this.rallyBuildingId,
               point: destination,
+              ...(landing.requested ? { requested: landing.requested } : {}),
             });
             if (res.accepted) this.soundSystem.play('order');
             const feedback = document.querySelector('#command-feedback');
@@ -863,8 +885,18 @@ export class MapScene extends Phaser.Scene {
       if (this.attackMoveMode) {
         if (pointer.button === 0 && !this.dragged) {
           const world = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
-          const destination: [number, number] = [Math.floor(world.x / CELL_SIZE), Math.floor(world.y / CELL_SIZE)];
-          const results = dispatchGroupAttackMove(this.simulation, 'blue', this.selection.selectedIds, destination, this.selection.formation);
+          const clicked: Point = [Math.floor(world.x / CELL_SIZE), Math.floor(world.y / CELL_SIZE)];
+          const landing = this.landClick(clicked);
+          if (!landing) {
+            this.refreshSelection();
+            this.dragStart = null;
+            this.lastPointer = null;
+            this.dragMode = null;
+            this.selectionBoxGraphics.clear();
+            return;
+          }
+          const destination = landing.destination;
+          const results = dispatchGroupAttackMove(this.simulation, 'blue', this.selection.selectedIds, destination, this.selection.formation, landing.requested);
           const accepted = results.filter((item) => item.result.accepted).length;
           if (accepted > 0) {
             this.soundSystem.play('order');
@@ -1139,17 +1171,27 @@ export class MapScene extends Phaser.Scene {
           (e): e is BuildingEntity => e.category === 'building' && e.team === 'blue' && (e.kind === 'house' || e.kind === 'barracks'),
         );
         if (selectedBuilding && selectedUnits.length === 0) {
+          const landing = this.landClick(destination);
+          if (!landing) {
+            this.refreshSelection();
+            this.dragStart = null;
+            this.lastPointer = null;
+            this.dragMode = null;
+            this.selectionBoxGraphics.clear();
+            return;
+          }
           const res = this.simulation.issueCommand({
             type: 'set-rally-point',
             team: 'blue',
             buildingId: selectedBuilding.id,
-            point: destination,
+            point: landing.destination,
+            ...(landing.requested ? { requested: landing.requested } : {}),
           });
           if (res.accepted) this.soundSystem.play('order');
           const feedback = document.querySelector('#command-feedback');
           if (feedback) {
             feedback.textContent = res.accepted
-              ? `Ponto de reunião da ${LABELS[selectedBuilding.kind]} definido para (${destination.join(', ')}).`
+              ? `Ponto de reunião da ${LABELS[selectedBuilding.kind]} definido para (${landing.destination.join(', ')}).`
               : `Ponto de reunião indisponível: ${rejection(res.reason)}.`;
           }
           this.refreshSelection();
@@ -1164,21 +1206,32 @@ export class MapScene extends Phaser.Scene {
         const known = this.visualFog.stateAt(destination[0], destination[1]) !== 'unknown';
         const hasWorker = selectedUnits.some((u) => u.kind === 'worker');
         const workType = hasWorker && known && terrain === 'mine' ? 'mine' : hasWorker && known && (terrain === 'forest' || terrain === 'stone') ? 'gather' : null;
+        const landing = workType ? { destination, requested: null } : this.landClick(destination);
+        if (!landing) {
+          this.refreshSelection();
+          this.dragStart = null;
+          this.lastPointer = null;
+          this.dragMode = null;
+          this.selectionBoxGraphics.clear();
+          this.formationPreviewGraphics.clear();
+          return;
+        }
+        const target = landing.destination;
         const results = workType
           ? this.selection.selectedIds.map((unitId) => ({ unitId, result: this.simulation.issueCommand({
             type: workType, team: 'blue', unitId, target: destination,
           }) }))
-          : dispatchGroupMove(this.simulation, 'blue', this.selection.selectedIds, destination, false, this.selection.formation);
+          : dispatchGroupMove(this.simulation, 'blue', this.selection.selectedIds, target, false, this.selection.formation, landing.requested);
         const accepted = results.filter((item) => item.result.accepted).length;
         if (accepted > 0) {
           this.soundSystem.play('order');
-          this.addWorldEffect('ring', (destination[0] + 0.5) * CELL_SIZE, (destination[1] + 0.5) * CELL_SIZE, 'blue', workType ? 0xfacc15 : 0x55ff55, FX_VISUALS.orderDurationMs, 1);
+          this.addWorldEffect('ring', (target[0] + 0.5) * CELL_SIZE, (target[1] + 0.5) * CELL_SIZE, 'blue', workType ? 0xfacc15 : 0x55ff55, FX_VISUALS.orderDurationMs, 1);
         }
         const feedback = document.querySelector('#command-feedback');
         const workLabel = workType === 'mine' ? 'mina' : workType === 'gather' ? (terrain === 'stone' ? 'coleta de pedra' : 'coleta') : 'movimento';
         if (feedback) feedback.textContent = results.length === 0
           ? 'Selecione uma unidade azul para mover.'
-          : accepted > 0 ? `${accepted} ordem(ns) de ${workLabel} recebida(s) para (${destination.join(', ')}).`
+          : accepted > 0 ? `${accepted} ordem(ns) de ${workLabel} recebida(s) para (${target.join(', ')}).`
             : `Ordem indisponível: ${results[0].result.accepted ? '' : rejection(results[0].result.reason)}.`;
         this.refreshSelection();
       }
@@ -1217,7 +1270,8 @@ export class MapScene extends Phaser.Scene {
 
     const onEscapeKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !document.querySelector<HTMLDialogElement>('#help-dialog')?.open) {
-        this.handleEscape();
+        if (isPauseOpen()) this.resumeGame();
+        else this.handleEscape();
       }
     };
     window.addEventListener('keydown', onEscapeKey, { signal: this.domListeners.signal });
@@ -1299,6 +1353,14 @@ export class MapScene extends Phaser.Scene {
     const dialog = document.querySelector<HTMLDialogElement>('#help-dialog');
     button?.addEventListener('click', () => dialog?.showModal(), { signal: this.domListeners.signal });
     closeButton?.addEventListener('click', () => dialog?.close(), { signal: this.domListeners.signal });
+    document.querySelector<HTMLButtonElement>('#btn-pause')?.addEventListener('click', () => this.pauseGame(), { signal: this.domListeners.signal });
+    document.querySelector<HTMLButtonElement>('#btn-reopen-first-steps')?.addEventListener('click', () => {
+      resetDismissed();
+      this.firstSteps?.remove();
+      this.firstSteps = mountFirstSteps(document.body);
+      this.firstStepsNextAt = 0;
+      dialog?.close();
+    }, { signal: this.domListeners.signal });
     dialog?.addEventListener('click', (event) => {
       if (event.target === dialog) dialog.close();
     }, { signal: this.domListeners.signal });
@@ -1493,6 +1555,16 @@ export class MapScene extends Phaser.Scene {
     }
   }
 
+  /** A click on water or mountain goes to the closest ground; with none in range the player is told the order was not accepted. */
+  private landClick(clicked: Point): PlayerDestination | null {
+    const landing = resolvePlayerDestination(this.simulation, clicked);
+    if (!landing) {
+      const feedback = document.querySelector('#command-feedback');
+      if (feedback) feedback.textContent = 'Sem terra por perto: ordem não aceita.';
+    }
+    return landing;
+  }
+
   private selectedBlueCivilians(): UnitEntity[] {
     return this.selection.selectedEntities.filter(
       (e): e is UnitEntity => e.category === 'unit' && e.team === 'blue' && (e.kind === 'worker' || e.kind === 'builder'));
@@ -1678,8 +1750,12 @@ export class MapScene extends Phaser.Scene {
       if (!this.isWorldPointVisible(asTeam(event.attackerTeam), attackerX, attackerY)
         || !this.isWorldPointVisible(asTeam(event.targetTeam), targetX, targetY)) continue;
 
+      if (event.targetTeam === 'blue') this.minimap.ping(event.targetX, event.targetY, event.targetCategory, performance.now());
       this.attackVisualUntil.set(event.attackerId, this.time.now + 420);
       this.attackVisualStartedAt.set(event.attackerId, this.time.now);
+      if (event.attackerKind !== 'archer' && event.targetCategory === 'unit') {
+        this.addDamageNumber(targetX, targetY, asTeam(event.targetTeam), event.damage);
+      }
       // Melee flashes on contact; arrows flash only when their projectile reaches its target.
       if (!event.targetDied && event.attackerKind !== 'archer') {
         this.damageFlashUntil.set(event.targetId, this.time.now + 115);
@@ -1707,6 +1783,7 @@ export class MapScene extends Phaser.Scene {
           targetTeam: asTeam(event.targetTeam),
           targetCategory: event.targetCategory,
           targetKind: event.targetKind,
+          damage: event.damage,
         });
         projectileQueued = true;
       } else if (projectile) {
@@ -1721,6 +1798,7 @@ export class MapScene extends Phaser.Scene {
           const deathScale = event.targetKind === 'barricade' ? 0.75 : event.targetCategory === 'building' ? 1.45 : 1.15;
           this.addWorldEffect('dust', targetX, targetY, asTeam(event.targetTeam), 0xd9c69a,
             FX_VISUALS.deathDurationMs, 3, deathScale);
+          if (event.targetCategory === 'unit') this.addFallenShards(targetX, targetY, asTeam(event.targetTeam));
           if (event.targetCategory === 'building') this.addStructureDestructionEffect(
             targetX, targetY, asTeam(event.targetTeam), event.targetKind);
         } else if (event.targetCategory === 'unit') {
@@ -1732,9 +1810,11 @@ export class MapScene extends Phaser.Scene {
         }
       }
       if (event.reflectedDamage > 0) {
-        if (event.attackerDied) this.addWorldEffect('dust', attackerX, attackerY, asTeam(event.attackerTeam),
-          0xd9c69a, FX_VISUALS.deathDurationMs, 3, 1.1);
-        else this.addWorldEffect('hit', attackerX, attackerY, asTeam(event.attackerTeam), 0xeccf74,
+        if (event.attackerDied) {
+          this.addWorldEffect('dust', attackerX, attackerY, asTeam(event.attackerTeam),
+            0xd9c69a, FX_VISUALS.deathDurationMs, 3, 1.1);
+          this.addFallenShards(attackerX, attackerY, asTeam(event.attackerTeam));
+        } else this.addWorldEffect('hit', attackerX, attackerY, asTeam(event.attackerTeam), 0xeccf74,
           FX_VISUALS.hitDurationMs, 4, 0.8);
       }
     }
@@ -1836,6 +1916,7 @@ export class MapScene extends Phaser.Scene {
       this.refreshSelectionDOM();
       this.refreshTeamStatus();
     }
+    this.refreshFirstSteps();
     this.minimap.render(this.cameras.main.worldView, CELL_SIZE, this.displayPositions, visionChanged);
     if (this.simulation.result) return;
     const camera = this.cameras.main;
@@ -2506,7 +2587,7 @@ export class MapScene extends Phaser.Scene {
     }
     const builderKey = unit.kind === 'builder' ? builderUnitSheetKey(unit.team, state) : null;
     const key = builderKey && this.textures.exists(builderKey)
-      ? builderKey : availableUnitKey(this, unit.team, unit.kind, state);
+      ? builderKey : availableUnitKey(this, unit.team, unit.kind, state, raceOf(this.simulation.races, unit.team));
     if (!key) return null;
     const visual = UNIT_VISUALS[unit.kind];
     let sprite = this.entitySprites.get(unit.id);
@@ -2791,6 +2872,8 @@ export class MapScene extends Phaser.Scene {
           fx.impactKind === 'dust' ? FX_VISUALS.deathDurationMs : FX_VISUALS.impactDurationMs,
           fx.impactKind === 'hit' ? 4 : fx.impactKind === 'dust' ? 3 : 2,
           fx.impactKind === 'dust' ? 1.2 : 0.8);
+        if (fx.impactKind === 'dust' && fx.targetCategory === 'unit') this.addFallenShards(fx.toX, fx.toY, fx.targetTeam);
+        if (fx.targetCategory === 'unit') this.addDamageNumber(fx.toX, fx.toY, fx.targetTeam, fx.damage);
         if (fx.impactKind === 'dust' && fx.targetCategory === 'building') {
           this.addStructureDestructionEffect(fx.toX, fx.toY, fx.targetTeam, fx.targetKind);
         }
@@ -2827,7 +2910,7 @@ export class MapScene extends Phaser.Scene {
   }
 
   private addWorldEffect(kind: WorldEffect['kind'], x: number, y: number,
-    team: Team, color: number, totalMs: number, priority: 0 | 1 | 2 | 3 | 4 = 0, sizeScale = 1): void {
+    team: Team, color: number, totalMs: number, priority: 0 | 1 | 2 | 3 | 4 = 0, sizeScale = 1, value?: number): void {
     if (team === 'red' && !this.visualFog.isRevealed(Math.floor(x / CELL_SIZE), Math.floor(y / CELL_SIZE))) return;
     if (this.worldEffects.length >= FX_LIMITS.activeWorldEffects) {
       let replaceAt = this.worldEffects.findIndex((effect) => effect.priority < priority);
@@ -2841,7 +2924,22 @@ export class MapScene extends Phaser.Scene {
     if (sprite) {
       sprite.setPosition(x, y).setDisplaySize(FX_VISUALS.dust.width * sizeScale, FX_VISUALS.dust.height * sizeScale);
     }
-    this.worldEffects.push({ kind, x, y, team, color, elapsedMs: 0, totalMs, sprite, priority, sizeScale });
+    this.worldEffects.push({ kind, x, y, team, color, elapsedMs: 0, totalMs, sprite, priority, sizeScale, value });
+    // Combat accents ride along with the basic cues; each one respects the same limits and fog.
+    if (kind === 'hit') this.addWorldEffect('burst', x, y, team, color, COMBAT_FX.burstMs, 3, sizeScale * 1.1);
+    else if (kind === 'debris') this.addWorldEffect('chunks', x, y, team, color, COMBAT_FX.chunksMs, 1, sizeScale);
+  }
+
+  /** A small pixel number that floats up from a unit that was just hurt. */
+  private addDamageNumber(x: number, y: number, team: Team, damage: number): void {
+    if (!(damage > 0)) return;
+    const color = team === 'blue' ? 0xff7a6b : 0xfff0b0;
+    this.addWorldEffect('number', x, y - CELL_SIZE * 0.45, team, color, DAMAGE_NUMBER.durationMs, 2, 1, Math.round(damage));
+  }
+
+  /** Cloth and gear flying off a fallen unit, in its team colour. */
+  private addFallenShards(x: number, y: number, team: Team, scale = 1): void {
+    this.addWorldEffect('shards', x, y, team, teamShardColor(team), COMBAT_FX.shardsMs, 3, scale);
   }
 
   private installFxDebugPanel(): void {
@@ -2869,8 +2967,14 @@ export class MapScene extends Phaser.Scene {
     const previewX = x + CELL_SIZE * 0.65;
     const previewY = y - CELL_SIZE * 0.35;
     const buttons: Array<{ label: string; color: string; run: () => void }> = [
-      { label: 'Impacto', color: '#a94c43', run: () => this.addWorldEffect('hit', previewX, previewY, 'blue', 0xfff1cc, FX_VISUALS.hitDurationMs, 4, 1) },
-      { label: 'Morte', color: '#6d6659', run: () => this.addWorldEffect('dust', previewX, previewY, 'blue', 0xd9c69a, FX_VISUALS.deathDurationMs, 3, 1.15) },
+      { label: 'Impacto', color: '#a94c43', run: () => {
+        this.addWorldEffect('hit', previewX, previewY, 'blue', 0xfff1cc, FX_VISUALS.hitDurationMs, 4, 1);
+        this.addDamageNumber(previewX, previewY, 'blue', 5);
+      } },
+      { label: 'Morte', color: '#6d6659', run: () => {
+        this.addWorldEffect('dust', previewX, previewY, 'blue', 0xd9c69a, FX_VISUALS.deathDurationMs, 3, 1.15);
+        this.addFallenShards(previewX, previewY, 'blue');
+      } },
       { label: 'Destruição', color: '#806953', run: () => {
         this.addWorldEffect('dust', previewX, previewY, 'blue', 0xd9c69a, FX_VISUALS.deathDurationMs, 3, 1.45);
         this.addStructureDestructionEffect(previewX, previewY, 'blue', 'barracks');
@@ -2886,7 +2990,7 @@ export class MapScene extends Phaser.Scene {
           return;
         }
         this.attackEffects.push({ fromX, fromY, toX, toY: y, elapsedMs: 0,
-          totalMs: FX_VISUALS.arrowMaxDurationMs, projectile, targetTeam: 'blue', targetCategory: 'unit', targetKind: 'soldier', impactKind: 'hit' });
+          totalMs: FX_VISUALS.arrowMaxDurationMs, projectile, targetTeam: 'blue', targetCategory: 'unit', targetKind: 'soldier', impactKind: 'hit', damage: 5 });
       } },
       { label: 'Construção', color: '#786140', run: () => this.addWorldEffect('dust', previewX, previewY, 'blue', 0xcdbb91, FX_VISUALS.completionDurationMs, 3, 1) },
       { label: 'Madeira', color: '#786140', run: () => this.addWorldEffect('chips', previewX, previewY, 'blue', 0xc89a67, FX_VISUALS.gatherIntervalMs, 1, 1) },
@@ -3033,12 +3137,54 @@ export class MapScene extends Phaser.Scene {
         this.worldGraphics.lineBetween(effect.x - half, effect.y + half * 0.35, effect.x - half * 0.25, effect.y - half * 0.5);
         this.worldGraphics.lineBetween(effect.x + half * 0.2, effect.y + half * 0.4, effect.x + half, effect.y - half * 0.2);
         if (effect.kind === 'debris') this.worldGraphics.lineBetween(effect.x - half * 0.1, effect.y - half, effect.x + half * 0.25, effect.y - half * 0.35);
+      } else if (effect.kind === 'number') {
+        const { pixels } = numberLayout(effect.value ?? 0);
+        const motion = numberMotion(progress);
+        const unit = DAMAGE_NUMBER.pixel;
+        const baseY = effect.y - motion.rise;
+        // Dark outline first (four shifted copies), then the digits, so it reads on any terrain.
+        for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]] as const) {
+          this.worldGraphics.fillStyle(0x161c2e, motion.alpha * 0.9);
+          for (const px of pixels) this.worldGraphics.fillRect(effect.x + px.x * unit + dx, baseY + px.y * unit + dy, unit, unit);
+        }
+        this.worldGraphics.fillStyle(effect.color, motion.alpha);
+        for (const px of pixels) this.worldGraphics.fillRect(effect.x + px.x * unit, baseY + px.y * unit, unit, unit);
+      } else if (effect.kind === 'burst' || effect.kind === 'shards' || effect.kind === 'chunks') {
+        const seed = seedFor(effect.x, effect.y);
+        const base = effect.kind === 'burst' ? 0xffc94d : effect.kind === 'chunks' ? shade(effect.color, 0.62) : effect.color;
+        for (const [i, p] of particles(effect.kind, seed, progress, effect.sizeScale).entries()) {
+          const color = p.bright ? 0xfff6dc : effect.kind === 'burst' ? base : i % 2 ? shade(base, 0.72) : base;
+          const half = p.size / 2;
+          this.worldGraphics.fillStyle(0x161c2e, p.alpha * 0.55)
+            .fillRect(effect.x + p.x - half - 0.5, effect.y + p.y - half - 0.5, p.size + 1, p.size + 1);
+          this.worldGraphics.fillStyle(color, p.alpha)
+            .fillRect(effect.x + p.x - half, effect.y + p.y - half, p.size, p.size);
+        }
       } else {
         this.worldGraphics.fillStyle(effect.color, alpha * 0.45);
         this.worldGraphics.fillCircle(effect.x, effect.y,
           FX_VISUALS.sparkRadius + progress * FX_VISUALS.sparkGrowth);
       }
     }
+  }
+
+  /** Feeds the first-steps card from the running match, a couple of times per second. */
+  private refreshFirstSteps(): void {
+    if (!this.firstSteps || this.time.now < this.firstStepsNextAt) return;
+    this.firstStepsNextAt = this.time.now + 400;
+    if (this.selection.selectedEntities.some((entity) => entity.team === 'blue' && entity.category === 'unit' && entity.kind === 'worker')) {
+      this.everSelectedWorker = true;
+    }
+    const blue = this.simulation.stats.snapshot().blue;
+    this.firstSteps.update({
+      everSelectedWorker: this.everSelectedWorker,
+      coinsCollected: blue.coinsCollected,
+      woodCollected: blue.woodCollected,
+      ownBuildings: this.simulation.entities.all().filter((entity) => entity.team === 'blue' && entity.category === 'building'
+        && entity.kind !== 'base' && entity.kind !== 'village').length,
+      troopsProduced: blue.troopsProduced,
+      troopsKilled: blue.troopsKilled,
+    });
   }
 
   private updateMotion(delta: number): void {
@@ -3274,6 +3420,7 @@ export class MapScene extends Phaser.Scene {
       } else details.textContent = 'Selecione uma unidade ou estrutura para ver seus detalhes.';
     }
 
+    this.refreshSelectionVisual(selected, grouped);
     this.refreshPortrait(first);
 
     const status = document.querySelector('#selection-status');
@@ -3633,6 +3780,67 @@ export class MapScene extends Phaser.Scene {
     }
   }
 
+  /** The icon-based summary of the selection (health bar, state chips, work and training bars). */
+  private refreshSelectionVisual(selected: readonly GameEntity[], grouped: Map<string, number>): void {
+    const container = document.querySelector<HTMLElement>('#selection-visual');
+    if (!container) return;
+    const first = selected[0];
+    let view: SelectionView | null = null;
+    if (selected.length > 1) {
+      view = {
+        chips: [], bars: [],
+        pieces: [...grouped].map(([kind, count]) => {
+          const sample = selected.find((entity) => entity.kind === kind)!;
+          return { icon: `${sample.team}-${kind}`, label: LABELS[kind], count };
+        }),
+      };
+    } else if (first?.category === 'unit') {
+      const task = this.simulation.economy.taskFor(first.id);
+      const reaction = this.simulation.stances.statusFor(first.id);
+      const engaged = this.simulation.engagements.statusFor(first.id) || this.simulation.combat.manualTargetFor(first.id);
+      const key: StateKey = this.simulation.garrisons.isHeadingTo(first.id) ? 'tower'
+        : this.simulation.tauntHolding(first) ? 'taunted'
+        : reaction ? (reaction.targetId ? 'combat' : 'returning')
+        : engaged ? 'combat'
+        : this.simulation.construction.taskFor(first.id) ? 'building'
+        : task ? (task.kind === 'mine' ? 'mine' : task.resourceKind === 'stone' ? 'stone' : 'wood')
+        : first.moveTarget ? 'moving' : 'idle';
+      const chips: Chip[] = [stateChip(key)];
+      const stance = first.team === 'blue' ? stanceChip(STANCES.find((item) => item.stance === first.stance)?.name) : null;
+      if (stance) chips.push(stance);
+      const ability = this.abilityStatus(first).replace(/^ · /, '');
+      if (ability) chips.push({ icon: null, glyph: '✦', label: ability, tone: 'info' });
+      view = { hp: { value: first.hp, max: first.maxHp }, chips, bars: [], pieces: [] };
+    } else if (first) {
+      const view0: SelectionView = { hp: { value: first.hp, max: first.maxHp }, chips: [], bars: [], pieces: [] };
+      if (first.underConstruction) {
+        const ratio = ratioOf(first.buildProgressTicks, first.buildTotalTicks);
+        view0.bars.push({ icon: 'hammer', glyph: '⚒', label: `Obra ${Math.round(ratio * 100)}%`, ratio });
+      } else if (first.team === 'blue') {
+        const queue = this.simulation.production.queueFor(first.id);
+        if (queue.length > 0) {
+          const current = queue[0];
+          view0.bars.push({
+            icon: `blue-${current.unitKind}`, glyph: LABELS[current.unitKind].charAt(0),
+            label: `Treinando ${LABELS[current.unitKind]}`, ratio: ratioOf(current.progressTicks, current.totalTicks),
+          });
+          view0.pieces = queue.slice(1, 6).map((item) => ({ icon: `blue-${item.unitKind}`, label: LABELS[item.unitKind] }));
+          if (view0.pieces.length > 0) view0.piecesLabel = 'Na fila';
+        }
+        if (first.kind === 'tower') {
+          view0.chips.push(first.garrison
+            ? { icon: 'sword', glyph: '⚔', label: 'Arqueiro na torre', tone: 'good' }
+            : { icon: null, glyph: '!', label: 'Sem arqueiro', tone: 'warn' });
+        }
+      }
+      view = view0;
+    }
+    const signature = view ? selectionSignature(view) : '';
+    if (signature === this.selectionVisualSignature) return;
+    this.selectionVisualSignature = signature;
+    renderSelectionVisual(container, view);
+  }
+
   private refreshPortrait(first: GameEntity | undefined): void {
     const portrait = document.querySelector<HTMLElement>('#selection-portrait');
     if (!portrait) return;
@@ -3859,7 +4067,32 @@ export class MapScene extends Phaser.Scene {
       this.selection.clear();
       this.soundSystem.play('click');
       this.refreshSelection();
+      return;
     }
+    this.pauseGame();
+  }
+
+  private pauseClose: (() => void) | null = null;
+  private speedBeforePause = 1;
+
+  pauseGame(): void {
+    if (this.pauseClose || this.simulation.result || document.querySelector('#main-menu, #race-picker')) return;
+    const { paused, restore } = pausedSpeed(this.simulation.gameSpeed);
+    this.speedBeforePause = restore;
+    this.simulation.gameSpeed = paused;
+    this.pauseClose = openPauseMenu({
+      onResume: () => this.resumeGame(),
+      onToggleSound: () => document.querySelector<HTMLButtonElement>('#btn-sound-toggle')?.click(),
+      onRestart: () => window.location.reload(),
+    });
+    this.events.once('shutdown', () => this.pauseClose?.());
+  }
+
+  resumeGame(): void {
+    if (!this.pauseClose) return;
+    this.pauseClose();
+    this.pauseClose = null;
+    this.simulation.gameSpeed = this.speedBeforePause;
   }
 
   centerCameraOn(cellX: number, cellY: number): void {

@@ -92,6 +92,39 @@ export class ConstructionSystem {
     return count;
   }
 
+  /**
+   * Where a side may build: within the reach of its base or of a village it holds. Returns the
+   * village that gives the reach when the base does not, so the building can follow it.
+   */
+  buildReach(team: Team, centerX: number, centerY: number): 'no-base' | 'out' | { base: true } | { village: string } {
+    const base = this.entities.get(`${team}-base`);
+    if (!base || base.category !== 'building') return 'no-base';
+    const center = (e: BuildingEntity): [number, number] => [e.x + (e.width - 1) / 2, e.y + (e.height - 1) / 2];
+    const [baseX, baseY] = center(base);
+    if (Math.hypot(centerX - baseX, centerY - baseY) <= BALANCE.construction.maxDistanceFromBase) return { base: true };
+    let best: { village: string; distance: number } | null = null;
+    for (const village of this.entities.all()) {
+      if (village.category !== 'building' || village.kind !== 'village' || village.team !== team) continue;
+      const [x, y] = center(village);
+      const distance = Math.hypot(centerX - x, centerY - y);
+      if (distance <= BALANCE.construction.maxDistanceFromVillage && (!best || distance < best.distance)) {
+        best = { village: village.id, distance };
+      }
+    }
+    return best ? { village: best.village } : 'out';
+  }
+
+  private anchorBuilding(building: BuildingEntity): void {
+    const reach = this.buildReach(building.team as Team, building.x + (building.width - 1) / 2,
+      building.y + (building.height - 1) / 2);
+    if (typeof reach === 'object' && 'village' in reach) building.anchor = reach.village;
+  }
+
+  /** The builders on this building stop: it now belongs to someone else. */
+  abandonWorksOn(buildingId: string): void {
+    for (const [builderId, task] of [...this.tasks]) if (task.buildingId === buildingId) this.cancel(builderId);
+  }
+
   cancel(entityId: string): void {
     this.tasks.delete(entityId);
     this.cancelLinePlan(entityId, 'cancelled');
@@ -171,16 +204,9 @@ export class ConstructionSystem {
       return { accepted: false, reason: 'invalid-position' };
     }
 
-    const base = this.entities.get(`${command.team}-base`);
-    if (!base || base.category !== 'building') return { accepted: false, reason: 'invalid-position' };
-    const baseCenterX = base.x + (base.width - 1) / 2;
-    const baseCenterY = base.y + (base.height - 1) / 2;
-    const buildCenterX = bx + (width - 1) / 2;
-    const buildCenterY = by + (height - 1) / 2;
-    if (Math.hypot(buildCenterX - baseCenterX, buildCenterY - baseCenterY)
-      > BALANCE.construction.maxDistanceFromBase) {
-      return { accepted: false, reason: 'out-of-build-range' };
-    }
+    const reach = this.buildReach(command.team, bx + (width - 1) / 2, by + (height - 1) / 2);
+    if (reach === 'no-base') return { accepted: false, reason: 'invalid-position' };
+    if (reach === 'out') return { accepted: false, reason: 'out-of-build-range' };
 
     for (let y = by; y < by + height; y += 1) {
       for (let x = bx; x < bx + width; x += 1) {
@@ -219,6 +245,7 @@ export class ConstructionSystem {
     stock.stone -= stoneCost;
 
     const building = this.entities.createBuilding(command.team, command.buildingKind, bx, by, true);
+    this.anchorBuilding(building);
 
     const isAlreadyAdjacent = this.isAdjacent(builder, building);
     if (isAlreadyAdjacent) {
@@ -277,19 +304,14 @@ export class ConstructionSystem {
       return { valid: false, reason: 'building-limit-reached' };
     }
 
-    const base = this.entities.get(`${command.team}-base`);
-    if (!base || base.category !== 'building') return { valid: false, reason: 'invalid-position' };
-    const baseCenterX = base.x + (base.width - 1) / 2;
-    const baseCenterY = base.y + (base.height - 1) / 2;
+    if (!this.entities.get(`${command.team}-base`)) return { valid: false, reason: 'invalid-position' };
 
     for (const [cx, cy] of cells) {
       if (!this.entities.map.contains(cx, cy)) {
         return { valid: false, reason: 'invalid-position' };
       }
 
-      if (Math.hypot(cx - baseCenterX, cy - baseCenterY) > BALANCE.construction.maxDistanceFromBase) {
-        return { valid: false, reason: 'out-of-build-range' };
-      }
+      if (this.buildReach(command.team, cx, cy) === 'out') return { valid: false, reason: 'out-of-build-range' };
 
       if (this.fog.stateAt(command.team, cx, cy) === 'unknown') {
         return { valid: false, reason: 'unexplored' };
@@ -487,6 +509,7 @@ export class ConstructionSystem {
 
     if (this.isAdjacentToCell(builder, targetPiece)) {
       const building = this.entities.createBuilding(plan.ownerTeam, 'barricade', targetPiece[0], targetPiece[1], true);
+      this.anchorBuilding(building);
       const cellKey = `${targetPiece[0]},${targetPiece[1]}`;
       this.reservedCells.delete(cellKey);
       plan.reservedCells.delete(cellKey);

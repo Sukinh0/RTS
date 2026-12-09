@@ -8,28 +8,28 @@ export type UniqueKind = 'ambusher' | 'hypnotist' | 'strategist';
 export const UNIQUE_KINDS: readonly UniqueKind[] = ['ambusher', 'hypnotist', 'strategist'];
 export const isUniqueKind = (kind: string): kind is UniqueKind => (UNIQUE_KINDS as readonly string[]).includes(kind);
 
-type RGB = readonly [number, number, number];
-type Point = readonly [number, number];
+export type RGB = readonly [number, number, number];
+export type Point = readonly [number, number];
 
 /** One square animation frame inside a larger RGBA buffer. */
 export interface PixelFrame { data: Uint8ClampedArray; stride: number; left: number; size: number }
 
-const INK: RGB = [22, 28, 46];
-const SKIN: RGB = [239, 225, 171];
-const SKIN_SHADE: RGB = [200, 168, 118];
+export const INK: RGB = [22, 28, 46];
+export const SKIN: RGB = [239, 225, 171];
+export const SKIN_SHADE: RGB = [200, 168, 118];
 // Pawn hood and monk hair share these neutrals in both team colours.
-const HAIR: RGB = [151, 123, 107];
-const HAIR_SHADE: RGB = [94, 84, 85];
-const HAIR_LIGHT: RGB = [173, 160, 129];
-const HAIR_DARK: RGB = [71, 65, 68];
-const BLADE: RGB[] = [[218, 243, 238], [160, 179, 182], [105, 119, 127]];
+export const HAIR: RGB = [151, 123, 107];
+export const HAIR_SHADE: RGB = [94, 84, 85];
+export const HAIR_LIGHT: RGB = [173, 160, 129];
+export const HAIR_DARK: RGB = [71, 65, 68];
+export const BLADE: RGB[] = [[218, 243, 238], [160, 179, 182], [105, 119, 127]];
 /** Main tunic colour of the yellow and red sheets. */
-const CLOTH: RGB[] = [[220, 170, 70], [231, 97, 97]];
+export const CLOTH: RGB[] = [[220, 170, 70], [231, 97, 97]];
 
 const key = ([r, g, b]: RGB) => (r << 16) | (g << 8) | b;
 const offset = (frame: PixelFrame, x: number, y: number) => (y * frame.stride + frame.left + x) * 4;
 
-function recolor(frame: PixelFrame, swaps: [RGB, RGB][]): void {
+export function recolor(frame: PixelFrame, swaps: [RGB, RGB][]): void {
   const table = new Map(swaps.map(([from, to]) => [key(from), to]));
   for (let y = 0; y < frame.size; y += 1) {
     for (let x = 0; x < frame.size; x += 1) {
@@ -90,7 +90,7 @@ function inside(points: readonly Point[], x: number, y: number): boolean {
 interface ShapeStyle { outline?: number; behind?: boolean }
 
 /** Hard-edged polygon with an ink border. `behind` only fills empty or shadow pixels. */
-function shape(frame: PixelFrame, points: readonly Point[], fill: RGB, { outline = 2, behind = false }: ShapeStyle = {}): void {
+export function shape(frame: PixelFrame, points: readonly Point[], fill: RGB, { outline = 2, behind = false }: ShapeStyle = {}): void {
   const xs = points.map(([x]) => x);
   const ys = points.map(([, y]) => y);
   const covered = new Set<number>();
@@ -121,17 +121,17 @@ function shape(frame: PixelFrame, points: readonly Point[], fill: RGB, { outline
   for (const index of covered) paint(index, fill);
 }
 
-const disc = (cx: number, cy: number, rx: number, ry = rx): Point[] =>
+export const disc = (cx: number, cy: number, rx: number, ry = rx): Point[] =>
   Array.from({ length: 16 }, (_, i) => [cx + Math.cos((i / 8) * Math.PI) * rx, cy + Math.sin((i / 8) * Math.PI) * ry] as const);
 
-const rect = (x: number, y: number, w: number, h: number): Point[] => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
+export const rect = (x: number, y: number, w: number, h: number): Point[] => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
 
 /**
  * Raffitz: híbrido de Orc e rato. A cabeça é redesenhada por cima, projetada para a frente e para
  * baixo (postura curvada): pelo cinza-esverdeado, presas que sobem do queixo, orelha rasgada,
  * óculos de proteção e uma trouxa de sucata nas costas. O lenço leva o tecido do time.
  */
-function paintAmbusher(frame: PixelFrame, face: Box, cloth: RGB): void {
+export function paintAmbusher(frame: PixelFrame, face: Box, cloth: RGB): void {
   const rust: RGB[] = [[196, 150, 110], [142, 98, 72], [96, 66, 56]];
   // The hood becomes a worn leather cowl.
   recolor(frame, [

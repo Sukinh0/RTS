@@ -90,6 +90,58 @@ vencedor coroado, o outro em ruínas com fumaça), a duração, três destaques 
 e cinco barras de disputa com ícone. A tabela completa fica recolhida em "Ver todos os números". Os lados
 se chamam "Você" e "Inimigo", porque o time azul usa a arte amarela.
 
+## Minimapa
+
+- Bases e vilas viram marcas grandes com contorno escuro, na cor de quem as controla (azul, vermelho, bege para neutra). Base tem moldura clara e miolo escuro; vila tem faixa de telhado.
+- Vilas já vistas ficam no minimapa, esmaecidas, quando saem da visão. Só se guarda o que já foi revelado, então a névoa continua valendo.
+- Alerta de ataque: um pulso (vermelho para estrutura, âmbar para tropa) aparece onde algo do jogador é atingido. Golpes na mesma região de 10 células viram um pulso só, com no máximo 8 ao mesmo tempo, e ele some em ~2 s sem novos golpes.
+- Código em `Minimap.ts`; o `MapScene` só avisa o golpe com `ping()`. Só apresentação.
+## Feedback de combate
+
+- Golpe em unidade: rajada de faíscas âmbar com núcleo claro (`burst`), junto da marca de impacto que já existia.
+- Queda de unidade: estilhaços de tecido na cor do time, azul/amarelo ou vermelho (`shards`), junto da poeira.
+- Golpe em estrutura: lascas que caem com gravidade (`chunks`), junto dos detritos.
+- Tudo parte da posição do evento, sem estado por partícula, e passa pelo mesmo limite e pela mesma névoa dos outros efeitos (`addWorldEffect`).
+- Número de dano: golpe em unidade mostra o valor em pixels (fonte 3x5 desenhada com retângulos), sobe cerca de 11 px e some em 0,72 s. Vermelho-claro quando é tropa sua que apanha, amarelo-claro quando é inimiga. Só unidades (estruturas não mostram), no máximo 99, e flecha só mostra quando chega ao alvo.
+- Código em `src/presentation/combatFx.ts`. Só apresentação: não toca em simulação, IA ou balanceamento.
+
+## Primeiros passos
+
+- Cartão pequeno no canto superior esquerdo, com 5 passos e ícones do pacote: selecionar um operário, coletar, construir um quartel, treinar tropas e vencer um combate.
+- Cada passo se marca sozinho, lendo os números da partida (nada é enviado ao jogo); o passo atual fica destacado com a dica. Ao terminar, o cartão some.
+- O jogador pode fechar no X e ele não volta (guardado no navegador). Não aparece em `?noai`, `?sandbox` e `?fxdebug`; `?dicas=1` força e `?dicas=0` desliga.
+- Em telas pequenas some a dica de cada passo, e em telas muito pequenas o cartão não aparece.
+- Código em `firstSteps.ts`. Só apresentação.
+
+## Guia rápido (ajuda)
+
+- O "?" abre um guia por ícones em vez de uma lista de texto: três cartões de mouse (clique, arrastar, botão direito), teclas em fichas (ordens das tropas, grupos e câmera) e seis tropas com o ícone do pacote e uma frase curta.
+- As frases das tropas seguem as regras do jogo (`GAME_RULES.md`); nenhum número de balanceamento aparece na tela.
+- Botão "Rever primeiros passos": traz de volta o cartão de primeiros passos depois de fechado.
+- Código: o guia é HTML estático em `index.html`; o botão de rever está em `setupHelpControls` (`MapScene.ts`). Só apresentação.
+
+## Painel de seleção
+
+- A linha de texto ("HP 10/22 · Parado · Alerta") virou um bloco visual: barra de vida com o número (verde, âmbar e vermelha por faixa), fichas com ícone para estado (parado, movendo, em combate, construindo, minerando, coletando) e para a postura, e fichas extras para habilidades (Emboscador escondido, Hipnotizador recarregando).
+- Estrutura em obra mostra uma barra de progresso. Quartel ou casa com treino mostra a barra da unidade que está sendo treinada e os ícones da fila. Torre mostra se tem ou não arqueiro.
+- Seleção de várias unidades mostra os ícones por tipo, com a contagem.
+- O texto antigo continua na página, oculto, para leitores de tela e testes. O bloco só é refeito quando algo visível muda.
+- Código: `selectionVisual.ts`; o `MapScene` só descreve a seleção. Só apresentação.
+
+## Menu de pausa
+
+- Botão ⏸ no topo e tecla Esc (quando não há seleção nem comando para cancelar) abrem o menu; Esc de novo continua.
+- A pausa só zera a velocidade da simulação (`gameSpeed = 0`) e devolve a velocidade anterior ao continuar. Nenhuma regra, IA ou balanceamento muda.
+- Cartão de papel e madeira, no mesmo estilo do HUD: Continuar, Som e Reiniciar (pede confirmação).
+- Fim de jogo continua sendo a tela de resultado (castelos, medalhas e barras).
+
+## Exército Raffitz
+
+- As quatro tropas comuns (soldado, escudeiro, arqueiro e batedor) ganham a mesma pegada do Emboscador, pintadas por código sobre o Tiny Swords (nada derivado é versionado): pelo cinza-esverdeado, focinho com presas, orelhas rasgadas, óculos e cauda rosa.
+- Soldado e escudeiro usam a cabeça do Emboscador sob um capacete de ferro amassado, com o penacho na cor do time; arqueiro e batedor, sob capuz de couro.
+- Armas ficam enferrujadas; escudo, tecido e lenço mantêm a cor do time.
+- Só aparece quando o jogador escolhe Raffitz; as outras raças seguem com o visual do pacote até ganharem o seu.
+
 ## Regras aprovadas
 
 - Cada povo precisa de um marco visual grande, legível de longe; pode redesenhar por cima das peças do

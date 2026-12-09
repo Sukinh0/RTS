@@ -4,13 +4,13 @@ import { tallyFabio } from './evolution';
 import { createLeagueState, runLeagueGeneration, winsTitle, type LeagueConfig } from './league';
 import { renderLeagueReport } from './leagueReport';
 import { PROFILES, withinProfile } from './profiles';
-import { points } from './score';
+import { blendWeights, points, QUALITY_WEIGHTS } from './score';
 import { sanitizeFabio } from './genome';
 import { mapLayout } from '../../config/map';
 import { SeededRng } from '../../core/game/SeededRng';
 import { BENCHMARK_SEED } from './evolution';
 import { curriculumSeeds, kindOfSeed } from './curriculum';
-import type { TelemetryRow } from './league';
+import { scoredFor, type TelemetryRow } from './league';
 
 const config: LeagueConfig = {
   population: 8, seedsPerOpponent: 2, titleSeeds: 4, benchmarkSeeds: 2, attempts: 2, redWeight: 0.6, maxSeconds: 1500,
@@ -120,5 +120,26 @@ describe('profile league', () => {
     } finally {
       mapLayout.mode = 'fixed';
     }
+  });
+
+  it('scores each profile by its own priorities, mixed with the base rule, and never above a win', () => {
+    for (const profile of PROFILES) {
+      const sum = Object.values(profile.goal).reduce((a, b) => a + b, 0);
+      expect(sum).toBeCloseTo(1);
+      expect(Object.values(blendWeights(profile.goal, 0.5)).reduce((a, b) => a + b, 0)).toBeCloseTo(1);
+    }
+    expect(blendWeights(PROFILES[1].goal, 0)).toEqual(QUALITY_WEIGHTS);
+    const parts = { untouched: 0.2, losses: 0.2, economy: 1, buildings: 0.2, kills: 0.2, vision: 0.2 };
+    const match: FabioOutcome[] = [{ result: 'win', side: 'blue', seconds: 1, quality: 0.5, points: points('win', 0.5), parts }];
+    const [economist] = scoredFor(PROFILES[1], match);
+    const [wall] = scoredFor(PROFILES[2], match);
+    // A match won on economy suits the Economista more than the Muralha.
+    expect(economist.points).toBeGreaterThan(wall.points);
+    // A draw never beats a win, however well it fits the profile.
+    const draw = scoredFor(PROFILES[1], [{ ...match[0], result: 'draw' }])[0];
+    expect(draw.points).toBeLessThan(wall.points);
+    // Zero keeps the plain points; matches without parts are left alone.
+    expect(scoredFor(PROFILES[1], match, 0)[0].points).toBe(match[0].points);
+    expect(scoredFor(PROFILES[1], [{ ...match[0], parts: undefined }])[0].points).toBe(match[0].points);
   });
 });

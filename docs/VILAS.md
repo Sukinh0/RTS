@@ -27,3 +27,13 @@ A primeira vila cai por volta de 11 a 13 minutos, porque o exército só se form
 ## Fora do protótipo
 
 Melhorias de vila para o lado sem raça (e para a IA), regeneração da vida da vila neutra e arte própria (hoje usa a casa, cinza quando neutra).
+
+## Alcance de construção das vilas tomadas
+
+Quem segura uma vila pode construir em até **40 casas** do centro dela (`construction.maxDistanceFromVillage`, metade dos 80 da base). Vale para colonizada ou aliada, e para casas, quartéis, torres e barricadas.
+
+- O que for construído **só por esse alcance** fica ligado à vila. Quem tomar a vila fica com a construção, pronta ou em obra, junto com a fila de treino. O arqueiro dentro de uma torre sai antes da troca. Os construtores que estavam na obra param.
+- Quem retomar a vila recebe de volta o que está ligado a ela.
+- O que estiver dentro do alcance da base não muda de dono, mesmo perto da vila.
+- A vila próxima fica a cerca de 43 casas da base e quase toda dentro do alcance dela, então o ganho real está nas vilas centrais (cerca de 88 e 101 casas).
+- No modo de posicionar, o círculo da vila aparece ao lado do da base.

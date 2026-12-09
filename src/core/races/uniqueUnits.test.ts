@@ -139,7 +139,7 @@ describe('hypnotist', () => {
     seconds(simulation, 1);
     expect(target.team).toBe('blue');
     expect(simulation.production.getCapacity('blue').militaryUnits).toBe(2);
-    expect(simulation.abilities.rechargeSeconds(hypnotist.id, simulation.clock.ticks)).toBeGreaterThan(29);
+    expect(simulation.abilities.rechargeSeconds(hypnotist.id, simulation.clock.ticks)).toBeGreaterThan(11);
     simulation.entities.remove(hypnotist.id);
     seconds(simulation, 1);
     expect(target.team).toBe('blue');

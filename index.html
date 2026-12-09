@@ -22,6 +22,7 @@
         <div class="match-clock" aria-label="Tempo de partida" tabindex="0" data-tooltip-title="Tempo de partida" data-tooltip-description="Tempo decorrido nesta partida."><strong id="match-timer">00:00</strong></div>
         <div class="header-controls">
           <span id="team-race" aria-label="Sua raça"></span>
+          <button id="btn-pause" type="button" aria-label="Pausar" data-tooltip-title="Pausar" data-tooltip-description="Para a partida e abre o menu de pausa. Atalho: Esc.">⏸</button>
           <button id="btn-help" type="button" aria-label="Ajuda" aria-haspopup="dialog" aria-controls="help-dialog" data-tooltip-title="Ajuda" data-tooltip-description="Consulte os comandos de seleção, movimentação e formações.">?</button>
           <button id="btn-sound-toggle" type="button" class="btn-sound-toggle" aria-label="Ativar ou desativar áudio" data-tooltip-title="Áudio" data-tooltip-description="Alterna os sons do jogo">🔊</button>
           <button id="btn-toggle-sandbox" type="button" class="btn-sandbox-toggle" aria-label="Sandbox" data-tooltip-title="Sandbox" data-tooltip-description="Abre ferramentas de teste. Elas não fazem parte da partida normal.">🧪</button>
@@ -91,6 +92,7 @@
           <div id="selection-portrait" aria-hidden="true" hidden></div>
           <div class="selection-text">
             <div class="selection-heading"><h2 class="dock-section-label">SELEÇÃO</h2><strong id="selection-count" tabindex="0">Nenhuma seleção</strong></div>
+            <div id="selection-visual" hidden></div>
             <p id="selection-details">Selecione uma unidade ou estrutura para ver seus detalhes.</p>
             <dl id="selection-status"></dl>
           </div>
@@ -104,17 +106,49 @@
       </div>
       <dialog id="help-dialog" aria-labelledby="help-title">
         <div class="dialog-heading"><div><span class="eyebrow">GUIA RÁPIDO</span><h2 id="help-title">Comandos do campo</h2></div><button id="btn-close-help" type="button" aria-label="Fechar ajuda">×</button></div>
-        <div class="help-grid">
-          <p><kbd>Clique</kbd> Selecionar · <kbd>Shift</kbd> adicionar à seleção</p>
-          <p><kbd>Arrastar</kbd> Seleção em área</p>
-          <p><kbd>Botão direito</kbd> Mover ou atacar</p>
-          <p><kbd>A</kbd> Ativar Attack Move</p>
-          <p><kbd>Z</kbd> Alerta · <kbd>X</kbd> Manter posição · <kbd>C</kbd> Passivo</p>
-          <p>Escudeiro: inimigos a até 3 casas são obrigados a mirar nele.</p>
-          <p><kbd>Ctrl + 1–9</kbd> Gravar grupo · <kbd>1–9</kbd> Selecionar grupo</p>
-          <p><kbd>Roda</kbd> Ajustar zoom · <kbd>Esc</kbd> Cancelar ação atual</p>
-          <p>Formações: Linha, Cunha, Bloco e Duas Fileiras.</p>
-          <p>Arte: <em>Tiny Swords</em>, de Pixel Frog.</p>
+        <div class="help-guide">
+          <section aria-labelledby="help-mouse">
+            <h3 id="help-mouse">Mouse</h3>
+            <ul class="help-cards">
+              <li><svg class="help-mouse" viewBox="0 0 24 32" aria-hidden="true"><rect x="2" y="2" width="20" height="28" rx="10" fill="#fff8e4" stroke="#3a2a18" stroke-width="2"/><path d="M12 2v13M2 15h20" stroke="#3a2a18" stroke-width="2" fill="none"/><path d="M12 2v13H2V12A10 10 0 0 1 12 2z" fill="#e0a42a" stroke="#3a2a18" stroke-width="2"/></svg><span><b>Clique</b><small>Selecionar. <kbd>Shift</kbd> soma à seleção.</small></span></li>
+              <li><svg class="help-mouse" viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="5" width="22" height="18" rx="2" fill="#ffe48a66" stroke="#3a2a18" stroke-width="2" stroke-dasharray="4 3"/><path d="M20 18l9 4-4 2-2 4z" fill="#fff8e4" stroke="#3a2a18" stroke-width="2" stroke-linejoin="round"/></svg><span><b>Arrastar</b><small>Seleção em área.</small></span></li>
+              <li><svg class="help-mouse" viewBox="0 0 24 32" aria-hidden="true"><rect x="2" y="2" width="20" height="28" rx="10" fill="#fff8e4" stroke="#3a2a18" stroke-width="2"/><path d="M12 2v13M2 15h20" stroke="#3a2a18" stroke-width="2" fill="none"/><path d="M12 2a10 10 0 0 1 10 10v3H12z" fill="#e0a42a" stroke="#3a2a18" stroke-width="2"/></svg><span><b>Botão direito</b><small>Mover, atacar ou coletar.</small></span></li>
+            </ul>
+          </section>
+          <section aria-labelledby="help-stances">
+            <h3 id="help-stances">Ordens das tropas</h3>
+            <ul class="help-keys">
+              <li><kbd>A</kbd><span>Atacar andando</span></li>
+              <li><kbd>Z</kbd><span>Alerta</span></li>
+              <li><kbd>X</kbd><span>Manter posição</span></li>
+              <li><kbd>C</kbd><span>Passivo</span></li>
+            </ul>
+          </section>
+          <section aria-labelledby="help-camera">
+            <h3 id="help-camera">Grupos e câmera</h3>
+            <ul class="help-keys">
+              <li><kbd>Ctrl</kbd><kbd>1–9</kbd><span>Gravar grupo</span></li>
+              <li><kbd>1–9</kbd><span>Chamar grupo</span></li>
+              <li><kbd>Roda</kbd><span>Zoom</span></li>
+              <li><kbd>Esc</kbd><span>Cancelar ação</span></li>
+            </ul>
+          </section>
+          <section aria-labelledby="help-troops">
+            <h3 id="help-troops">Quem faz o quê</h3>
+            <ul class="help-troops">
+              <li><span class="help-art" style="--art: var(--art-blue-worker)" aria-hidden="true"></span><span><b>Operário</b><small>Coleta recursos e se defende.</small></span></li>
+              <li><span class="help-art" style="--art: var(--art-blue-builder)" aria-hidden="true"></span><span><b>Construtor</b><small>Constrói as estruturas.</small></span></li>
+              <li><span class="help-art" style="--art: var(--art-blue-soldier)" aria-hidden="true"></span><span><b>Soldado</b><small>Luta de perto.</small></span></li>
+              <li><span class="help-art" style="--art: var(--art-blue-shieldbearer)" aria-hidden="true"></span><span><b>Escudeiro</b><small>Inimigos próximos têm de mirar nele.</small></span></li>
+              <li><span class="help-art" style="--art: var(--art-blue-archer)" aria-hidden="true"></span><span><b>Arqueiro</b><small>Ataca de longe.</small></span></li>
+              <li><span class="help-art" style="--art: var(--art-blue-scout)" aria-hidden="true"></span><span><b>Batedor</b><small>Enxerga longe e some de vista.</small></span></li>
+            </ul>
+            <p class="help-formations">Formações: <b>Linha</b>, <b>Cunha</b>, <b>Bloco</b> e <b>Duas Fileiras</b>.</p>
+          </section>
+        </div>
+        <div class="help-foot">
+          <button id="btn-reopen-first-steps" type="button">Rever primeiros passos</button>
+          <span>Arte: <em>Tiny Swords</em>, de Pixel Frog.</span>
         </div>
       </dialog>
       <div id="game-tooltip" role="tooltip" hidden><strong></strong><span></span></div>

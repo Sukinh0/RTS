@@ -1,7 +1,7 @@
 import type { Point, Team } from '../../map/MapGrid';
 import { isMilitaryKind, type FormationType } from '../formations/FormationGeometry';
 import type { Simulation } from '../game/Simulation';
-import type { CommandResult } from './MoveCommand';
+import type { CommandResult, GameCommand } from './MoveCommand';
 
 export interface GroupMoveResult {
   unitId: string;
@@ -16,7 +16,11 @@ export function dispatchGroupMove(
   destination: Point,
   attackMove = false,
   formationType?: FormationType | null,
+  requested?: Point | null,
 ): GroupMoveResult[] {
+  // A player order moved off water keeps the clicked cell on every command, so a recording can show both.
+  const issue = (command: GameCommand) => simulation.issueCommand(
+    requested && (command.type === 'move' || command.type === 'attack-move') ? { ...command, requested } : command);
   const results: GroupMoveResult[] = [];
   const processed = new Set<string>();
 
@@ -39,7 +43,7 @@ export function dispatchGroupMove(
       if (group) {
         for (const [unitId, slot] of group.slots) {
           processed.add(unitId);
-          let result = simulation.issueCommand(
+          let result = issue(
             attackMove
               ? { type: 'attack-move', team, unitId, destination: slot.currentTarget }
               : { type: 'move', team, unitId, destination: slot.currentTarget },
@@ -49,7 +53,7 @@ export function dispatchGroupMove(
             const altCell = simulation.movement.findNearestFreeNeighbor(slot.currentTarget[0], slot.currentTarget[1], unitId)
               ?? slot.destination;
             slot.currentTarget = altCell;
-            result = simulation.issueCommand(
+            result = issue(
               attackMove
                 ? { type: 'attack-move', team, unitId, destination: altCell }
                 : { type: 'move', team, unitId, destination: altCell },
@@ -105,7 +109,7 @@ export function dispatchGroupMove(
           const y = targetY + dy;
           const key = `${x},${y}`;
           if (reserved.has(key) || !simulation.map.contains(x, y)) continue;
-          result = simulation.issueCommand(
+          result = issue(
             attackMove
               ? { type: 'attack-move', team, unitId, destination: [x, y] }
               : { type: 'move', team, unitId, destination: [x, y] },
@@ -158,6 +162,7 @@ export function dispatchGroupAttackMove(
   unitIds: readonly string[],
   destination: Point,
   formationType?: FormationType | null,
+  requested?: Point | null,
 ): GroupMoveResult[] {
-  return dispatchGroupMove(simulation, team, unitIds, destination, true, formationType);
+  return dispatchGroupMove(simulation, team, unitIds, destination, true, formationType, requested);
 }

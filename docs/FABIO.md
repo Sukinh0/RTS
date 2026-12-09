@@ -99,3 +99,37 @@ Nada disso mexe nas regras do jogo; só no treino da liga (`src/training/fabio`)
 - **Currículo de mapas** (`curriculum.ts`): as sementes de treino e de título saem em lotes com o mesmo número de mapas abertos, com gargalo e com muita água (classificação: água ≥ 22% do mapa, ou coluna central com menos de 30% passável). Antes eram sorteadas ao acaso. A régua fixa (`BENCHMARK_SEED`) não muda, então os números antes e depois continuam comparáveis.
 - **Custo**: classificar as sementes leva cerca de 1,5 s por geração, contra minutos de partidas; as partidas não ficaram mais lentas. Ligas salvas continuam: `hall` e `mapStats` começam vazios.
 - **Fica para depois**: placares por objetivo de cada perfil, raça e colonizar/aliar como genes, e o seletor de perfil durante a partida.
+
+## Liga: placar por objetivo
+
+Cada perfil agora pontua as partidas de **treino** pelas próprias prioridades, misturadas com o placar do Fabio (`objectiveBlend`, padrão 0,5; `--objetivo=0` volta ao placar único, `--objetivo=1` usa só o do perfil). A mistura só muda a "qualidade" da partida, que decide quem é melhor entre as variações de um desafiante. Não muda:
+- quem ganha a coroa (continua por vitórias e derrotas, com peso do vermelho);
+- a régua fixa contra a IA antiga e o Fabio original;
+- a regra de que vitória vale sempre mais que empate (as duas pontuações somam 1 e o piso/teto da vitória e do empate não mudam).
+
+Prioridades (pesos que somam 1; "poucas perdas" = tropas e ouro parado):
+
+| Perfil | Não ser atingido | Poucas perdas | Economia | Construções | Abates | Visão |
+|---|---|---|---|---|---|---|
+| Fabio | 0,30 | 0,20 | 0,20 | 0,15 | 0,10 | 0,05 |
+| Economista | 0,25 | 0,10 | 0,35 | 0,15 | 0,05 | 0,10 |
+| Muralha | 0,35 | 0,25 | 0,10 | 0,25 | 0,05 | 0 |
+| Caçador | 0,20 | 0,15 | 0,15 | 0,05 | 0,30 | 0,15 |
+
+As partidas passam a guardar as partes da qualidade (`parts`), então outro perfil pode reavaliar a mesma partida. Ligas salvas continuam: sem `objectiveBlend`, vale 0,5. Para comparar com as ligas anteriores, a régua fixa e a tabela de empates por mapa seguem iguais.
+
+## Busca de ouro no começo
+
+O ouro só entra depois que um operário acha e minera uma mina, e as minas caem em qualquer altura do mapa dentro da faixa do lado (`MINE_RULES`). Medido com a simulação da liga (60 sementes, os dois lados): a IA levava em média 92 s para o primeiro ouro, com 10% das partidas acima de 2 min 30 s. As sementes de duas partidas gravadas contra o líder (885955 e 955098) reproduziram ~150–200 s: foi azar de mapa, não erro da IA.
+
+Duas mudanças só no Fabio (a IA antiga e a régua não mudam):
+- `resourceSearchPoint(..., baseWeight)`: o operário que procura é puxado de volta para perto da base (`SEARCH_BASE_WEIGHT = 1.4`), em vez de varrer só pelo ponto mais próximo dele. Padrão 0 = comportamento antigo.
+- Até achar a primeira mina e ter quartel + 2 casas, todos os operários livres procuram ouro; antes, metade ia para madeira.
+
+Resultado: primeiro ouro em média 80 s (era 92 s) e p90 de 137 a 187 s (era 157 a 245 s). Régua do líder atual, 40 partidas por linha (V/D/E): contra a IA antiga 28/5/7 (antes 27/5/8); contra o Fabio original 22/13/5 (antes 21/15/4). Dentro do ruído, sem perda. O ganho é modesto: parte da demora é a distância sorteada da mina.
+
+## Checagem `organic-map-ai` (CI)
+
+A checagem do CI joga 20 partidas da IA antiga contra ela mesma no mapa sorteado (semente 123). Ela exigia combate em todas as partidas e pelo menos 15 ataques à base. Desde a PR #19 (bases sorteadas por semente, 01/12) isso deixou de ser verdade: com o mapa novo a IA antiga demora a achar o inimigo e termina muitas partidas em empate. A busca de inimigo (#24) trouxe a medida de 1 para 12–14 ataques à base e de 19 para 13 empates, mas não até 15.
+
+Como a IA antiga hoje é só a régua do treino, e não o adversário que queremos fortalecer, o piso foi ajustado: combate em pelo menos 17 de 20 partidas (3 de folga) e 10 ataques à base, mantendo as vitórias dos dois lados. Medido na `feat/ia-treino` de 08/12: 18 combates, 12 ataques à base, 4 vitórias azuis, 3 vermelhas e 13 empates. Melhorar a IA antiga mudaria a régua fixa e quebraria a comparação com o histórico das ligas, então não foi feito.

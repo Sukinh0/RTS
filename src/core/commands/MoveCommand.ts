@@ -7,6 +7,8 @@ export interface MoveCommand {
   unitId: string;
   destination: Point;
   attackMove?: boolean;
+  /** The cell the player clicked, when the order was moved to the closest ground. Only recorded. */
+  requested?: Point;
 }
 
 export interface AttackMoveCommand {
@@ -14,6 +16,7 @@ export interface AttackMoveCommand {
   team: Team;
   unitId: string;
   destination: Point;
+  requested?: Point;
 }
 
 export interface WorkCommand {
@@ -65,6 +68,7 @@ export interface SetRallyPointCommand {
   team: Team;
   buildingId: string;
   point: Point | null;
+  requested?: Point;
 }
 
 /** Sets (or clears, with null) the retreat point of one worker or builder. */

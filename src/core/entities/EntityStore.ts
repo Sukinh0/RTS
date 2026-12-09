@@ -42,6 +42,8 @@ export interface UnitEntity extends EntityBase {
   range: number;
   /** An ambusher that has stood still long enough: enemies only see it up close. */
   hidden?: boolean;
+  /** Standing still in a forest: out of sight unless an enemy is right next to it. Set each tick. */
+  inCover?: boolean;
   /** Since which tick that unit has been standing still without attacking. */
   restingSince?: number;
   stance: Stance;
@@ -61,6 +63,11 @@ export interface BuildingEntity extends Omit<EntityBase, 'team'> {
   rallyPoint: Point | null;
   /** Set on what a village's upgrades raised: the id of that village. */
   outpost?: string;
+  /**
+   * Set on what was built by the reach of a village rather than the base: the id of that village.
+   * Whoever holds the village holds the building.
+   */
+  anchor?: string;
   /** The archer inside a tower; it is off the map while there. */
   garrison?: UnitEntity | null;
 }
