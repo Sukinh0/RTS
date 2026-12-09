@@ -127,3 +127,9 @@ Duas mudanças só no Fabio (a IA antiga e a régua não mudam):
 - Até achar a primeira mina e ter quartel + 2 casas, todos os operários livres procuram ouro; antes, metade ia para madeira.
 
 Resultado: primeiro ouro em média 80 s (era 92 s) e p90 de 137 a 187 s (era 157 a 245 s). Régua do líder atual, 40 partidas por linha (V/D/E): contra a IA antiga 28/5/7 (antes 27/5/8); contra o Fabio original 22/13/5 (antes 21/15/4). Dentro do ruído, sem perda. O ganho é modesto: parte da demora é a distância sorteada da mina.
+
+## Checagem `organic-map-ai` (CI)
+
+A checagem do CI joga 20 partidas da IA antiga contra ela mesma no mapa sorteado (semente 123). Ela exigia combate em todas as partidas e pelo menos 15 ataques à base. Desde a PR #19 (bases sorteadas por semente, 01/12) isso deixou de ser verdade: com o mapa novo a IA antiga demora a achar o inimigo e termina muitas partidas em empate. A busca de inimigo (#24) trouxe a medida de 1 para 12–14 ataques à base e de 19 para 13 empates, mas não até 15.
+
+Como a IA antiga hoje é só a régua do treino, e não o adversário que queremos fortalecer, o piso foi ajustado: combate em pelo menos 17 de 20 partidas (3 de folga) e 10 ataques à base, mantendo as vitórias dos dois lados. Medido na `feat/ia-treino` de 08/12: 18 combates, 12 ataques à base, 4 vitórias azuis, 3 vermelhas e 13 empates. Melhorar a IA antiga mudaria a régua fixa e quebraria a comparação com o histórico das ligas, então não foi feito.
