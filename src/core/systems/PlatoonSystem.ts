@@ -1,0 +1,161 @@
+import { BALANCE } from '../../config/balance';
+import type { Team } from '../../map/MapGrid';
+import type { EntityStore, UnitEntity, UnitKind } from '../entities/EntityStore';
+import type { CommandResult, FormPlatoonCommand, SetCommanderCommand } from '../commands/MoveCommand';
+
+/** Platoon size rules: a platoon is 6 to 12 units. */
+export const PLATOON = { minToLeave: 6, max: 12 } as const;
+
+/** The scout walks alone; workers and builders are civilians. Everyone else fights in a platoon. */
+export function canJoinPlatoon(kind: UnitKind): boolean {
+  return kind !== 'scout' && kind !== 'worker' && kind !== 'builder';
+}
+
+export interface Platoon {
+  readonly id: number;
+  readonly team: Team;
+  commanderId: string;
+  /** Oldest first, so the next commander is always the first member left. */
+  memberIds: string[];
+}
+
+/**
+ * Groups the fighting units into platoons. The first unit made is the commander of the first
+ * platoon and the ones that follow join it, until the player names another commander: that opens a
+ * new platoon, which then takes the new units. A platoon that has left the base takes none; it
+ * receives units again once it is back. Off by default: only the game turns it on, so training and
+ * leagues keep the rules the computer was trained on.
+ */
+export class PlatoonSystem {
+  enabled = false;
+  /** Sides that use platoons. The game gives them to the player only; the computer joins later. */
+  teams = new Set<Team>(['blue', 'red']);
+  private nextId = 1;
+  private readonly platoons = new Map<number, Platoon>();
+  private readonly platoonByUnit = new Map<string, number>();
+  private readonly receiving = new Map<Team, number>();
+
+  constructor(
+    private readonly entities: EntityStore,
+    /** Units that appear without being made at a barracks, such as an allied village's levy. */
+    private readonly isLevy: (unitId: string) => boolean = () => false,
+  ) {}
+
+  /** Called when a barracks finishes a unit. */
+  onProduced(unit: UnitEntity): void {
+    const team = unit.team as Team;
+    if (!this.on(team) || !canJoinPlatoon(unit.kind) || this.isLevy(unit.id)) return;
+    const open = this.receivingPlatoon(team);
+    if (open) this.add(open, unit.id);
+    else this.open(team, [unit.id]);
+  }
+
+  private on(team: Team): boolean {
+    return this.enabled && this.teams.has(team);
+  }
+
+  all(team?: Team): readonly Platoon[] {
+    return [...this.platoons.values()].filter((platoon) => team === undefined || platoon.team === team);
+  }
+
+  get(id: number): Platoon | undefined {
+    return this.platoons.get(id);
+  }
+
+  platoonOf(unitId: string): Platoon | undefined {
+    const id = this.platoonByUnit.get(unitId);
+    return id === undefined ? undefined : this.platoons.get(id);
+  }
+
+  /** Player naming a unit commander: a new platoon opens around it and takes the units made from now on. */
+  setCommander(command: SetCommanderCommand): CommandResult {
+    const unit = this.playerUnit(command.team, command.unitId);
+    if ('accepted' in unit) return unit;
+    const current = this.platoonOf(unit.id);
+    if (current && current.commanderId === unit.id) {
+      this.receiving.set(command.team, current.id);
+      return { accepted: true };
+    }
+    this.open(command.team, [unit.id]);
+    return { accepted: true };
+  }
+
+  /** Player gathering the chosen units into a platoon of their own; the first one is the commander. */
+  form(command: FormPlatoonCommand): CommandResult {
+    if (!this.on(command.team)) return { accepted: false, reason: 'platoons-off' };
+    const ids = [...new Set(command.unitIds)];
+    if (ids.length === 0) return { accepted: false, reason: 'unknown-unit' };
+    if (ids.length > PLATOON.max) return { accepted: false, reason: 'too-many-units' };
+    for (const id of ids) {
+      const unit = this.playerUnit(command.team, id);
+      if ('accepted' in unit) return unit;
+    }
+    this.open(command.team, ids);
+    return { accepted: true };
+  }
+
+  /** Drops the dead and the ones who changed sides, and hands the command on when the commander is gone. */
+  update(): void {
+    if (!this.enabled) return;
+    for (const platoon of [...this.platoons.values()]) {
+      for (const id of [...platoon.memberIds]) {
+        const unit = this.entities.get(id);
+        if (!unit || unit.category !== 'unit' || unit.hp <= 0 || unit.team !== platoon.team) this.remove(platoon, id);
+      }
+    }
+  }
+
+  /** Whether the platoon's commander stands inside the base area. */
+  isAtBase(platoon: Platoon): boolean {
+    const commander = this.entities.get(platoon.commanderId);
+    const base = this.entities.get(`${platoon.team}-base`);
+    if (!commander || !base || base.category !== 'building') return false;
+    return Math.hypot(commander.x - (base.x + (base.width - 1) / 2), commander.y - (base.y + (base.height - 1) / 2))
+      <= BALANCE.construction.maxDistanceFromBase;
+  }
+
+  private receivingPlatoon(team: Team): Platoon | null {
+    const id = this.receiving.get(team);
+    const platoon = id === undefined ? undefined : this.platoons.get(id);
+    if (!platoon || platoon.memberIds.length >= PLATOON.max || !this.isAtBase(platoon)) return null;
+    return platoon;
+  }
+
+  private playerUnit(team: Team, unitId: string): UnitEntity | { accepted: false; reason: 'platoons-off' | 'unknown-unit' | 'wrong-owner' | 'not-platoon-unit' } {
+    if (!this.on(team)) return { accepted: false, reason: 'platoons-off' };
+    const unit = this.entities.get(unitId);
+    if (!unit || unit.category !== 'unit' || unit.hp <= 0) return { accepted: false, reason: 'unknown-unit' };
+    if (unit.team !== team) return { accepted: false, reason: 'wrong-owner' };
+    if (!canJoinPlatoon(unit.kind)) return { accepted: false, reason: 'not-platoon-unit' };
+    return unit;
+  }
+
+  private open(team: Team, unitIds: string[]): Platoon {
+    for (const id of unitIds) {
+      const old = this.platoonOf(id);
+      if (old) this.remove(old, id);
+    }
+    const platoon: Platoon = { id: this.nextId, team, commanderId: unitIds[0], memberIds: [...unitIds] };
+    this.nextId += 1;
+    this.platoons.set(platoon.id, platoon);
+    for (const id of unitIds) this.platoonByUnit.set(id, platoon.id);
+    this.receiving.set(team, platoon.id);
+    return platoon;
+  }
+
+  private add(platoon: Platoon, unitId: string): void {
+    platoon.memberIds.push(unitId);
+    this.platoonByUnit.set(unitId, platoon.id);
+  }
+
+  private remove(platoon: Platoon, unitId: string): void {
+    platoon.memberIds = platoon.memberIds.filter((id) => id !== unitId);
+    if (this.platoonByUnit.get(unitId) === platoon.id) this.platoonByUnit.delete(unitId);
+    if (platoon.memberIds.length === 0) {
+      this.platoons.delete(platoon.id);
+      if (this.receiving.get(platoon.team) === platoon.id) this.receiving.delete(platoon.team);
+    } else if (platoon.commanderId === unitId) {
+      platoon.commanderId = platoon.memberIds[0];
+    }
+  }
+}
