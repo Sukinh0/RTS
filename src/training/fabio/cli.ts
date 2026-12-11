@@ -1,19 +1,37 @@
-import { mkdir, readFile } from 'node:fs/promises';
+import { appendFile, mkdir, readFile } from 'node:fs/promises';
 import { availableParallelism } from 'node:os';
 import { join, resolve } from 'node:path';
 import { BALANCE } from '../../config/balance';
 import { createPool, save, saveOptional } from '../train';
+import { FABIO_ORIGINAL, type FabioTuning } from '../../core/ai/FabioController';
 import { createFabioState, runFabioGeneration, type FabioConfig, type FabioState } from './evolution';
 import { FABIO_GENES } from './genome';
 import type { FabioJob, FabioOutcome } from './match';
+import type { TelemetryRow } from './telemetry';
 import { renderFabioReport } from './report';
 
 interface SavedTraining { balanceVersion: string; genes: string[]; config: FabioConfig; state: FabioState }
 
-/** `npm run train -- --fabio`: Fabio trains against himself. */
-export async function runFabioCli(args: string[], workerScript: string): Promise<void> {
+/**
+ * Reads where a training starts from: a `liga.json` (the current leader of the league)
+ * or a `campea.json` (a champion of an earlier training).
+ */
+export async function readStart(path: string): Promise<{ tuning: FabioTuning; label: string }> {
+  const data = JSON.parse(await readFile(resolve(path), 'utf8')) as {
+    leader?: string; profiles?: Record<string, FabioTuning>; tuning?: FabioTuning;
+  };
+  if (data.leader && data.profiles?.[data.leader]) return { tuning: { ...FABIO_ORIGINAL, ...data.profiles[data.leader] }, label: `líder da liga (${data.leader})` };
+  if (data.tuning) return { tuning: { ...FABIO_ORIGINAL, ...data.tuning }, label: 'campeã de um treino anterior' };
+  throw new Error(`Não entendi o arquivo de partida: ${path}`);
+}
+
+/**
+ * `npm run train -- --fabio` (Fabio against himself) and `--ia02` (the single merged profile,
+ * which starts from `--inicio=<liga.json>` and keeps telemetry and the map table).
+ */
+export async function runFabioCli(args: string[], workerScript: string, name = 'Fabio'): Promise<void> {
   const options = new Map(args.map((arg) => {
-    const match = /^--(hours|generations|out|workers|population|seeds|promotion-seeds|benchmark-seeds|max-seconds|seed|game-copy)=(.+)$/.exec(arg);
+    const match = /^--(hours|generations|out|workers|population|seeds|promotion-seeds|benchmark-seeds|max-seconds|seed|game-copy|inicio|red-weight)=(.+)$/.exec(arg);
     if (!match) throw new Error(`Unknown argument: ${arg}`);
     return [match[1], match[2]];
   }));
@@ -22,6 +40,8 @@ export async function runFabioCli(args: string[], workerScript: string): Promise
     if (!Number.isFinite(value) || value <= 0) throw new RangeError(`--${name} must be a positive number`);
     return value;
   };
+  const redWeight = positive('red-weight', 0.5);
+  if (redWeight >= 1) throw new RangeError('--red-weight must be below 1');
   const hours = positive('hours', 2);
   const generationLimit = positive('generations', 1_000_000);
   const workers = Math.floor(positive('workers', Math.max(1, availableParallelism() - 1)));
@@ -31,6 +51,8 @@ export async function runFabioCli(args: string[], workerScript: string): Promise
   const statePath = join(out, 'estado.json');
   const genes = FABIO_GENES.map((gene) => gene.key as string);
 
+  const startFile = options.get('inicio');
+  const start = startFile ? await readStart(startFile) : null;
   let saved: SavedTraining;
   const existing = await readFile(statePath, 'utf8').catch(() => null);
   if (existing !== null) {
@@ -48,10 +70,11 @@ export async function runFabioCli(args: string[], workerScript: string): Promise
         promotionSeeds: Math.floor(positive('promotion-seeds', 30)),
         benchmarkSeeds: Math.floor(positive('benchmark-seeds', 30)),
         maxSeconds: Math.floor(positive('max-seconds', 1500)),
+        redWeight,
       },
-      state: createFabioState(Math.floor(Number(options.get('seed') ?? Date.now() % 4_294_967_296))),
+      state: createFabioState(Math.floor(Number(options.get('seed') ?? Date.now() % 4_294_967_296)), start?.tuning),
     };
-    console.log('Novo treino: o Fabio contra ele mesmo.');
+    console.log(start ? `Novo treino da ${name}, partindo do ${start.label}.` : `Novo treino: ${name} contra ele mesmo.`);
   }
 
   const started = Date.now();
@@ -66,28 +89,41 @@ export async function runFabioCli(args: string[], workerScript: string): Promise
   console.log(`${workers} partidas em paralelo. Tempo previsto: ${hours} h. Pode fechar quando quiser: o progresso é salvo a cada geração.`);
   console.log(`Relatório: ${join(out, 'relatorio.html')}\n`);
 
+  // One line per match (map, who played, who won), kept between sessions for later study.
+  const telemetryPath = join(out, 'telemetria.jsonl');
+  let pending: TelemetryRow[] = [];
+  const sink = (rows: TelemetryRow[]) => { pending.push(...rows); };
+  const flush = async () => {
+    if (pending.length === 0) return;
+    const text = pending.map((row) => JSON.stringify(row)).join('\n') + '\n';
+    pending = [];
+    await appendFile(telemetryPath, text).catch(() => undefined);
+  };
+
   const persist = async (running: boolean) => {
     const { state } = saved;
     await save(statePath, JSON.stringify(saved));
-    await saveOptional(join(out, 'relatorio.html'), renderFabioReport(state, elapsed(), running));
+    await saveOptional(join(out, 'relatorio.html'), renderFabioReport(state, elapsed(), running, name));
     const champion = JSON.stringify({ version: state.championVersion, generation: state.generation, tuning: state.champion }, null, 2);
     await saveOptional(join(out, 'campea.json'), champion);
     if (gameCopy !== 'none') await saveOptional(resolve(gameCopy), champion);
-    await saveOptional(join(out, 'historico.csv'), ['geracao;partidas;campea;nova_campea;vitorias;derrotas;empates;vitoria_convincente',
+    await saveOptional(join(out, 'historico.csv'), ['geracao;partidas;campea;nova_campea;vitorias;derrotas;empates;vitoria_convincente;antiga_vitorias;antiga_derrotas;antiga_empates',
       ...state.history.map((h) => [h.generation, h.matches, h.championVersion, h.promoted ? 'sim' : 'nao',
-        h.benchmark.wins, h.benchmark.losses, h.benchmark.draws, h.benchmark.winQuality.toFixed(3)].join(';'))].join('\n'));
+        h.benchmark.wins, h.benchmark.losses, h.benchmark.draws, h.benchmark.winQuality.toFixed(3), h.oldAI?.wins ?? '', h.oldAI?.losses ?? '', h.oldAI?.draws ?? ''].join(';'))].join('\n'));
   };
 
   try {
     await persist(true);
     // Time is checked between generations, so the last one may run a few minutes over.
     for (let count = 0; count < generationLimit && elapsed() < hours * 3600; count += 1) {
-      saved.state = await runFabioGeneration(saved.state, saved.config, pool.run);
+      saved.state = await runFabioGeneration(saved.state, saved.config, pool.run, sink);
+      await flush();
       await persist(true);
       const record = saved.state.history.at(-1)!;
       const { wins, losses, draws } = record.benchmark;
       console.log(`\rGeração ${record.generation}: ${saved.state.totalMatches} partidas, ${Math.round(elapsed() / 60)} min. `
-        + `${record.promoted ? 'NOVA CAMPEÃ. ' : ''}Campeã v${record.championVersion} contra o original: ${wins} vitórias, ${losses} derrotas, ${draws} empates.`);
+        + `${record.promoted ? 'NOVA CAMPEÃ. ' : ''}Campeã v${record.championVersion} contra o original: ${wins}/${losses}/${draws}`
+        + (record.oldAI ? `; contra a IA antiga: ${record.oldAI.wins}/${record.oldAI.losses}/${record.oldAI.draws}.` : '.'));
     }
     await persist(false);
     console.log('\nTreino concluído. Abra o relatorio.html para ver o resultado.');

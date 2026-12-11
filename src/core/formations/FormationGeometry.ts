@@ -28,7 +28,7 @@ export interface UnitSlotAssignment {
 }
 
 export function isMilitaryKind(kind: UnitKind): boolean {
-  return kind === 'soldier' || kind === 'shieldbearer' || kind === 'archer' || kind === 'scout';
+  return kind === 'soldier' || kind === 'shieldbearer' || kind === 'archer' || kind === 'scout' || kind === 'knight';
 }
 
 export function getMilitaryRole(kind: UnitKind): MilitaryRole | null {
@@ -38,6 +38,7 @@ export function getMilitaryRole(kind: UnitKind): MilitaryRole | null {
     case 'soldier':
       return 'frontline';
     case 'scout':
+    case 'knight':
       return 'flank';
     case 'archer':
       return 'rear';

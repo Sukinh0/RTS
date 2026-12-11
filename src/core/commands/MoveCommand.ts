@@ -132,6 +132,35 @@ export interface SetStanceCommand {
   stance: Stance;
 }
 
+/** Names a unit commander of a new platoon; the units made from now on join it. */
+export interface SetCommanderCommand {
+  type: 'set-commander';
+  team: Team;
+  unitId: string;
+}
+
+/** Gathers the chosen units (at most 12) into a platoon; the first one is its commander. */
+export interface FormPlatoonCommand {
+  type: 'form-platoon';
+  team: Team;
+  unitIds: string[];
+}
+
+/** Puts a platoon on defence (it holds the ground around the base) or back on attack. */
+export interface SetPlatoonModeCommand {
+  type: 'set-platoon-mode';
+  team: Team;
+  platoonId: number;
+  mode: 'attack' | 'defense';
+}
+
+/** Sends the whole platoon back to the base. Once it is there it takes new units again. */
+export interface RetreatPlatoonCommand {
+  type: 'retreat-platoon';
+  team: Team;
+  platoonId: number;
+}
+
 export type GameCommand =
   | SetSafePointCommand
   | RetreatToSafePointCommand
@@ -149,7 +178,11 @@ export type GameCommand =
   | UngarrisonCommand
   | VillageChoiceCommand
   | VillageUpgradeCommand
-  | HypnotizeCommand;
+  | HypnotizeCommand
+  | SetCommanderCommand
+  | FormPlatoonCommand
+  | SetPlatoonModeCommand
+  | RetreatPlatoonCommand;
 
 export type CommandFailureReason =
   | 'game-over'
@@ -194,7 +227,13 @@ export type CommandFailureReason =
   | 'not-civilian'
   | 'no-safe-point'
   | 'not-hypnotist'
-  | 'target-immune';
+  | 'target-immune'
+  | 'platoons-off'
+  | 'not-platoon-unit'
+  | 'too-many-units'
+  | 'platoon-too-small'
+  | 'platoon-defending'
+  | 'unknown-platoon';
 
 export type CommandResult =
   | { accepted: true }

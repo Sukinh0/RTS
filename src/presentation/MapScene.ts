@@ -6,6 +6,8 @@ import { Simulation } from '../core/game/Simulation';
 import { dispatchGroupMove, dispatchGroupAttackMove } from '../core/commands/dispatchGroupMove';
 import { resolvePlayerDestination, type PlayerDestination } from '../core/commands/landNear';
 import { dispatchGroupAttack } from '../core/commands/dispatchGroupAttack';
+import { canBuildKind, pickBuilder } from '../core/commands/pickBuilder';
+import { canJoinPlatoon, PLATOON } from '../core/systems/PlatoonSystem';
 import type { CommandResult } from '../core/commands/MoveCommand';
 import type { BuildingEntity, BuildingKind, GameEntity, Stance, UnitEntity, UnitKind } from '../core/entities/EntityStore';
 import type { MovementEvent } from '../core/systems/MovementSystem';
@@ -60,7 +62,7 @@ const MAX_ZOOM = 2.5;
 const START_ZOOM = 1.5;
 const UNIT_COLORS: Record<UnitKind, number> = {
   worker: 0xe8bb77, soldier: 0xf27769, archer: 0xa4d96c,
-  shieldbearer: 0xb69ce3, scout: 0x69d7d5, builder: 0xdd8833,
+  shieldbearer: 0xb69ce3, scout: 0x69d7d5, builder: 0xdd8833, knight: 0xe3a14b,
   ambusher: 0x4b4f6b, hypnotist: 0xb06ee8, strategist: 0xf2c14e,
 };
 const COLORS: Record<Terrain, number> = {
@@ -82,10 +84,16 @@ function hasDifferentTerrainNeighbor(getTerrain: (x: number, y: number) => Terra
 }
 const LABELS: Record<string, string> = {
   base: 'Base', worker: 'Operário', builder: 'Construtor', soldier: 'Soldado', shieldbearer: 'Escudeiro',
-  scout: 'Batedor', archer: 'Arqueiro', ambusher: 'Emboscador', hypnotist: 'Hipnotizador', strategist: 'Estrategista', house: 'Casa', barracks: 'Quartel', barricade: 'Barricada',
+  scout: 'Batedor', archer: 'Arqueiro', knight: 'Cavaleiro', ambusher: 'Emboscador', hypnotist: 'Hipnotizador', strategist: 'Estrategista', house: 'Casa', barracks: 'Quartel', barricade: 'Barricada',
   tower: 'Torre de Vigilância', village: 'Vila', goldmine: 'Mina da vila',
 };
 const REJECTION_REASONS: Record<string, string> = {
+  'platoons-off': 'os pelotões não estão ativos',
+  'not-platoon-unit': 'batedor, operário e construtor não entram em pelotão',
+  'too-many-units': 'um pelotão tem no máximo 12 unidades',
+  'platoon-defending': 'o pelotão está em defesa e fica perto da base (volte ao ataque para sair)',
+  'unknown-platoon': 'pelotão não encontrado',
+  'platoon-too-small': `o pelotão precisa de ${PLATOON.minToLeave} unidades para sair da base`,
   'not-hypnotist': 'só o Hipnotizador hipnotiza', 'target-immune': 'Hipnotizadores e Estrategistas não podem ser hipnotizados',
   'upgrade-unavailable': 'esta melhoria não está disponível', 'upgrade-in-progress': 'a vila já está erguendo uma obra',
   'not-archer': 'só arqueiros entram na torre', 'tower-occupied': 'a torre já tem um arqueiro', 'tower-empty': 'a torre está vazia',
@@ -258,7 +266,11 @@ export class MapScene extends Phaser.Scene {
     !this.trainedAI && !this.fabio && !this.trainedFabio && !this.leagueProfile && !new URLSearchParams(window.location.search).has('noai'),
   );
   private readonly map = this.simulation.map;
-  private readonly selection = new SelectionModel(this.simulation.entities, 'blue');
+  private readonly selection = (() => {
+    const model = new SelectionModel(this.simulation.entities, 'blue');
+    model.setPlatoonResolver((id) => this.simulation.platoons.platoonOf(id)?.memberIds ?? null);
+    return model;
+  })();
   private readonly visualFog = new VisualFog(this.map, this.simulation.entities, 'blue');
   private readonly minimap = new Minimap({ map: this.map, entities: this.simulation.entities, fog: this.visualFog, playerTeam: 'blue' });
   private dragStart: { x: number; y: number; worldX: number; worldY: number } | null = null;
@@ -294,7 +306,7 @@ export class MapScene extends Phaser.Scene {
   private contour: ContourLayer | null = null;
   private placementGhostGraphics!: Phaser.GameObjects.Graphics;
   private formationPreviewGraphics!: Phaser.GameObjects.Graphics;
-  private placementMode: { kind: 'house' | 'barracks' | 'barricade' | 'tower'; width: number; height: number } | null = null;
+  private placementMode: { kind: 'house' | 'barracks' | 'barricade' | 'tower'; width: number; height: number; auto?: boolean } | null = null;
   private barricadeDragStart: Point | null = null;
   private barricadeLineCells: Point[] = [];
   private barricadeLastEndCell: Point | null = null;
@@ -410,6 +422,8 @@ export class MapScene extends Phaser.Scene {
       registerRaceVariants(this, race);
       // The game hides still units in forests; training and headless matches keep the old rules.
       this.simulation.forestCover.enabled = true;
+      this.simulation.platoons.enabled = true;
+      this.simulation.platoons.teams = new Set(['blue']);
       this.visualFog.setSightRule((building, radius) => buildingSight(raceOf(this.simulation.races, building.team), radius));
       this.simulation.gameSpeed = 1;
       document.querySelector('#game')?.setAttribute('data-player-race', race ?? 'none');
@@ -572,9 +586,7 @@ export class MapScene extends Phaser.Scene {
         this.barricadeDragStart = [gx, gy];
         this.barricadeLastEndCell = [gx, gy];
         this.barricadeLineCells = computeLineCells([gx, gy], [gx, gy], { width: this.map.width, height: this.map.height });
-        const builder = this.selection.selectedEntities.find(
-          (e): e is UnitEntity => e.category === 'unit' && e.kind === 'builder' && e.team === 'blue',
-        );
+        const builder = this.builderForPlacement('barricade', [gx, gy]);
         this.barricadeLineValidation = builder
           ? this.simulation.construction.validateBuildLine({
               type: 'build-line',
@@ -600,9 +612,7 @@ export class MapScene extends Phaser.Scene {
           const world = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
           const gx = Math.floor(world.x / CELL_SIZE);
           const gy = Math.floor(world.y / CELL_SIZE);
-          const builder = this.selection.selectedEntities.find(
-            (e): e is UnitEntity => e.category === 'unit' && e.kind === 'builder' && e.team === 'blue',
-          );
+          const builder = this.builderForPlacement('barricade', [gx, gy]);
 
           if (this.barricadeDragStart) {
             if (!this.barricadeLastEndCell || this.barricadeLastEndCell[0] !== gx || this.barricadeLastEndCell[1] !== gy) {
@@ -897,6 +907,7 @@ export class MapScene extends Phaser.Scene {
           }
           const destination = landing.destination;
           const results = dispatchGroupAttackMove(this.simulation, 'blue', this.selection.selectedIds, destination, this.selection.formation, landing.requested);
+          this.noticeIfPlatoonBlocked(results);
           const accepted = results.filter((item) => item.result.accepted).length;
           if (accepted > 0) {
             this.soundSystem.play('order');
@@ -928,9 +939,9 @@ export class MapScene extends Phaser.Scene {
       if (this.placementMode) {
         if (this.placementMode.kind === 'barricade') {
           if (pointer.button === 0) {
-            const builder = this.selection.selectedEntities.find(
-              (e): e is UnitEntity => e.category === 'unit' && e.kind === 'builder' && e.team === 'blue',
-            );
+            const lineStart = this.barricadeLineCells[0] ?? [0, 0];
+            const builder = this.builderForPlacement('barricade', lineStart);
+            if (!builder && this.placementMode.auto) this.warnNoBuilder('barricade');
             if (builder && this.barricadeLineCells.length > 0) {
               if (this.barricadeLineValidation?.valid) {
                 const result = this.simulation.issueCommand({
@@ -979,9 +990,10 @@ export class MapScene extends Phaser.Scene {
           const world = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
           const gx = Math.floor(world.x / CELL_SIZE);
           const gy = Math.floor(world.y / CELL_SIZE);
-          const builder = this.selection.selectedEntities.find(
-            (e): e is UnitEntity => e.category === 'unit' && (e.kind === 'builder' || e.kind === 'worker') && e.team === 'blue',
-          );
+          const builder = this.builderForPlacement(this.placementMode.kind, [gx, gy]);
+          if (!builder && this.placementMode.auto) {
+            this.warnNoBuilder(this.placementMode.kind);
+          }
           if (builder) {
             const result = this.simulation.issueCommand({
               type: 'build',
@@ -1022,7 +1034,7 @@ export class MapScene extends Phaser.Scene {
         } else {
           const picked = this.pickAt(world.x, world.y, (entity) => entity.team === 'blue');
           this.selection.selectAt(picked?.x ?? Math.floor(world.x / CELL_SIZE),
-            picked?.y ?? Math.floor(world.y / CELL_SIZE), shift);
+            picked?.y ?? Math.floor(world.y / CELL_SIZE), shift, pointer.event.ctrlKey);
           if (this.debug) this.inspect(pointer);
         }
         this.soundSystem.play('click');
@@ -1060,6 +1072,7 @@ export class MapScene extends Phaser.Scene {
           }
           const results = dispatchGroupAttack(this.simulation, 'blue', attackers, clickedEntity.id,
             { queueOnCooldown: true });
+          this.noticeIfPlatoonBlocked(results);
           const accepted = results.filter((item) => item.result.accepted).length;
           if (accepted > 0) {
             this.soundSystem.play('order');
@@ -1222,6 +1235,7 @@ export class MapScene extends Phaser.Scene {
             type: workType, team: 'blue', unitId, target: destination,
           }) }))
           : dispatchGroupMove(this.simulation, 'blue', this.selection.selectedIds, target, false, this.selection.formation, landing.requested);
+        this.noticeIfPlatoonBlocked(results);
         const accepted = results.filter((item) => item.result.accepted).length;
         if (accepted > 0) {
           this.soundSystem.play('order');
@@ -1449,6 +1463,7 @@ export class MapScene extends Phaser.Scene {
       { id: '#sb-spawn-archer', kind: 'archer' },
       { id: '#sb-spawn-shield', kind: 'shieldbearer' },
       { id: '#sb-spawn-scout', kind: 'scout' },
+      { id: '#sb-spawn-knight', kind: 'knight' },
       { id: '#sb-spawn-builder', kind: 'builder' },
       { id: '#sb-spawn-worker', kind: 'worker' },
       { id: '#sb-spawn-ambusher', kind: 'ambusher' },
@@ -2258,6 +2273,174 @@ export class MapScene extends Phaser.Scene {
   }
 
   /** Where the troops an allied village makes gather after they appear. */
+  /** Who raises a building: the selected builder, or, for an order from the village centre, the closest free one. */
+  private builderForPlacement(kind: 'house' | 'barracks' | 'barricade' | 'tower', at: readonly [number, number]): UnitEntity | null {
+    if (this.placementMode?.auto) return pickBuilder(this.simulation, 'blue', kind, at);
+    return this.selection.selectedEntities.find(
+      (e): e is UnitEntity => e.category === 'unit' && e.team === 'blue' && canBuildKind(e, kind)
+        && (kind === 'barricade' ? e.kind === 'builder' : true),
+    ) ?? null;
+  }
+
+  /** Tells the player, on screen, that the order needs a builder they do not have. */
+  private warnNoBuilder(kind: 'house' | 'barracks' | 'barricade' | 'tower'): void {
+    const needsBuilder = kind === 'barricade' || kind === 'tower';
+    const text = needsBuilder
+      ? `Você precisa de um construtor livre para erguer: ${LABELS[kind]}.`
+      : `Você precisa de um operário ou construtor para erguer: ${LABELS[kind]}.`;
+    const feedback = document.querySelector('#command-feedback');
+    if (feedback) feedback.textContent = text;
+    this.showNotice(text);
+  }
+
+  /** Tells the player, on screen, that the platoon lock turned an order back. */
+  private noticeIfPlatoonBlocked(results: ReadonlyArray<{ unitId: string; result: CommandResult }>): void {
+    if (results.some((item) => !item.result.accepted && item.result.reason === 'platoon-defending')) {
+      this.showNotice(`Pelotão em defesa: fica a até ${PLATOON.defenseRadius} casas da base. Volte ao ataque para sair.`);
+      return;
+    }
+    const blocked = results.find((item) => !item.result.accepted && item.result.reason === 'platoon-too-small');
+    if (!blocked) return;
+    const size = this.simulation.platoons.platoonOf(blocked.unitId)?.memberIds.length ?? 0;
+    this.showNotice(`Pelotão com ${size} ${size === 1 ? 'unidade' : 'unidades'}: são necessárias ${PLATOON.minToLeave} para sair da base.`);
+  }
+
+  /** A short message in the middle of the screen that fades by itself. */
+  private showNotice(text: string): void {
+    const old = document.querySelector('#screen-notice');
+    old?.remove();
+    const el = document.createElement('div');
+    el.id = 'screen-notice';
+    el.setAttribute('role', 'alert');
+    el.textContent = text;
+    Object.assign(el.style, {
+      position: 'fixed', left: '50%', top: '18%', transform: 'translateX(-50%)', zIndex: '50',
+      padding: '10px 18px', background: 'rgba(40,28,16,0.92)', color: '#ffe9b0', border: '2px solid #c89b4a',
+      borderRadius: '6px', font: '600 15px sans-serif', pointerEvents: 'none', transition: 'opacity 0.6s',
+    });
+    document.body.append(el);
+    window.setTimeout(() => { el.style.opacity = '0'; }, 2600);
+    window.setTimeout(() => el.remove(), 3300);
+  }
+
+  /** Building buttons for the base and for villages that are ours: the closest free builder takes the job. */
+  private addCentralBuildControls(actionBar: Element): void {
+    const wrapper = document.createElement('div');
+    wrapper.innerHTML = `
+      <div class="action-bar-header">Construir (o construtor livre mais próximo vai)</div>
+      <button id="btn-central-house" type="button">${actionLabel('blue-house', '⌂', 'Casa')}</button>
+      <button id="btn-central-barracks" type="button">${actionLabel('blue-barracks', '⚔', 'Quartel')}</button>
+      <button id="btn-central-barricade" type="button">${actionLabel('blue-barricade', '▰', 'Barricada')}</button>
+      <button id="btn-central-tower" type="button">${actionLabel('blue-tower', '♜', 'Torre')}</button>
+    `;
+    actionBar.append(...Array.from(wrapper.children));
+    const bind = (id: string, kind: 'house' | 'barracks' | 'barricade' | 'tower', size: number, label: string) => {
+      document.querySelector(id)?.addEventListener('click', () => {
+        this.soundSystem.play('click');
+        this.placementMode = { kind, width: size, height: size, auto: true };
+        const fb = document.querySelector('#command-feedback');
+        if (fb) fb.textContent = `Clique no mapa para posicionar ${label} (${size}×${size}). Botão direito cancela.`;
+      }, { signal: this.domListeners.signal });
+    };
+    bind('#btn-central-house', 'house', 2, 'a Casa');
+    bind('#btn-central-barracks', 'barracks', 3, 'o Quartel');
+    bind('#btn-central-barricade', 'barricade', 1, 'a Barricada');
+    bind('#btn-central-tower', 'tower', 2, 'a Torre de Vigilância');
+  }
+
+  /** The platoon every selected unit belongs to, or null when the selection is not exactly one platoon's. */
+  private selectedPlatoon(units: readonly UnitEntity[]) {
+    const first = units.length > 0 ? this.simulation.platoons.platoonOf(units[0].id) : undefined;
+    return first && units.every((u) => this.simulation.platoons.platoonOf(u.id)?.id === first.id) ? first : null;
+  }
+
+  /** Changes whenever what the platoon panel shows changes, so the panel is drawn again. */
+  private platoonKey(units: readonly UnitEntity[]): string {
+    if (!this.simulation.platoons.enabled) return 'plt-off';
+    const platoon = this.selectedPlatoon(units);
+    const one = units.length === 1 ? units[0].id : '';
+    return platoon ? `plt${platoon.id}:${platoon.memberIds.join('.')}:${platoon.commanderId}:${platoon.mode}:${one}` : `plt-none:${units.map((u) => u.id).join('.')}`;
+  }
+
+  private platoonPanelHtml(units: readonly UnitEntity[]): string {
+    if (!this.simulation.platoons.enabled) return '';
+    const platoons = this.simulation.platoons;
+    const platoon = this.selectedPlatoon(units);
+    const glyph: Partial<Record<UnitKind, string>> = { soldier: '⚔', archer: '➶', shieldbearer: '⛨' };
+    const members = platoon
+      ? platoon.memberIds.flatMap((id) => {
+          const unit = this.simulation.entities.get(id);
+          return unit && unit.category === 'unit' ? [unit] : [];
+        })
+      : [];
+    const header = platoon
+      ? `Pelotão ${platoon.id}${platoon.mode === 'defense' ? ' (defesa)' : ''} · ${platoon.memberIds.length} membros${platoon.memberIds.length < PLATOON.minToLeave ? ` (faltam ${PLATOON.minToLeave - platoon.memberIds.length} para sair da base)` : ''}`
+      : '';
+    const icons = members.map((m) => `<button type="button" class="platoon-member" data-unit="${m.id}" title="Selecionar só este (${LABELS[m.kind]})">${actionLabel(`blue-${m.kind}`, glyph[m.kind] ?? '●', `${m.id === platoon?.commanderId ? '★ ' : ''}${LABELS[m.kind]}`)}</button>`).join('');
+    const eligible = units.filter((u) => canJoinPlatoon(u.kind));
+    const single = units.length === 1 && eligible.length === 1 ? units[0] : null;
+    const commanderButton = single && platoons.platoonOf(single.id)?.commanderId !== single.id
+      ? '<button id="btn-set-commander" type="button" title="Abre um pelotão novo: as próximas unidades vão para ele">★ Definir como comandante</button>' : '';
+    const receiveButton = single && platoons.platoonOf(single.id)?.commanderId === single.id
+      ? '<button id="btn-set-commander" type="button" title="As próximas unidades entram no pelotão dele">★ Receber novas unidades</button>' : '';
+    const formButton = eligible.length >= 2 && eligible.length === units.length
+      ? '<button id="btn-form-platoon" type="button" title="Junta as unidades selecionadas num pelotão novo (até 12)">Formar pelotão</button>' : '';
+    const retreatButton = platoon
+      ? '<button id="btn-platoon-retreat" type="button" title="Todos voltam para a base; lá o pelotão volta a receber unidades novas">↩ Recuar</button>' : '';
+    const modeButton = platoon
+      ? (platoon.mode === 'defense'
+        ? '<button id="btn-platoon-mode" type="button" title="Volta a poder sair da base (a trava de 6 vale)">⚔ Voltar ao ataque</button>'
+        : `<button id="btn-platoon-mode" type="button" title="Fica na área da base (até ${PLATOON.defenseRadius} casas), reage ao que entrar e não persegue para fora">⛨ Definir como defesa</button>`)
+      : '';
+    if (!platoon && !commanderButton && !formButton) return '';
+    return `${header ? `<div class="action-bar-header">${header}</div>` : ''}${icons}${retreatButton}${modeButton}${commanderButton}${receiveButton}${formButton}`;
+  }
+
+  private bindPlatoonControls(units: readonly UnitEntity[]): void {
+    document.querySelectorAll<HTMLElement>('.platoon-member').forEach((el) => {
+      el.addEventListener('click', () => {
+        this.soundSystem.play('click');
+        const id = el.dataset.unit;
+        if (id) this.selection.selectEntity(id);
+        this.refreshSelection();
+      }, { signal: this.domListeners.signal });
+    });
+    const feedback = (text: string) => { const fb = document.querySelector('#command-feedback'); if (fb) fb.textContent = text; };
+    document.querySelector('#btn-set-commander')?.addEventListener('click', () => {
+      this.soundSystem.play('click');
+      const res = this.simulation.issueCommand({ type: 'set-commander', team: 'blue', unitId: units[0].id });
+      feedback(res.accepted ? 'Comandante definido: as próximas unidades entram no pelotão dele.' : `Não foi possível: ${rejection(res.reason)}.`);
+      this.refreshSelection();
+    }, { signal: this.domListeners.signal });
+    document.querySelector('#btn-platoon-retreat')?.addEventListener('click', () => {
+      this.soundSystem.play('click');
+      const platoon = this.selectedPlatoon(units);
+      if (!platoon) return;
+      const res = this.simulation.issueCommand({ type: 'retreat-platoon', team: 'blue', platoonId: platoon.id });
+      if (res.accepted) this.soundSystem.play('order');
+      feedback(res.accepted ? `Pelotão ${platoon.id} recua para a base e volta a receber unidades novas.` : `Não foi possível recuar: ${rejection(res.reason)}.`);
+      this.refreshSelection();
+    }, { signal: this.domListeners.signal });
+    document.querySelector('#btn-platoon-mode')?.addEventListener('click', () => {
+      this.soundSystem.play('click');
+      const platoon = this.selectedPlatoon(units);
+      if (!platoon) return;
+      const mode = platoon.mode === 'defense' ? 'attack' : 'defense';
+      const res = this.simulation.issueCommand({ type: 'set-platoon-mode', team: 'blue', platoonId: platoon.id, mode });
+      feedback(res.accepted
+        ? (mode === 'defense' ? `Pelotão ${platoon.id} em defesa: fica a até ${PLATOON.defenseRadius} casas da base.` : `Pelotão ${platoon.id} volta ao ataque.`)
+        : `Não foi possível: ${rejection(res.reason)}.`);
+      this.refreshSelection();
+    }, { signal: this.domListeners.signal });
+    document.querySelector('#btn-form-platoon')?.addEventListener('click', () => {
+      this.soundSystem.play('click');
+      const res = this.simulation.issueCommand({ type: 'form-platoon', team: 'blue', unitIds: units.map((u) => u.id) });
+      if (res.accepted) this.selection.selectIds(units.map((u) => u.id));
+      feedback(res.accepted ? 'Pelotão formado. Clique num membro para selecioná-lo inteiro.' : `Não foi possível formar o pelotão: ${rejection(res.reason)}.`);
+      this.refreshSelection();
+    }, { signal: this.domListeners.signal });
+  }
+
   private addVillageRallyControls(actionBar: Element, village: BuildingEntity): void {
     const active = this.rallyPlacementMode && this.rallyBuildingId === village.id;
     const wrapper = document.createElement('div');
@@ -2421,6 +2604,9 @@ export class MapScene extends Phaser.Scene {
         if (entity.team === 'blue' && (entity.stance !== 'passive' || (entity.kind !== 'worker' && entity.kind !== 'builder' && entity.kind !== 'scout'))) {
           this.drawStanceIcon(entity.stance, barX - 4, barY + WORLD_VISUAL_METRICS.unitHpBarHeight / 2);
         }
+        if (entity.team === 'blue' && this.simulation.platoons.platoonOf(entity.id)?.mode === 'defense') {
+          this.drawDefenseIcon(barX + barW + 4, barY + WORLD_VISUAL_METRICS.unitHpBarHeight / 2);
+        }
         const taunter = this.simulation.tauntHolding(entity);
         if (taunter && visibleIds.has(taunter.id)) {
           tauntedIds.push(entity.id);
@@ -2557,6 +2743,13 @@ export class MapScene extends Phaser.Scene {
     if (stance === 'alert') graphics.fillStyle(0xffd23f, 1).fillTriangle(x, y - 2.6, x - 2.5, y + 1.8, x + 2.5, y + 1.8);
     else if (stance === 'hold') graphics.fillStyle(0x7cc7ff, 1).fillRect(x - 2, y - 2, 4, 4);
     else graphics.fillStyle(0xd5d9dc, 1).fillRect(x - 2.2, y - 0.7, 4.4, 1.4);
+  }
+
+  /** A small shield beside the life bar of a unit whose platoon is on defence. */
+  private drawDefenseIcon(x: number, y: number): void {
+    const graphics = this.entityGraphics;
+    graphics.fillStyle(0x160f12, 0.9).fillCircle(x, y, 3.6);
+    graphics.fillStyle(0x7cc7ff, 1).fillRect(x - 2, y - 2.2, 4, 2.6).fillTriangle(x - 2, y + 0.4, x + 2, y + 0.4, x, y + 2.6);
   }
 
   /** An orange "!" over a unit that a shieldbearer is forcing to fight it. */
@@ -3258,6 +3451,16 @@ export class MapScene extends Phaser.Scene {
       this.selectionGraphics.lineStyle(2, 0x38bdf8, 0.9).strokeCircle(cx, cy, r);
       this.selectionGraphics.fillStyle(0x38bdf8, 0.35).fillCircle(cx, cy, r * 0.5);
     }
+    const selectedUnits = selected.filter((e): e is UnitEntity => e.category === 'unit' && e.team === 'blue');
+    if (this.selectedPlatoon(selectedUnits)?.mode === 'defense') {
+      const base = this.simulation.entities.get('blue-base');
+      if (base && base.category === 'building') {
+        const cx = (base.x + (base.width - 1) / 2 + 0.5) * CELL_SIZE;
+        const cy = (base.y + (base.height - 1) / 2 + 0.5) * CELL_SIZE;
+        this.selectionGraphics.fillStyle(0x4f9dd8, 0.1).fillCircle(cx, cy, PLATOON.defenseRadius * CELL_SIZE);
+        this.selectionGraphics.lineStyle(2, 0x4f9dd8, 0.8).strokeCircle(cx, cy, PLATOON.defenseRadius * CELL_SIZE);
+      }
+    }
     for (const entity of selected) {
       const position = entity.category === 'unit' ? this.displayPositions.get(entity.id) ?? entity : entity;
       const width = entity.category === 'unit' ? UNIT_VISUALS[entity.kind].visibleWidth : BUILDING_VISUALS[entity.kind].visibleWidth;
@@ -3466,14 +3669,14 @@ export class MapScene extends Phaser.Scene {
           : `${building.kind}:${building.id}:${building.underConstruction ? 'building' : 'ready'}:${rallyKey}:${rallyModeKey}${garrisonKey}`;
       } else if (blueUnits.some((u) => isMilitaryKind(u.kind))) {
         const militaryCount = blueUnits.filter((u) => isMilitaryKind(u.kind)).length;
-        targetMode = `units:${blueUnits.length}:${militaryCount}:${this.attackMoveMode ? 'on' : 'off'}:${this.selection.formation ?? 'none'}:${sharedStance(blueUnits) ?? 'mixed'}`;
+        targetMode = `units:${blueUnits.length}:${militaryCount}:${this.attackMoveMode ? 'on' : 'off'}:${this.selection.formation ?? 'none'}:${sharedStance(blueUnits) ?? 'mixed'}:${this.platoonKey(blueUnits)}`;
       } else if (blueBuilders.length > 0) {
         targetMode = `builder:${blueBuilders[0].id}:${this.safePointPlacementMode ? 'sp' : 'nosp'}:${this.attackMoveMode ? 'on' : 'off'}:${sharedStance(blueUnits) ?? 'mixed'}`;
       } else if (blueWorkers.length > 0) {
         targetMode = `worker:${blueWorkers[0].id}:${this.safePointPlacementMode ? 'sp' : 'nosp'}:${this.attackMoveMode ? 'on' : 'off'}:${sharedStance(blueUnits) ?? 'mixed'}`;
       } else if (blueUnits.length > 0) {
         const militaryCount = blueUnits.filter((u) => isMilitaryKind(u.kind)).length;
-        targetMode = `units:${blueUnits.length}:${militaryCount}:${this.attackMoveMode ? 'on' : 'off'}:${this.selection.formation ?? 'none'}:${sharedStance(blueUnits) ?? 'mixed'}`;
+        targetMode = `units:${blueUnits.length}:${militaryCount}:${this.attackMoveMode ? 'on' : 'off'}:${this.selection.formation ?? 'none'}:${sharedStance(blueUnits) ?? 'mixed'}:${this.platoonKey(blueUnits)}`;
       }
 
       if (actionPanel) actionPanel.hidden = false;
@@ -3550,6 +3753,7 @@ export class MapScene extends Phaser.Scene {
           if (actionPanel) actionPanel.hidden = false;
           actionBar.removeAttribute('hidden');
           actionBar.innerHTML = `
+            ${this.platoonPanelHtml(blueUnits)}
             <button id="btn-attack-move" type="button" class="btn-attack-move ${this.attackMoveMode ? 'active' : ''}">${actionLabel('sword', '⚔', 'Atacar e mover')}</button>
             ${stanceButtons(sharedStance(blueUnits))}
             ${militaryCount >= 2 ? `
@@ -3568,6 +3772,7 @@ export class MapScene extends Phaser.Scene {
             this.toggleAttackMoveMode();
           }, { signal: this.domListeners.signal });
           this.bindStanceButtons();
+          this.bindPlatoonControls(blueUnits);
           if (militaryCount >= 2) {
             document.querySelector('#btn-formation-none')?.addEventListener('click', () => {
               this.soundSystem.play('click');
@@ -3595,8 +3800,9 @@ export class MapScene extends Phaser.Scene {
             bindFormation('#btn-formation-double-rank', 'double-rank', 'Duas Fileiras');
           }
         } else if (targetMode.startsWith('base:')) {
-          actionBar.setAttribute('hidden', '');
+          actionBar.removeAttribute('hidden');
           actionBar.innerHTML = '';
+          this.addCentralBuildControls(actionBar);
         } else if (targetMode.startsWith('house:')) {
           const house = (selected.find((e): e is BuildingEntity => e.category === 'building' && e.kind === 'house' && e.team === 'blue') ?? selected[0]) as BuildingEntity;
           actionBar.removeAttribute('hidden');
@@ -3655,6 +3861,7 @@ export class MapScene extends Phaser.Scene {
               <button id="btn-produce-archer" type="button">${actionLabel('blue-archer', '➶', 'Arqueiro')}</button>
               <button id="btn-produce-shieldbearer" type="button">${actionLabel('blue-shieldbearer', '🛡', 'Escudeiro')}</button>
               <button id="btn-produce-scout" type="button">${actionLabel('blue-scout', '◉', 'Batedor')}</button>
+              <button id="btn-produce-knight" type="button">${actionLabel('blue-knight', '♞', 'Cavaleiro')}</button>
               ${this.uniqueUnitButton()}
               <div class="secondary-actions">
                 <button id="btn-set-rally" type="button" aria-label="Definir ponto de reunião" class="btn-set-rally ${this.rallyPlacementMode && this.rallyBuildingId === barracks.id ? 'active' : ''}">${actionLabel('rally', '⚑', 'Reunião')}</button>
@@ -3676,6 +3883,7 @@ export class MapScene extends Phaser.Scene {
             bindProduce('#btn-produce-archer', 'archer');
             bindProduce('#btn-produce-shieldbearer', 'shieldbearer');
             bindProduce('#btn-produce-scout', 'scout');
+            bindProduce('#btn-produce-knight', 'knight');
             const unique = uniqueUnitOf(this.simulation.races.blue);
             if (unique) bindProduce('#btn-produce-unique', unique);
             document.querySelector('#btn-set-rally')?.addEventListener('click', () => {
@@ -3720,6 +3928,7 @@ export class MapScene extends Phaser.Scene {
               : state?.choice === 'colonize' ? `Vila colonizada: ${colonizeText(offer)}` : 'Vila';
             actionBar.innerHTML = `<div class="action-bar-header">${text}</div>`;
             if (state?.choice === 'ally') this.addVillageRallyControls(actionBar, village);
+            if (state?.choice) this.addCentralBuildControls(actionBar);
             this.addVillageUpgradeControls(actionBar, village.id);
           }
         } else if (targetMode.startsWith('tower:')) {
@@ -3878,6 +4087,7 @@ export class MapScene extends Phaser.Scene {
       'btn-produce-soldier': { kind: 'soldier', description: 'Infantaria de combate corpo a corpo.' },
       'btn-produce-archer': { kind: 'archer', description: 'Ataca à distância com alcance superior.' },
       'btn-produce-shieldbearer': { kind: 'shieldbearer', description: `Unidade resistente e sem ataque: inimigos a até ${BALANCE.units.shieldbearer.tauntRadius} casas são obrigados a mirar nele; reflete ${BALANCE.units.shieldbearer.reflectionPercent}% do dano de atacantes adjacentes.` },
+      'btn-produce-knight': { kind: 'knight', description: `Cavalaria veloz (movimento ${BALANCE.units.knight.movement}), forte contra arqueiros. Perde para o escudeiro, que devolve ${BALANCE.units.shieldbearer.reflectionPercent}% do dano a quem bate de perto.` },
       'btn-produce-scout': { kind: 'scout', description: `Unidade rápida com visão ${BALANCE.units.scout.vision}; detecta batedores furtivos a ${BALANCE.units.scout.stealthDetectionDistance} casas.` },
     };
     const buildingDetails: Record<string, { kind: keyof typeof BALANCE.buildings; description: string }> = {

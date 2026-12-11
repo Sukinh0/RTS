@@ -96,6 +96,11 @@ export const UNIT_VISUALS: Record<UnitKind, UnitVisualDefinition> = {
     guard: { file: 'Warrior_Guard', frames: 6 },
     attack: { file: 'Warrior_Attack2', frames: 4 },
   } },
+  // The pack has no mounted unit, so the knight borrows the Warrior sheets, drawn larger than the soldier.
+  knight: { family: 'Warrior', frameDisplaySize: 46, visibleWidth: 18.5, visibleHeight: 21.5, originY: 0.714, states: {
+    idle: { file: 'Warrior_Idle', frames: 8 }, move: { file: 'Warrior_Run', frames: 6 },
+    attack: { file: 'Warrior_Attack2', frames: 4 }, guard: { file: 'Warrior_Guard', frames: 6 },
+  } },
   // The unique units start from pack sheets and are repainted at load time (unitVariants.ts).
   ambusher: { family: 'Pawn', frameDisplaySize: 41, visibleWidth: 13, visibleHeight: 16.2, originY: 0.703, states: {
     idle: { file: 'Pawn_Idle Knife', frames: 8 }, move: { file: 'Pawn_Run Knife', frames: 6 },
