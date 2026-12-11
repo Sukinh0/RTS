@@ -83,3 +83,37 @@ describe('Fase 2 selection', () => {
     expect(selection.selectedIds).toContain('blue-worker-2');
   });
 });
+
+describe('selecting a platoon', () => {
+  function withPlatoon() {
+    const entities = new EntityStore(new MapGrid(MAP_DEFINITION));
+    const a = entities.spawnUnit('blue', 'soldier', 60, 60);
+    const b = entities.spawnUnit('blue', 'archer', 62, 60);
+    const c = entities.spawnUnit('blue', 'soldier', 64, 60);
+    const selection = new SelectionModel(entities, 'blue');
+    selection.setPlatoonResolver((id) => (id === a.id || id === b.id ? [a.id, b.id] : null));
+    return { selection, a, b, c };
+  }
+
+  it('picks the whole platoon when one member is clicked', () => {
+    const { selection, a, b } = withPlatoon();
+    selection.selectAt(62, 60);
+    expect([...selection.selectedIds].sort()).toEqual([a.id, b.id].sort());
+  });
+
+  it('picks only the unit with Ctrl+click', () => {
+    const { selection, b } = withPlatoon();
+    selection.selectAt(62, 60, false, true);
+    expect(selection.selectedIds).toEqual([b.id]);
+  });
+
+  it('leaves a unit with no platoon alone, and shift-click toggles the whole platoon', () => {
+    const { selection, a, b, c } = withPlatoon();
+    selection.selectAt(64, 60);
+    expect(selection.selectedIds).toEqual([c.id]);
+    selection.selectAt(60, 60, true);
+    expect([...selection.selectedIds].sort()).toEqual([a.id, b.id, c.id].sort());
+    selection.selectAt(60, 60, true);
+    expect(selection.selectedIds).toEqual([c.id]);
+  });
+});

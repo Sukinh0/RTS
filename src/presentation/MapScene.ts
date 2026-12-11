@@ -7,6 +7,7 @@ import { dispatchGroupMove, dispatchGroupAttackMove } from '../core/commands/dis
 import { resolvePlayerDestination, type PlayerDestination } from '../core/commands/landNear';
 import { dispatchGroupAttack } from '../core/commands/dispatchGroupAttack';
 import { canBuildKind, pickBuilder } from '../core/commands/pickBuilder';
+import { canJoinPlatoon, PLATOON } from '../core/systems/PlatoonSystem';
 import type { CommandResult } from '../core/commands/MoveCommand';
 import type { BuildingEntity, BuildingKind, GameEntity, Stance, UnitEntity, UnitKind } from '../core/entities/EntityStore';
 import type { MovementEvent } from '../core/systems/MovementSystem';
@@ -87,6 +88,9 @@ const LABELS: Record<string, string> = {
   tower: 'Torre de Vigilância', village: 'Vila', goldmine: 'Mina da vila',
 };
 const REJECTION_REASONS: Record<string, string> = {
+  'platoons-off': 'os pelotões não estão ativos',
+  'not-platoon-unit': 'batedor, operário e construtor não entram em pelotão',
+  'too-many-units': 'um pelotão tem no máximo 12 unidades',
   'not-hypnotist': 'só o Hipnotizador hipnotiza', 'target-immune': 'Hipnotizadores e Estrategistas não podem ser hipnotizados',
   'upgrade-unavailable': 'esta melhoria não está disponível', 'upgrade-in-progress': 'a vila já está erguendo uma obra',
   'not-archer': 'só arqueiros entram na torre', 'tower-occupied': 'a torre já tem um arqueiro', 'tower-empty': 'a torre está vazia',
@@ -259,7 +263,11 @@ export class MapScene extends Phaser.Scene {
     !this.trainedAI && !this.fabio && !this.trainedFabio && !this.leagueProfile && !new URLSearchParams(window.location.search).has('noai'),
   );
   private readonly map = this.simulation.map;
-  private readonly selection = new SelectionModel(this.simulation.entities, 'blue');
+  private readonly selection = (() => {
+    const model = new SelectionModel(this.simulation.entities, 'blue');
+    model.setPlatoonResolver((id) => this.simulation.platoons.platoonOf(id)?.memberIds ?? null);
+    return model;
+  })();
   private readonly visualFog = new VisualFog(this.map, this.simulation.entities, 'blue');
   private readonly minimap = new Minimap({ map: this.map, entities: this.simulation.entities, fog: this.visualFog, playerTeam: 'blue' });
   private dragStart: { x: number; y: number; worldX: number; worldY: number } | null = null;
@@ -411,6 +419,8 @@ export class MapScene extends Phaser.Scene {
       registerRaceVariants(this, race);
       // The game hides still units in forests; training and headless matches keep the old rules.
       this.simulation.forestCover.enabled = true;
+      this.simulation.platoons.enabled = true;
+      this.simulation.platoons.teams = new Set(['blue']);
       this.visualFog.setSightRule((building, radius) => buildingSight(raceOf(this.simulation.races, building.team), radius));
       this.simulation.gameSpeed = 1;
       document.querySelector('#game')?.setAttribute('data-player-race', race ?? 'none');
@@ -1020,7 +1030,7 @@ export class MapScene extends Phaser.Scene {
         } else {
           const picked = this.pickAt(world.x, world.y, (entity) => entity.team === 'blue');
           this.selection.selectAt(picked?.x ?? Math.floor(world.x / CELL_SIZE),
-            picked?.y ?? Math.floor(world.y / CELL_SIZE), shift);
+            picked?.y ?? Math.floor(world.y / CELL_SIZE), shift, pointer.event.ctrlKey);
           if (this.debug) this.inspect(pointer);
         }
         this.soundSystem.play('click');
@@ -2319,6 +2329,72 @@ export class MapScene extends Phaser.Scene {
     bind('#btn-central-tower', 'tower', 2, 'a Torre de Vigilância');
   }
 
+  /** The platoon every selected unit belongs to, or null when the selection is not exactly one platoon's. */
+  private selectedPlatoon(units: readonly UnitEntity[]) {
+    const first = units.length > 0 ? this.simulation.platoons.platoonOf(units[0].id) : undefined;
+    return first && units.every((u) => this.simulation.platoons.platoonOf(u.id)?.id === first.id) ? first : null;
+  }
+
+  /** Changes whenever what the platoon panel shows changes, so the panel is drawn again. */
+  private platoonKey(units: readonly UnitEntity[]): string {
+    if (!this.simulation.platoons.enabled) return 'plt-off';
+    const platoon = this.selectedPlatoon(units);
+    const one = units.length === 1 ? units[0].id : '';
+    return platoon ? `plt${platoon.id}:${platoon.memberIds.join('.')}:${platoon.commanderId}:${one}` : `plt-none:${units.map((u) => u.id).join('.')}`;
+  }
+
+  private platoonPanelHtml(units: readonly UnitEntity[]): string {
+    if (!this.simulation.platoons.enabled) return '';
+    const platoons = this.simulation.platoons;
+    const platoon = this.selectedPlatoon(units);
+    const glyph: Partial<Record<UnitKind, string>> = { soldier: '⚔', archer: '➶', shieldbearer: '⛨' };
+    const members = platoon
+      ? platoon.memberIds.flatMap((id) => {
+          const unit = this.simulation.entities.get(id);
+          return unit && unit.category === 'unit' ? [unit] : [];
+        })
+      : [];
+    const header = platoon
+      ? `Pelotão ${platoon.id} · ${platoon.memberIds.length} membros${platoon.memberIds.length < PLATOON.minToLeave ? ` (faltam ${PLATOON.minToLeave - platoon.memberIds.length} para sair da base)` : ''}`
+      : '';
+    const icons = members.map((m) => `<button type="button" class="platoon-member" data-unit="${m.id}" title="Selecionar só este (${LABELS[m.kind]})">${actionLabel(`blue-${m.kind}`, glyph[m.kind] ?? '●', `${m.id === platoon?.commanderId ? '★ ' : ''}${LABELS[m.kind]}`)}</button>`).join('');
+    const eligible = units.filter((u) => canJoinPlatoon(u.kind));
+    const single = units.length === 1 && eligible.length === 1 ? units[0] : null;
+    const commanderButton = single && platoons.platoonOf(single.id)?.commanderId !== single.id
+      ? '<button id="btn-set-commander" type="button" title="Abre um pelotão novo: as próximas unidades vão para ele">★ Definir como comandante</button>' : '';
+    const receiveButton = single && platoons.platoonOf(single.id)?.commanderId === single.id
+      ? '<button id="btn-set-commander" type="button" title="As próximas unidades entram no pelotão dele">★ Receber novas unidades</button>' : '';
+    const formButton = eligible.length >= 2 && eligible.length === units.length
+      ? '<button id="btn-form-platoon" type="button" title="Junta as unidades selecionadas num pelotão novo (até 12)">Formar pelotão</button>' : '';
+    if (!platoon && !commanderButton && !formButton) return '';
+    return `${header ? `<div class="action-bar-header">${header}</div>` : ''}${icons}${commanderButton}${receiveButton}${formButton}`;
+  }
+
+  private bindPlatoonControls(units: readonly UnitEntity[]): void {
+    document.querySelectorAll<HTMLElement>('.platoon-member').forEach((el) => {
+      el.addEventListener('click', () => {
+        this.soundSystem.play('click');
+        const id = el.dataset.unit;
+        if (id) this.selection.selectEntity(id);
+        this.refreshSelection();
+      }, { signal: this.domListeners.signal });
+    });
+    const feedback = (text: string) => { const fb = document.querySelector('#command-feedback'); if (fb) fb.textContent = text; };
+    document.querySelector('#btn-set-commander')?.addEventListener('click', () => {
+      this.soundSystem.play('click');
+      const res = this.simulation.issueCommand({ type: 'set-commander', team: 'blue', unitId: units[0].id });
+      feedback(res.accepted ? 'Comandante definido: as próximas unidades entram no pelotão dele.' : `Não foi possível: ${rejection(res.reason)}.`);
+      this.refreshSelection();
+    }, { signal: this.domListeners.signal });
+    document.querySelector('#btn-form-platoon')?.addEventListener('click', () => {
+      this.soundSystem.play('click');
+      const res = this.simulation.issueCommand({ type: 'form-platoon', team: 'blue', unitIds: units.map((u) => u.id) });
+      if (res.accepted) this.selection.selectIds(units.map((u) => u.id));
+      feedback(res.accepted ? 'Pelotão formado. Clique num membro para selecioná-lo inteiro.' : `Não foi possível formar o pelotão: ${rejection(res.reason)}.`);
+      this.refreshSelection();
+    }, { signal: this.domListeners.signal });
+  }
+
   private addVillageRallyControls(actionBar: Element, village: BuildingEntity): void {
     const active = this.rallyPlacementMode && this.rallyBuildingId === village.id;
     const wrapper = document.createElement('div');
@@ -3527,14 +3603,14 @@ export class MapScene extends Phaser.Scene {
           : `${building.kind}:${building.id}:${building.underConstruction ? 'building' : 'ready'}:${rallyKey}:${rallyModeKey}${garrisonKey}`;
       } else if (blueUnits.some((u) => isMilitaryKind(u.kind))) {
         const militaryCount = blueUnits.filter((u) => isMilitaryKind(u.kind)).length;
-        targetMode = `units:${blueUnits.length}:${militaryCount}:${this.attackMoveMode ? 'on' : 'off'}:${this.selection.formation ?? 'none'}:${sharedStance(blueUnits) ?? 'mixed'}`;
+        targetMode = `units:${blueUnits.length}:${militaryCount}:${this.attackMoveMode ? 'on' : 'off'}:${this.selection.formation ?? 'none'}:${sharedStance(blueUnits) ?? 'mixed'}:${this.platoonKey(blueUnits)}`;
       } else if (blueBuilders.length > 0) {
         targetMode = `builder:${blueBuilders[0].id}:${this.safePointPlacementMode ? 'sp' : 'nosp'}:${this.attackMoveMode ? 'on' : 'off'}:${sharedStance(blueUnits) ?? 'mixed'}`;
       } else if (blueWorkers.length > 0) {
         targetMode = `worker:${blueWorkers[0].id}:${this.safePointPlacementMode ? 'sp' : 'nosp'}:${this.attackMoveMode ? 'on' : 'off'}:${sharedStance(blueUnits) ?? 'mixed'}`;
       } else if (blueUnits.length > 0) {
         const militaryCount = blueUnits.filter((u) => isMilitaryKind(u.kind)).length;
-        targetMode = `units:${blueUnits.length}:${militaryCount}:${this.attackMoveMode ? 'on' : 'off'}:${this.selection.formation ?? 'none'}:${sharedStance(blueUnits) ?? 'mixed'}`;
+        targetMode = `units:${blueUnits.length}:${militaryCount}:${this.attackMoveMode ? 'on' : 'off'}:${this.selection.formation ?? 'none'}:${sharedStance(blueUnits) ?? 'mixed'}:${this.platoonKey(blueUnits)}`;
       }
 
       if (actionPanel) actionPanel.hidden = false;
@@ -3611,6 +3687,7 @@ export class MapScene extends Phaser.Scene {
           if (actionPanel) actionPanel.hidden = false;
           actionBar.removeAttribute('hidden');
           actionBar.innerHTML = `
+            ${this.platoonPanelHtml(blueUnits)}
             <button id="btn-attack-move" type="button" class="btn-attack-move ${this.attackMoveMode ? 'active' : ''}">${actionLabel('sword', '⚔', 'Atacar e mover')}</button>
             ${stanceButtons(sharedStance(blueUnits))}
             ${militaryCount >= 2 ? `
@@ -3629,6 +3706,7 @@ export class MapScene extends Phaser.Scene {
             this.toggleAttackMoveMode();
           }, { signal: this.domListeners.signal });
           this.bindStanceButtons();
+          this.bindPlatoonControls(blueUnits);
           if (militaryCount >= 2) {
             document.querySelector('#btn-formation-none')?.addEventListener('click', () => {
               this.soundSystem.play('click');
