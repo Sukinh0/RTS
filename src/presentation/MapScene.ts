@@ -62,7 +62,7 @@ const MAX_ZOOM = 2.5;
 const START_ZOOM = 1.5;
 const UNIT_COLORS: Record<UnitKind, number> = {
   worker: 0xe8bb77, soldier: 0xf27769, archer: 0xa4d96c,
-  shieldbearer: 0xb69ce3, scout: 0x69d7d5, builder: 0xdd8833,
+  shieldbearer: 0xb69ce3, scout: 0x69d7d5, builder: 0xdd8833, knight: 0xe3a14b,
   ambusher: 0x4b4f6b, hypnotist: 0xb06ee8, strategist: 0xf2c14e,
 };
 const COLORS: Record<Terrain, number> = {
@@ -84,7 +84,7 @@ function hasDifferentTerrainNeighbor(getTerrain: (x: number, y: number) => Terra
 }
 const LABELS: Record<string, string> = {
   base: 'Base', worker: 'Operário', builder: 'Construtor', soldier: 'Soldado', shieldbearer: 'Escudeiro',
-  scout: 'Batedor', archer: 'Arqueiro', ambusher: 'Emboscador', hypnotist: 'Hipnotizador', strategist: 'Estrategista', house: 'Casa', barracks: 'Quartel', barricade: 'Barricada',
+  scout: 'Batedor', archer: 'Arqueiro', knight: 'Cavaleiro', ambusher: 'Emboscador', hypnotist: 'Hipnotizador', strategist: 'Estrategista', house: 'Casa', barracks: 'Quartel', barricade: 'Barricada',
   tower: 'Torre de Vigilância', village: 'Vila', goldmine: 'Mina da vila',
 };
 const REJECTION_REASONS: Record<string, string> = {
@@ -1461,6 +1461,7 @@ export class MapScene extends Phaser.Scene {
       { id: '#sb-spawn-archer', kind: 'archer' },
       { id: '#sb-spawn-shield', kind: 'shieldbearer' },
       { id: '#sb-spawn-scout', kind: 'scout' },
+      { id: '#sb-spawn-knight', kind: 'knight' },
       { id: '#sb-spawn-builder', kind: 'builder' },
       { id: '#sb-spawn-worker', kind: 'worker' },
       { id: '#sb-spawn-ambusher', kind: 'ambusher' },
@@ -3807,6 +3808,7 @@ export class MapScene extends Phaser.Scene {
               <button id="btn-produce-archer" type="button">${actionLabel('blue-archer', '➶', 'Arqueiro')}</button>
               <button id="btn-produce-shieldbearer" type="button">${actionLabel('blue-shieldbearer', '🛡', 'Escudeiro')}</button>
               <button id="btn-produce-scout" type="button">${actionLabel('blue-scout', '◉', 'Batedor')}</button>
+              <button id="btn-produce-knight" type="button">${actionLabel('blue-knight', '♞', 'Cavaleiro')}</button>
               ${this.uniqueUnitButton()}
               <div class="secondary-actions">
                 <button id="btn-set-rally" type="button" aria-label="Definir ponto de reunião" class="btn-set-rally ${this.rallyPlacementMode && this.rallyBuildingId === barracks.id ? 'active' : ''}">${actionLabel('rally', '⚑', 'Reunião')}</button>
@@ -3828,6 +3830,7 @@ export class MapScene extends Phaser.Scene {
             bindProduce('#btn-produce-archer', 'archer');
             bindProduce('#btn-produce-shieldbearer', 'shieldbearer');
             bindProduce('#btn-produce-scout', 'scout');
+            bindProduce('#btn-produce-knight', 'knight');
             const unique = uniqueUnitOf(this.simulation.races.blue);
             if (unique) bindProduce('#btn-produce-unique', unique);
             document.querySelector('#btn-set-rally')?.addEventListener('click', () => {
@@ -4031,6 +4034,7 @@ export class MapScene extends Phaser.Scene {
       'btn-produce-soldier': { kind: 'soldier', description: 'Infantaria de combate corpo a corpo.' },
       'btn-produce-archer': { kind: 'archer', description: 'Ataca à distância com alcance superior.' },
       'btn-produce-shieldbearer': { kind: 'shieldbearer', description: `Unidade resistente e sem ataque: inimigos a até ${BALANCE.units.shieldbearer.tauntRadius} casas são obrigados a mirar nele; reflete ${BALANCE.units.shieldbearer.reflectionPercent}% do dano de atacantes adjacentes.` },
+      'btn-produce-knight': { kind: 'knight', description: `Cavalaria veloz (movimento ${BALANCE.units.knight.movement}), forte contra arqueiros. Perde para o escudeiro, que devolve ${BALANCE.units.shieldbearer.reflectionPercent}% do dano a quem bate de perto.` },
       'btn-produce-scout': { kind: 'scout', description: `Unidade rápida com visão ${BALANCE.units.scout.vision}; detecta batedores furtivos a ${BALANCE.units.scout.stealthDetectionDistance} casas.` },
     };
     const buildingDetails: Record<string, { kind: keyof typeof BALANCE.buildings; description: string }> = {
