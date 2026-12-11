@@ -34,7 +34,7 @@ O jogador comanda poucos grupos de 6 a 12 unidades, os **pelotões**, em vez de 
 - **Ctrl+clique** é o atalho para selecionar uma unidade individual.
 
 ### Recuar
-- O painel do pelotão tem o botão **Recuar**: todos voltam para a base, e o pelotão volta a poder receber unidades novas.
+- O painel do pelotão tem o botão **Recuar**: todos voltam para a frente da base. Quando o comandante entra na área da base, o pelotão volta a receber as unidades novas (no lugar do que recebia antes).
 
 ### Pelotão de defesa
 - Todo pelotão tem o botão **Definir como defesa**. Ele segue as mesmas regras de formação (6 a 12, mesmo recebimento de unidades).

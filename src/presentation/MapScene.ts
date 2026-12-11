@@ -2385,13 +2385,15 @@ export class MapScene extends Phaser.Scene {
       ? '<button id="btn-set-commander" type="button" title="As próximas unidades entram no pelotão dele">★ Receber novas unidades</button>' : '';
     const formButton = eligible.length >= 2 && eligible.length === units.length
       ? '<button id="btn-form-platoon" type="button" title="Junta as unidades selecionadas num pelotão novo (até 12)">Formar pelotão</button>' : '';
+    const retreatButton = platoon
+      ? '<button id="btn-platoon-retreat" type="button" title="Todos voltam para a base; lá o pelotão volta a receber unidades novas">↩ Recuar</button>' : '';
     const modeButton = platoon
       ? (platoon.mode === 'defense'
         ? '<button id="btn-platoon-mode" type="button" title="Volta a poder sair da base (a trava de 6 vale)">⚔ Voltar ao ataque</button>'
         : `<button id="btn-platoon-mode" type="button" title="Fica na área da base (até ${PLATOON.defenseRadius} casas), reage ao que entrar e não persegue para fora">⛨ Definir como defesa</button>`)
       : '';
     if (!platoon && !commanderButton && !formButton) return '';
-    return `${header ? `<div class="action-bar-header">${header}</div>` : ''}${icons}${modeButton}${commanderButton}${receiveButton}${formButton}`;
+    return `${header ? `<div class="action-bar-header">${header}</div>` : ''}${icons}${retreatButton}${modeButton}${commanderButton}${receiveButton}${formButton}`;
   }
 
   private bindPlatoonControls(units: readonly UnitEntity[]): void {
@@ -2408,6 +2410,15 @@ export class MapScene extends Phaser.Scene {
       this.soundSystem.play('click');
       const res = this.simulation.issueCommand({ type: 'set-commander', team: 'blue', unitId: units[0].id });
       feedback(res.accepted ? 'Comandante definido: as próximas unidades entram no pelotão dele.' : `Não foi possível: ${rejection(res.reason)}.`);
+      this.refreshSelection();
+    }, { signal: this.domListeners.signal });
+    document.querySelector('#btn-platoon-retreat')?.addEventListener('click', () => {
+      this.soundSystem.play('click');
+      const platoon = this.selectedPlatoon(units);
+      if (!platoon) return;
+      const res = this.simulation.issueCommand({ type: 'retreat-platoon', team: 'blue', platoonId: platoon.id });
+      if (res.accepted) this.soundSystem.play('order');
+      feedback(res.accepted ? `Pelotão ${platoon.id} recua para a base e volta a receber unidades novas.` : `Não foi possível recuar: ${rejection(res.reason)}.`);
       this.refreshSelection();
     }, { signal: this.domListeners.signal });
     document.querySelector('#btn-platoon-mode')?.addEventListener('click', () => {
