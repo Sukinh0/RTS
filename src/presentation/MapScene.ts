@@ -6,6 +6,7 @@ import { Simulation } from '../core/game/Simulation';
 import { dispatchGroupMove, dispatchGroupAttackMove } from '../core/commands/dispatchGroupMove';
 import { resolvePlayerDestination, type PlayerDestination } from '../core/commands/landNear';
 import { dispatchGroupAttack } from '../core/commands/dispatchGroupAttack';
+import { canBuildKind, pickBuilder } from '../core/commands/pickBuilder';
 import type { CommandResult } from '../core/commands/MoveCommand';
 import type { BuildingEntity, BuildingKind, GameEntity, Stance, UnitEntity, UnitKind } from '../core/entities/EntityStore';
 import type { MovementEvent } from '../core/systems/MovementSystem';
@@ -294,7 +295,7 @@ export class MapScene extends Phaser.Scene {
   private contour: ContourLayer | null = null;
   private placementGhostGraphics!: Phaser.GameObjects.Graphics;
   private formationPreviewGraphics!: Phaser.GameObjects.Graphics;
-  private placementMode: { kind: 'house' | 'barracks' | 'barricade' | 'tower'; width: number; height: number } | null = null;
+  private placementMode: { kind: 'house' | 'barracks' | 'barricade' | 'tower'; width: number; height: number; auto?: boolean } | null = null;
   private barricadeDragStart: Point | null = null;
   private barricadeLineCells: Point[] = [];
   private barricadeLastEndCell: Point | null = null;
@@ -572,9 +573,7 @@ export class MapScene extends Phaser.Scene {
         this.barricadeDragStart = [gx, gy];
         this.barricadeLastEndCell = [gx, gy];
         this.barricadeLineCells = computeLineCells([gx, gy], [gx, gy], { width: this.map.width, height: this.map.height });
-        const builder = this.selection.selectedEntities.find(
-          (e): e is UnitEntity => e.category === 'unit' && e.kind === 'builder' && e.team === 'blue',
-        );
+        const builder = this.builderForPlacement('barricade', [gx, gy]);
         this.barricadeLineValidation = builder
           ? this.simulation.construction.validateBuildLine({
               type: 'build-line',
@@ -600,9 +599,7 @@ export class MapScene extends Phaser.Scene {
           const world = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
           const gx = Math.floor(world.x / CELL_SIZE);
           const gy = Math.floor(world.y / CELL_SIZE);
-          const builder = this.selection.selectedEntities.find(
-            (e): e is UnitEntity => e.category === 'unit' && e.kind === 'builder' && e.team === 'blue',
-          );
+          const builder = this.builderForPlacement('barricade', [gx, gy]);
 
           if (this.barricadeDragStart) {
             if (!this.barricadeLastEndCell || this.barricadeLastEndCell[0] !== gx || this.barricadeLastEndCell[1] !== gy) {
@@ -928,9 +925,9 @@ export class MapScene extends Phaser.Scene {
       if (this.placementMode) {
         if (this.placementMode.kind === 'barricade') {
           if (pointer.button === 0) {
-            const builder = this.selection.selectedEntities.find(
-              (e): e is UnitEntity => e.category === 'unit' && e.kind === 'builder' && e.team === 'blue',
-            );
+            const lineStart = this.barricadeLineCells[0] ?? [0, 0];
+            const builder = this.builderForPlacement('barricade', lineStart);
+            if (!builder && this.placementMode.auto) this.warnNoBuilder('barricade');
             if (builder && this.barricadeLineCells.length > 0) {
               if (this.barricadeLineValidation?.valid) {
                 const result = this.simulation.issueCommand({
@@ -979,9 +976,10 @@ export class MapScene extends Phaser.Scene {
           const world = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
           const gx = Math.floor(world.x / CELL_SIZE);
           const gy = Math.floor(world.y / CELL_SIZE);
-          const builder = this.selection.selectedEntities.find(
-            (e): e is UnitEntity => e.category === 'unit' && (e.kind === 'builder' || e.kind === 'worker') && e.team === 'blue',
-          );
+          const builder = this.builderForPlacement(this.placementMode.kind, [gx, gy]);
+          if (!builder && this.placementMode.auto) {
+            this.warnNoBuilder(this.placementMode.kind);
+          }
           if (builder) {
             const result = this.simulation.issueCommand({
               type: 'build',
@@ -2258,6 +2256,69 @@ export class MapScene extends Phaser.Scene {
   }
 
   /** Where the troops an allied village makes gather after they appear. */
+  /** Who raises a building: the selected builder, or, for an order from the village centre, the closest free one. */
+  private builderForPlacement(kind: 'house' | 'barracks' | 'barricade' | 'tower', at: readonly [number, number]): UnitEntity | null {
+    if (this.placementMode?.auto) return pickBuilder(this.simulation, 'blue', kind, at);
+    return this.selection.selectedEntities.find(
+      (e): e is UnitEntity => e.category === 'unit' && e.team === 'blue' && canBuildKind(e, kind)
+        && (kind === 'barricade' ? e.kind === 'builder' : true),
+    ) ?? null;
+  }
+
+  /** Tells the player, on screen, that the order needs a builder they do not have. */
+  private warnNoBuilder(kind: 'house' | 'barracks' | 'barricade' | 'tower'): void {
+    const needsBuilder = kind === 'barricade' || kind === 'tower';
+    const text = needsBuilder
+      ? `Você precisa de um construtor livre para erguer: ${LABELS[kind]}.`
+      : `Você precisa de um operário ou construtor para erguer: ${LABELS[kind]}.`;
+    const feedback = document.querySelector('#command-feedback');
+    if (feedback) feedback.textContent = text;
+    this.showNotice(text);
+  }
+
+  /** A short message in the middle of the screen that fades by itself. */
+  private showNotice(text: string): void {
+    const old = document.querySelector('#screen-notice');
+    old?.remove();
+    const el = document.createElement('div');
+    el.id = 'screen-notice';
+    el.setAttribute('role', 'alert');
+    el.textContent = text;
+    Object.assign(el.style, {
+      position: 'fixed', left: '50%', top: '18%', transform: 'translateX(-50%)', zIndex: '50',
+      padding: '10px 18px', background: 'rgba(40,28,16,0.92)', color: '#ffe9b0', border: '2px solid #c89b4a',
+      borderRadius: '6px', font: '600 15px sans-serif', pointerEvents: 'none', transition: 'opacity 0.6s',
+    });
+    document.body.append(el);
+    window.setTimeout(() => { el.style.opacity = '0'; }, 2600);
+    window.setTimeout(() => el.remove(), 3300);
+  }
+
+  /** Building buttons for the base and for villages that are ours: the closest free builder takes the job. */
+  private addCentralBuildControls(actionBar: Element): void {
+    const wrapper = document.createElement('div');
+    wrapper.innerHTML = `
+      <div class="action-bar-header">Construir (o construtor livre mais próximo vai)</div>
+      <button id="btn-central-house" type="button">${actionLabel('blue-house', '⌂', 'Casa')}</button>
+      <button id="btn-central-barracks" type="button">${actionLabel('blue-barracks', '⚔', 'Quartel')}</button>
+      <button id="btn-central-barricade" type="button">${actionLabel('blue-barricade', '▰', 'Barricada')}</button>
+      <button id="btn-central-tower" type="button">${actionLabel('blue-tower', '♜', 'Torre')}</button>
+    `;
+    actionBar.append(...Array.from(wrapper.children));
+    const bind = (id: string, kind: 'house' | 'barracks' | 'barricade' | 'tower', size: number, label: string) => {
+      document.querySelector(id)?.addEventListener('click', () => {
+        this.soundSystem.play('click');
+        this.placementMode = { kind, width: size, height: size, auto: true };
+        const fb = document.querySelector('#command-feedback');
+        if (fb) fb.textContent = `Clique no mapa para posicionar ${label} (${size}×${size}). Botão direito cancela.`;
+      }, { signal: this.domListeners.signal });
+    };
+    bind('#btn-central-house', 'house', 2, 'a Casa');
+    bind('#btn-central-barracks', 'barracks', 3, 'o Quartel');
+    bind('#btn-central-barricade', 'barricade', 1, 'a Barricada');
+    bind('#btn-central-tower', 'tower', 2, 'a Torre de Vigilância');
+  }
+
   private addVillageRallyControls(actionBar: Element, village: BuildingEntity): void {
     const active = this.rallyPlacementMode && this.rallyBuildingId === village.id;
     const wrapper = document.createElement('div');
@@ -3595,8 +3656,9 @@ export class MapScene extends Phaser.Scene {
             bindFormation('#btn-formation-double-rank', 'double-rank', 'Duas Fileiras');
           }
         } else if (targetMode.startsWith('base:')) {
-          actionBar.setAttribute('hidden', '');
+          actionBar.removeAttribute('hidden');
           actionBar.innerHTML = '';
+          this.addCentralBuildControls(actionBar);
         } else if (targetMode.startsWith('house:')) {
           const house = (selected.find((e): e is BuildingEntity => e.category === 'building' && e.kind === 'house' && e.team === 'blue') ?? selected[0]) as BuildingEntity;
           actionBar.removeAttribute('hidden');
@@ -3720,6 +3782,7 @@ export class MapScene extends Phaser.Scene {
               : state?.choice === 'colonize' ? `Vila colonizada: ${colonizeText(offer)}` : 'Vila';
             actionBar.innerHTML = `<div class="action-bar-header">${text}</div>`;
             if (state?.choice === 'ally') this.addVillageRallyControls(actionBar, village);
+            if (state?.choice) this.addCentralBuildControls(actionBar);
             this.addVillageUpgradeControls(actionBar, village.id);
           }
         } else if (targetMode.startsWith('tower:')) {
