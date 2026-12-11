@@ -213,7 +213,8 @@ export type CommandFailureReason =
   | 'target-immune'
   | 'platoons-off'
   | 'not-platoon-unit'
-  | 'too-many-units';
+  | 'too-many-units'
+  | 'platoon-too-small';
 
 export type CommandResult =
   | { accepted: true }

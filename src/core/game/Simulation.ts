@@ -378,6 +378,16 @@ export class Simulation extends SeededMatch {
   }
 
   private dispatch(command: GameCommand): CommandResult {
+    if ((command.type === 'move' || command.type === 'attack-move')
+      && this.platoons.blocksLeaving(command.team, command.unitId, command.destination)) {
+      return { accepted: false, reason: 'platoon-too-small' };
+    }
+    if (command.type === 'attack') {
+      const target = this.entities.get(command.targetId);
+      if (target && this.platoons.blocksLeaving(command.team, command.unitId, [target.x, target.y])) {
+        return { accepted: false, reason: 'platoon-too-small' };
+      }
+    }
     if (command.type === 'set-commander') return this.platoons.setCommander(command);
     if (command.type === 'form-platoon') return this.platoons.form(command);
     if (command.type === 'set-stance') return this.stances.issue(command);
