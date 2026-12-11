@@ -378,6 +378,17 @@ export class Simulation extends SeededMatch {
   }
 
   private dispatch(command: GameCommand): CommandResult {
+    if (command.type === 'move' || command.type === 'attack-move') {
+      if (this.platoons.defenseBlocks(command.unitId, command.destination[0], command.destination[1])) {
+        return { accepted: false, reason: 'platoon-defending' };
+      }
+    }
+    if (command.type === 'attack') {
+      const target = this.entities.get(command.targetId);
+      if (target && this.platoons.defenseBlocks(command.unitId, target.x, target.y)) {
+        return { accepted: false, reason: 'platoon-defending' };
+      }
+    }
     if ((command.type === 'move' || command.type === 'attack-move')
       && this.platoons.blocksLeaving(command.team, command.unitId, command.destination)) {
       return { accepted: false, reason: 'platoon-too-small' };
@@ -387,6 +398,12 @@ export class Simulation extends SeededMatch {
       if (target && this.platoons.blocksLeaving(command.team, command.unitId, [target.x, target.y])) {
         return { accepted: false, reason: 'platoon-too-small' };
       }
+    }
+    if (command.type === 'set-platoon-mode') {
+      const result = this.platoons.setMode(command);
+      const platoon = this.platoons.get(command.platoonId);
+      if (result.accepted && platoon && command.mode === 'defense') this.sendHome(platoon.team, platoon.memberIds);
+      return result;
     }
     if (command.type === 'set-commander') return this.platoons.setCommander(command);
     if (command.type === 'form-platoon') return this.platoons.form(command);
@@ -630,6 +647,18 @@ export class Simulation extends SeededMatch {
     }
 
     return moveRes;
+  }
+
+  /** Sends the units that are outside the defended ground back to the front of the base. */
+  private sendHome(team: Team, unitIds: readonly string[]): void {
+    const base = this.entities.get(`${team}-base`);
+    if (!base || base.category !== 'building') return;
+    const away = unitIds.filter((id) => {
+      const unit = this.entities.get(id);
+      return unit && !this.platoons.inDefenseArea(team, unit.x, unit.y);
+    });
+    if (away.length === 0) return;
+    dispatchGroupMove(this, team, away, [base.x + Math.floor(base.width / 2), base.y + base.height + 1]);
   }
 
   private tick(): void {

@@ -91,6 +91,8 @@ const REJECTION_REASONS: Record<string, string> = {
   'platoons-off': 'os pelotões não estão ativos',
   'not-platoon-unit': 'batedor, operário e construtor não entram em pelotão',
   'too-many-units': 'um pelotão tem no máximo 12 unidades',
+  'platoon-defending': 'o pelotão está em defesa e fica perto da base (volte ao ataque para sair)',
+  'unknown-platoon': 'pelotão não encontrado',
   'platoon-too-small': `o pelotão precisa de ${PLATOON.minToLeave} unidades para sair da base`,
   'not-hypnotist': 'só o Hipnotizador hipnotiza', 'target-immune': 'Hipnotizadores e Estrategistas não podem ser hipnotizados',
   'upgrade-unavailable': 'esta melhoria não está disponível', 'upgrade-in-progress': 'a vila já está erguendo uma obra',
@@ -2293,6 +2295,10 @@ export class MapScene extends Phaser.Scene {
 
   /** Tells the player, on screen, that the platoon lock turned an order back. */
   private noticeIfPlatoonBlocked(results: ReadonlyArray<{ unitId: string; result: CommandResult }>): void {
+    if (results.some((item) => !item.result.accepted && item.result.reason === 'platoon-defending')) {
+      this.showNotice(`Pelotão em defesa: fica a até ${PLATOON.defenseRadius} casas da base. Volte ao ataque para sair.`);
+      return;
+    }
     const blocked = results.find((item) => !item.result.accepted && item.result.reason === 'platoon-too-small');
     if (!blocked) return;
     const size = this.simulation.platoons.platoonOf(blocked.unitId)?.memberIds.length ?? 0;
@@ -2353,7 +2359,7 @@ export class MapScene extends Phaser.Scene {
     if (!this.simulation.platoons.enabled) return 'plt-off';
     const platoon = this.selectedPlatoon(units);
     const one = units.length === 1 ? units[0].id : '';
-    return platoon ? `plt${platoon.id}:${platoon.memberIds.join('.')}:${platoon.commanderId}:${one}` : `plt-none:${units.map((u) => u.id).join('.')}`;
+    return platoon ? `plt${platoon.id}:${platoon.memberIds.join('.')}:${platoon.commanderId}:${platoon.mode}:${one}` : `plt-none:${units.map((u) => u.id).join('.')}`;
   }
 
   private platoonPanelHtml(units: readonly UnitEntity[]): string {
@@ -2368,7 +2374,7 @@ export class MapScene extends Phaser.Scene {
         })
       : [];
     const header = platoon
-      ? `Pelotão ${platoon.id} · ${platoon.memberIds.length} membros${platoon.memberIds.length < PLATOON.minToLeave ? ` (faltam ${PLATOON.minToLeave - platoon.memberIds.length} para sair da base)` : ''}`
+      ? `Pelotão ${platoon.id}${platoon.mode === 'defense' ? ' (defesa)' : ''} · ${platoon.memberIds.length} membros${platoon.memberIds.length < PLATOON.minToLeave ? ` (faltam ${PLATOON.minToLeave - platoon.memberIds.length} para sair da base)` : ''}`
       : '';
     const icons = members.map((m) => `<button type="button" class="platoon-member" data-unit="${m.id}" title="Selecionar só este (${LABELS[m.kind]})">${actionLabel(`blue-${m.kind}`, glyph[m.kind] ?? '●', `${m.id === platoon?.commanderId ? '★ ' : ''}${LABELS[m.kind]}`)}</button>`).join('');
     const eligible = units.filter((u) => canJoinPlatoon(u.kind));
@@ -2379,8 +2385,13 @@ export class MapScene extends Phaser.Scene {
       ? '<button id="btn-set-commander" type="button" title="As próximas unidades entram no pelotão dele">★ Receber novas unidades</button>' : '';
     const formButton = eligible.length >= 2 && eligible.length === units.length
       ? '<button id="btn-form-platoon" type="button" title="Junta as unidades selecionadas num pelotão novo (até 12)">Formar pelotão</button>' : '';
+    const modeButton = platoon
+      ? (platoon.mode === 'defense'
+        ? '<button id="btn-platoon-mode" type="button" title="Volta a poder sair da base (a trava de 6 vale)">⚔ Voltar ao ataque</button>'
+        : `<button id="btn-platoon-mode" type="button" title="Fica na área da base (até ${PLATOON.defenseRadius} casas), reage ao que entrar e não persegue para fora">⛨ Definir como defesa</button>`)
+      : '';
     if (!platoon && !commanderButton && !formButton) return '';
-    return `${header ? `<div class="action-bar-header">${header}</div>` : ''}${icons}${commanderButton}${receiveButton}${formButton}`;
+    return `${header ? `<div class="action-bar-header">${header}</div>` : ''}${icons}${modeButton}${commanderButton}${receiveButton}${formButton}`;
   }
 
   private bindPlatoonControls(units: readonly UnitEntity[]): void {
@@ -2397,6 +2408,17 @@ export class MapScene extends Phaser.Scene {
       this.soundSystem.play('click');
       const res = this.simulation.issueCommand({ type: 'set-commander', team: 'blue', unitId: units[0].id });
       feedback(res.accepted ? 'Comandante definido: as próximas unidades entram no pelotão dele.' : `Não foi possível: ${rejection(res.reason)}.`);
+      this.refreshSelection();
+    }, { signal: this.domListeners.signal });
+    document.querySelector('#btn-platoon-mode')?.addEventListener('click', () => {
+      this.soundSystem.play('click');
+      const platoon = this.selectedPlatoon(units);
+      if (!platoon) return;
+      const mode = platoon.mode === 'defense' ? 'attack' : 'defense';
+      const res = this.simulation.issueCommand({ type: 'set-platoon-mode', team: 'blue', platoonId: platoon.id, mode });
+      feedback(res.accepted
+        ? (mode === 'defense' ? `Pelotão ${platoon.id} em defesa: fica a até ${PLATOON.defenseRadius} casas da base.` : `Pelotão ${platoon.id} volta ao ataque.`)
+        : `Não foi possível: ${rejection(res.reason)}.`);
       this.refreshSelection();
     }, { signal: this.domListeners.signal });
     document.querySelector('#btn-form-platoon')?.addEventListener('click', () => {
@@ -2571,6 +2593,9 @@ export class MapScene extends Phaser.Scene {
         if (entity.team === 'blue' && (entity.stance !== 'passive' || (entity.kind !== 'worker' && entity.kind !== 'builder' && entity.kind !== 'scout'))) {
           this.drawStanceIcon(entity.stance, barX - 4, barY + WORLD_VISUAL_METRICS.unitHpBarHeight / 2);
         }
+        if (entity.team === 'blue' && this.simulation.platoons.platoonOf(entity.id)?.mode === 'defense') {
+          this.drawDefenseIcon(barX + barW + 4, barY + WORLD_VISUAL_METRICS.unitHpBarHeight / 2);
+        }
         const taunter = this.simulation.tauntHolding(entity);
         if (taunter && visibleIds.has(taunter.id)) {
           tauntedIds.push(entity.id);
@@ -2707,6 +2732,13 @@ export class MapScene extends Phaser.Scene {
     if (stance === 'alert') graphics.fillStyle(0xffd23f, 1).fillTriangle(x, y - 2.6, x - 2.5, y + 1.8, x + 2.5, y + 1.8);
     else if (stance === 'hold') graphics.fillStyle(0x7cc7ff, 1).fillRect(x - 2, y - 2, 4, 4);
     else graphics.fillStyle(0xd5d9dc, 1).fillRect(x - 2.2, y - 0.7, 4.4, 1.4);
+  }
+
+  /** A small shield beside the life bar of a unit whose platoon is on defence. */
+  private drawDefenseIcon(x: number, y: number): void {
+    const graphics = this.entityGraphics;
+    graphics.fillStyle(0x160f12, 0.9).fillCircle(x, y, 3.6);
+    graphics.fillStyle(0x7cc7ff, 1).fillRect(x - 2, y - 2.2, 4, 2.6).fillTriangle(x - 2, y + 0.4, x + 2, y + 0.4, x, y + 2.6);
   }
 
   /** An orange "!" over a unit that a shieldbearer is forcing to fight it. */
@@ -3407,6 +3439,16 @@ export class MapScene extends Phaser.Scene {
       const r = CELL_SIZE * 0.4;
       this.selectionGraphics.lineStyle(2, 0x38bdf8, 0.9).strokeCircle(cx, cy, r);
       this.selectionGraphics.fillStyle(0x38bdf8, 0.35).fillCircle(cx, cy, r * 0.5);
+    }
+    const selectedUnits = selected.filter((e): e is UnitEntity => e.category === 'unit' && e.team === 'blue');
+    if (this.selectedPlatoon(selectedUnits)?.mode === 'defense') {
+      const base = this.simulation.entities.get('blue-base');
+      if (base && base.category === 'building') {
+        const cx = (base.x + (base.width - 1) / 2 + 0.5) * CELL_SIZE;
+        const cy = (base.y + (base.height - 1) / 2 + 0.5) * CELL_SIZE;
+        this.selectionGraphics.fillStyle(0x4f9dd8, 0.1).fillCircle(cx, cy, PLATOON.defenseRadius * CELL_SIZE);
+        this.selectionGraphics.lineStyle(2, 0x4f9dd8, 0.8).strokeCircle(cx, cy, PLATOON.defenseRadius * CELL_SIZE);
+      }
     }
     for (const entity of selected) {
       const position = entity.category === 'unit' ? this.displayPositions.get(entity.id) ?? entity : entity;

@@ -146,6 +146,14 @@ export interface FormPlatoonCommand {
   unitIds: string[];
 }
 
+/** Puts a platoon on defence (it holds the ground around the base) or back on attack. */
+export interface SetPlatoonModeCommand {
+  type: 'set-platoon-mode';
+  team: Team;
+  platoonId: number;
+  mode: 'attack' | 'defense';
+}
+
 export type GameCommand =
   | SetSafePointCommand
   | RetreatToSafePointCommand
@@ -165,7 +173,8 @@ export type GameCommand =
   | VillageUpgradeCommand
   | HypnotizeCommand
   | SetCommanderCommand
-  | FormPlatoonCommand;
+  | FormPlatoonCommand
+  | SetPlatoonModeCommand;
 
 export type CommandFailureReason =
   | 'game-over'
@@ -214,7 +223,9 @@ export type CommandFailureReason =
   | 'platoons-off'
   | 'not-platoon-unit'
   | 'too-many-units'
-  | 'platoon-too-small';
+  | 'platoon-too-small'
+  | 'platoon-defending'
+  | 'unknown-platoon';
 
 export type CommandResult =
   | { accepted: true }

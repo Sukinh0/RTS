@@ -122,7 +122,7 @@ export class StanceSystem {
     if (unit.moveTarget && current?.targetId === target.id
       && combat.distance({ ...unit, x: unit.moveTarget[0], y: unit.moveTarget[1] }, target) <= reach) return;
     const cell = findReachableAttackCell(this.simulation, { ...unit, range: reach }, target, new Set());
-    if (!cell || !this.withinLeash(anchor, cell[0], cell[1])) {
+    if (!cell || !this.withinLeash(anchor, cell[0], cell[1]) || this.simulation.platoons.defenseBlocks(unit.id, cell[0], cell[1])) {
       if (current) this.goBack(unit, current, currentTick);
       return;
     }
@@ -189,7 +189,8 @@ export class StanceSystem {
       .filter((enemy): enemy is UnitEntity => enemy.category === 'unit' && enemy.team !== unit.team && enemy.hp > 0
         && combat.distance(unit, enemy) <= notice && fog.isEntityVisible(unit.team, enemy)
         && (this.isInPlace(unit, enemy)
-          || (mayLeave && Math.hypot(enemy.x - anchor[0], enemy.y - anchor[1]) <= leash)))
+          || (mayLeave && Math.hypot(enemy.x - anchor[0], enemy.y - anchor[1]) <= leash
+            && !this.simulation.platoons.defenseBlocks(unit.id, enemy.x, enemy.y))))
       .sort((a, b) => rank(a) - rank(b) || combat.distance(unit, a) - combat.distance(unit, b)
         || a.hp - b.hp || a.id.localeCompare(b.id))[0] ?? null;
   }
