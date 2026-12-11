@@ -47,7 +47,7 @@ O jogador comanda poucos grupos de 6 a 12 unidades, os **pelotões**, em vez de 
 |---|---|
 | Tamanho mínimo para sair | 6 |
 | Tamanho máximo | 12 |
-| Raio da área da base (trava) | o mesmo raio de construção da base |
+| Raio da área da base (trava) | 30 casas (o raio de construção, 80, cobre quase metade do mapa e esvaziaria a trava) |
 | Raio da área de defesa | 10 blocos da base (Fabio: "sei lá, 10") |
 
 ## IA e treino

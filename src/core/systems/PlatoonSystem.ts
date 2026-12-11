@@ -1,10 +1,17 @@
-import { BALANCE } from '../../config/balance';
 import type { Team } from '../../map/MapGrid';
 import type { EntityStore, UnitEntity, UnitKind } from '../entities/EntityStore';
 import type { CommandResult, FormPlatoonCommand, SetCommanderCommand } from '../commands/MoveCommand';
 
 /** Platoon size rules: a platoon is 6 to 12 units. */
-export const PLATOON = { minToLeave: 6, max: 12 } as const;
+export const PLATOON = {
+  minToLeave: 6,
+  max: 12,
+  /**
+   * The ground around the base that is free to move on in any number. Not the building radius
+   * (80 cells, nearly half the map): the lock would hardly ever bind.
+   */
+  baseAreaRadius: 30,
+} as const;
 
 /** The scout walks alone; workers and builders are civilians. Everyone else fights in a platoon. */
 export function canJoinPlatoon(kind: UnitKind): boolean {
@@ -105,13 +112,30 @@ export class PlatoonSystem {
     }
   }
 
+  /** Whether a cell lies inside the team's base area, the ground that is free to move on in any number. */
+  inBaseArea(team: Team, x: number, y: number): boolean {
+    const base = this.entities.get(`${team}-base`);
+    if (!base || base.category !== 'building') return false;
+    return Math.hypot(x - (base.x + (base.width - 1) / 2), y - (base.y + (base.height - 1) / 2))
+      <= PLATOON.baseAreaRadius;
+  }
+
   /** Whether the platoon's commander stands inside the base area. */
   isAtBase(platoon: Platoon): boolean {
     const commander = this.entities.get(platoon.commanderId);
-    const base = this.entities.get(`${platoon.team}-base`);
-    if (!commander || !base || base.category !== 'building') return false;
-    return Math.hypot(commander.x - (base.x + (base.width - 1) / 2), commander.y - (base.y + (base.height - 1) / 2))
-      <= BALANCE.construction.maxDistanceFromBase;
+    return !!commander && this.inBaseArea(platoon.team, commander.x, commander.y);
+  }
+
+  /**
+   * The lock: a unit inside the base cannot be sent out of it by a platoon with fewer than six.
+   * Once outside, or for a unit with no platoon, nothing is blocked.
+   */
+  blocksLeaving(team: Team, unitId: string, to: readonly [number, number]): boolean {
+    if (!this.on(team)) return false;
+    const platoon = this.platoonOf(unitId);
+    const unit = this.entities.get(unitId);
+    if (!platoon || !unit || platoon.memberIds.length >= PLATOON.minToLeave) return false;
+    return this.inBaseArea(team, unit.x, unit.y) && !this.inBaseArea(team, to[0], to[1]);
   }
 
   private receivingPlatoon(team: Team): Platoon | null {

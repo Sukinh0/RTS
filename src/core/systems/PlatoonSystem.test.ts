@@ -117,3 +117,54 @@ describe('commanders', () => {
       .toEqual({ accepted: false, reason: 'wrong-owner' });
   });
 });
+
+describe('the lock on leaving the base', () => {
+  const tooSmall = { accepted: false, reason: 'platoon-too-small' };
+
+  function outside(base: { x: number; y: number }): [number, number] {
+    return [base.x + 60, base.y];
+  }
+
+  it('turns back a platoon of fewer than six that tries to leave the base', () => {
+    const { simulation, base, make } = game();
+    const units = Array.from({ length: PLATOON.minToLeave - 1 }, () => make());
+    expect(simulation.issueCommand({ type: 'move', team: 'blue', unitId: units[0].id, destination: outside(base) })).toEqual(tooSmall);
+    expect(simulation.issueCommand({ type: 'attack-move', team: 'blue', unitId: units[1].id, destination: outside(base) })).toEqual(tooSmall);
+  });
+
+  it('lets it move freely inside the base area', () => {
+    const { simulation, base, make } = game();
+    const unit = make();
+    const inside: [number, number] = [base.x + 3, base.y + base.height + 4];
+    simulation.map.setTerrain(inside[0], inside[1], 'plain');
+    expect(simulation.issueCommand({ type: 'move', team: 'blue', unitId: unit.id, destination: inside })).not.toEqual(tooSmall);
+  });
+
+  it('lets a platoon of six or more leave', () => {
+    const { simulation, base, make } = game();
+    const units = Array.from({ length: PLATOON.minToLeave }, () => make());
+    expect(simulation.issueCommand({ type: 'move', team: 'blue', unitId: units[0].id, destination: outside(base) })).not.toEqual(tooSmall);
+  });
+
+  it('blocks an attack on a target outside the base too', () => {
+    const { simulation, base, make } = game();
+    const unit = make();
+    const [x, y] = outside(base);
+    const enemy = simulation.entities.spawnUnit('red', 'soldier', x, y);
+    expect(simulation.issueCommand({ type: 'attack', team: 'blue', unitId: unit.id, targetId: enemy.id })).toEqual(tooSmall);
+  });
+
+  it('does not block a unit that is already outside, the scout, or a game with platoons off', () => {
+    const { simulation, platoons, base, make } = game();
+    const unit = make();
+    const scout = make('scout');
+    expect(simulation.issueCommand({ type: 'move', team: 'blue', unitId: scout.id, destination: outside(base) })).not.toEqual(tooSmall);
+    unit.x = base.x + 40;
+    unit.y = base.y;
+    expect(platoons.blocksLeaving('blue', unit.id, [base.x + 80, base.y])).toBe(false);
+    unit.x = base.x + 2;
+    unit.y = base.y + base.height + 2;
+    platoons.enabled = false;
+    expect(platoons.blocksLeaving('blue', unit.id, outside(base))).toBe(false);
+  });
+});

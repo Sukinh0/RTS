@@ -91,6 +91,7 @@ const REJECTION_REASONS: Record<string, string> = {
   'platoons-off': 'os pelotões não estão ativos',
   'not-platoon-unit': 'batedor, operário e construtor não entram em pelotão',
   'too-many-units': 'um pelotão tem no máximo 12 unidades',
+  'platoon-too-small': `o pelotão precisa de ${PLATOON.minToLeave} unidades para sair da base`,
   'not-hypnotist': 'só o Hipnotizador hipnotiza', 'target-immune': 'Hipnotizadores e Estrategistas não podem ser hipnotizados',
   'upgrade-unavailable': 'esta melhoria não está disponível', 'upgrade-in-progress': 'a vila já está erguendo uma obra',
   'not-archer': 'só arqueiros entram na torre', 'tower-occupied': 'a torre já tem um arqueiro', 'tower-empty': 'a torre está vazia',
@@ -904,6 +905,7 @@ export class MapScene extends Phaser.Scene {
           }
           const destination = landing.destination;
           const results = dispatchGroupAttackMove(this.simulation, 'blue', this.selection.selectedIds, destination, this.selection.formation, landing.requested);
+          this.noticeIfPlatoonBlocked(results);
           const accepted = results.filter((item) => item.result.accepted).length;
           if (accepted > 0) {
             this.soundSystem.play('order');
@@ -1068,6 +1070,7 @@ export class MapScene extends Phaser.Scene {
           }
           const results = dispatchGroupAttack(this.simulation, 'blue', attackers, clickedEntity.id,
             { queueOnCooldown: true });
+          this.noticeIfPlatoonBlocked(results);
           const accepted = results.filter((item) => item.result.accepted).length;
           if (accepted > 0) {
             this.soundSystem.play('order');
@@ -1230,6 +1233,7 @@ export class MapScene extends Phaser.Scene {
             type: workType, team: 'blue', unitId, target: destination,
           }) }))
           : dispatchGroupMove(this.simulation, 'blue', this.selection.selectedIds, target, false, this.selection.formation, landing.requested);
+        this.noticeIfPlatoonBlocked(results);
         const accepted = results.filter((item) => item.result.accepted).length;
         if (accepted > 0) {
           this.soundSystem.play('order');
@@ -2284,6 +2288,14 @@ export class MapScene extends Phaser.Scene {
     const feedback = document.querySelector('#command-feedback');
     if (feedback) feedback.textContent = text;
     this.showNotice(text);
+  }
+
+  /** Tells the player, on screen, that the platoon lock turned an order back. */
+  private noticeIfPlatoonBlocked(results: ReadonlyArray<{ unitId: string; result: CommandResult }>): void {
+    const blocked = results.find((item) => !item.result.accepted && item.result.reason === 'platoon-too-small');
+    if (!blocked) return;
+    const size = this.simulation.platoons.platoonOf(blocked.unitId)?.memberIds.length ?? 0;
+    this.showNotice(`Pelotão com ${size} ${size === 1 ? 'unidade' : 'unidades'}: são necessárias ${PLATOON.minToLeave} para sair da base.`);
   }
 
   /** A short message in the middle of the screen that fades by itself. */
