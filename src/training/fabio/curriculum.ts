@@ -1,7 +1,8 @@
 import type { SeededRng } from '../../core/game/SeededRng';
-import { BENCHMARK_SEED } from './evolution';
 import { summarizeSeed, type MapKind } from './mapSummary';
 
+/** Benchmark seeds start here and are never trained on. */
+export const BENCHMARK_SEED = 900_000;
 export const MAP_KINDS: readonly MapKind[] = ['aberto', 'gargalo', 'agua'];
 const kindCache = new Map<number, MapKind>();
 

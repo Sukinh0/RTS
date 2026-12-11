@@ -73,6 +73,18 @@ interface SavedTraining { balanceVersion: string; genes: string[]; config: Train
 
 export async function runCli(args: string[], workerScript: string): Promise<void> {
   if (args.includes('--liga')) return runLeagueCli(args.filter((arg) => arg !== '--liga'), workerScript);
+  if (args.includes('--ia02')) {
+    // The merged profile: starts from the league's leader unless told otherwise.
+    const rest = args.filter((arg) => arg !== '--ia02');
+    const has = (name: string) => rest.some((arg) => arg.startsWith(`--${name}=`));
+    const defaults = [
+      ...(has('out') ? [] : ['--out=treino-resultados/ia-02']),
+      ...(has('game-copy') ? [] : ['--game-copy=public/ia-02.json']),
+      ...(has('inicio') ? [] : ['--inicio=treino-resultados/liga/liga.json']),
+      ...(has('red-weight') ? [] : ['--red-weight=0.6']),
+    ];
+    return runFabioCli([...rest, ...defaults], workerScript, 'IA 0.2');
+  }
   if (args.includes('--fabio')) return runFabioCli(args.filter((arg) => arg !== '--fabio'), workerScript);
   const options = new Map(args.map((arg) => {
     const match = /^--(hours|generations|out|workers|population|seeds|promotion-seeds|benchmark-seeds|max-seconds|seed|game-copy)=(.+)$/.exec(arg);

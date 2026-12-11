@@ -4,13 +4,14 @@
  */
 import { FABIO_ORIGINAL, type FabioTuning } from '../../core/ai/FabioController';
 import { SeededRng } from '../../core/game/SeededRng';
+import { BENCHMARK_SEED, curriculumSeeds } from './curriculum';
 import { decodeFabio, encodeFabio, FABIO_GENES } from './genome';
 import type { FabioJob, FabioOutcome } from './match';
+import { recordMatches, type MapStats, type TelemetrySink } from './telemetry';
 
 const SIDES = ['blue', 'red'] as const;
 const WEAK_SIDE_WEIGHT = 0.3;
-/** Benchmark seeds start here and are never trained on. */
-export const BENCHMARK_SEED = 900_000;
+export { BENCHMARK_SEED };
 
 export interface FabioConfig {
   population: number;
@@ -18,6 +19,8 @@ export interface FabioConfig {
   promotionSeeds: number;
   benchmarkSeeds: number;
   maxSeconds: number;
+  /** How much the red matches count, from 0 to 1 (default 0.5: both colours alike). */
+  redWeight?: number;
 }
 
 export interface FabioTally {
@@ -30,6 +33,8 @@ export interface FabioTally {
 
 export interface FabioRecord {
   generation: number; matches: number; promoted: boolean; championVersion: number; benchmark: FabioTally;
+  /** The champion against the old AI, on the same seeds. */
+  oldAI?: FabioTally;
 }
 
 export interface FabioState {
@@ -44,15 +49,20 @@ export interface FabioState {
   benchmark: FabioTally | null;
   initialBenchmark: FabioTally | null;
   history: FabioRecord[];
+  /** Where the training started from; the report compares the champion with it. */
+  start?: FabioTuning;
+  oldAI?: FabioTally | null;
+  initialOldAI?: FabioTally | null;
+  mapStats?: MapStats;
 }
 
 export type RunFabioMatches = (jobs: FabioJob[]) => Promise<FabioOutcome[]>;
 
-export function createFabioState(seed: number): FabioState {
+export function createFabioState(seed: number, start: Readonly<FabioTuning> = FABIO_ORIGINAL): FabioState {
   return {
-    mean: encodeFabio(FABIO_ORIGINAL), spread: FABIO_GENES.map(() => 0.25), rngSeed: seed >>> 0,
-    generation: 0, totalMatches: 0, champion: { ...FABIO_ORIGINAL }, championVersion: 0,
-    hallOfFame: [], benchmark: null, initialBenchmark: null, history: [],
+    mean: encodeFabio(start), spread: FABIO_GENES.map(() => 0.25), rngSeed: seed >>> 0,
+    generation: 0, totalMatches: 0, champion: { ...start }, championVersion: 0, start: { ...start },
+    hallOfFame: [], benchmark: null, initialBenchmark: null, oldAI: null, initialOldAI: null, mapStats: {}, history: [],
   };
 }
 
@@ -90,37 +100,54 @@ export async function runGroups(run: RunFabioMatches, groups: FabioJob[][]): Pro
   return groups.map((group) => outcomes.slice(offset, offset += group.length));
 }
 
+/** The fixed yardstick: the same seeds against the original Fabio and against the old AI. */
 async function benchmark(strategy: FabioTuning, config: FabioConfig, run: RunFabioMatches) {
   const seeds = Array.from({ length: config.benchmarkSeeds }, (_, i) => BENCHMARK_SEED + i);
-  const outcomes = await run(jobsFor(strategy, FABIO_ORIGINAL, seeds, config.maxSeconds));
-  return { result: tallyFabio(outcomes), matches: outcomes.length };
+  const [original, old] = await runGroups(run, [
+    jobsFor(strategy, FABIO_ORIGINAL, seeds, config.maxSeconds),
+    jobsFor(strategy, FABIO_ORIGINAL, seeds, config.maxSeconds).map((job) => ({ ...job, externalAI: true })),
+  ]);
+  return { result: tallyFabio(original), oldAI: tallyFabio(old), matches: original.length + old.length };
 }
 
 export async function runFabioGeneration(
-  previous: FabioState, config: FabioConfig, run: RunFabioMatches,
+  previous: FabioState, config: FabioConfig, rawRun: RunFabioMatches, sink?: TelemetrySink,
 ): Promise<FabioState> {
   const state: FabioState = structuredClone(previous);
+  state.mapStats ??= {};
   const rng = new SeededRng(state.rngSeed);
   let matches = 0;
-  if (!state.benchmark) {
+  // Labelled matches feed the per-map table and, when asked, the telemetry file.
+  const run: RunFabioMatches = async (jobs) => {
+    const outcomes = await rawRun(jobs);
+    const rows = recordMatches(jobs, outcomes, state.generation + 1, state.mapStats!);
+    if (sink && rows.length) sink(rows);
+    return outcomes;
+  };
+  const tally = (list: readonly FabioOutcome[]) => tallyFabio(list, config.redWeight);
+  if (!state.benchmark || !state.oldAI) {
     const first = await benchmark(state.champion, config, run);
-    state.benchmark = state.initialBenchmark = first.result;
+    state.benchmark = state.initialBenchmark ??= first.result;
+    state.oldAI = state.initialOldAI ??= first.oldAI;
     matches += first.matches;
   }
   const normal = () => Math.sqrt(-2 * Math.log(1 - rng.next())) * Math.cos(2 * Math.PI * rng.next());
-  const freshSeeds = (count: number) => Array.from({ length: count }, () => Math.floor(rng.next() * BENCHMARK_SEED));
+  // Training seeds come in balanced lots of open, bottleneck and water maps.
+  const freshSeeds = (count: number) => curriculumSeeds(rng, count);
   const candidates = Array.from({ length: config.population }, () => state.mean.map(
     (mean, i) => Math.min(1, Math.max(0, mean + normal() * state.spread[i]))));
 
-  const past = state.hallOfFame.length
-    ? state.hallOfFame[Math.floor(rng.next() * state.hallOfFame.length)] : FABIO_ORIGINAL;
+  const pastIndex = state.hallOfFame.length ? Math.floor(rng.next() * state.hallOfFame.length) : -1;
+  const past = pastIndex >= 0 ? state.hallOfFame[pastIndex] : FABIO_ORIGINAL;
   const opponents = [state.champion, FABIO_ORIGINAL, past];
+  const names = ['campea', 'original', pastIndex >= 0 ? `passada${pastIndex + 1}` : 'original'];
   const seeds = opponents.map(() => freshSeeds(config.seedsPerOpponent));
   const groups = await runGroups(run, candidates.map((vector) => opponents.flatMap(
-    (opponent, i) => jobsFor(decodeFabio(vector), opponent, seeds[i], config.maxSeconds))));
+    (opponent, i) => jobsFor(decodeFabio(vector), opponent, seeds[i], config.maxSeconds,
+      { challenger: 'ia02', opponent: names[i] }))));
   matches += groups.reduce((sum, group) => sum + group.length, 0);
 
-  const ranked = candidates.map((vector, i) => ({ vector, score: tallyFabio(groups[i]).score }))
+  const ranked = candidates.map((vector, i) => ({ vector, score: tally(groups[i]).score }))
     .sort((a, b) => b.score - a.score);
   const elites = ranked.slice(0, Math.max(2, Math.round(config.population / 4)));
   const weights = elites.map((_, i) => Math.log(elites.length + 1) - Math.log(i + 1));
@@ -139,18 +166,20 @@ export async function runFabioGeneration(
   const rivals = [FABIO_ORIGINAL, ...state.hallOfFame.slice(-2)];
   const fieldSeeds = proof.slice(0, Math.max(2, Math.ceil(proof.length / rivals.length)));
   const field = (who: FabioTuning) => rivals.flatMap((o) => jobsFor(who, o, fieldSeeds, config.maxSeconds));
-  const [headToHead, challengerField, championField] = await runGroups(run,
-    [jobsFor(challenger, state.champion, proof, config.maxSeconds), field(challenger), field(state.champion)]);
+  const [headToHead, challengerField, championField] = await runGroups(run, [
+    jobsFor(challenger, state.champion, proof, config.maxSeconds, { challenger: 'ia02', opponent: 'campea' }),
+    field(challenger), field(state.champion)]);
   matches += headToHead.length + challengerField.length + championField.length;
-  const duel = tallyFabio(headToHead);
+  const duel = tally(headToHead);
   const promoted = duel.wins > duel.losses * 1.15
-    && tallyFabio(challengerField).score >= tallyFabio(championField).score;
+    && tally(challengerField).score >= tally(championField).score;
   if (promoted) {
     if (state.championVersion > 0) state.hallOfFame = [...state.hallOfFame, state.champion].slice(-12);
     state.champion = challenger;
     state.championVersion += 1;
     const next = await benchmark(challenger, config, run);
     state.benchmark = next.result;
+    state.oldAI = next.oldAI;
     matches += next.matches;
   }
 
@@ -159,7 +188,7 @@ export async function runFabioGeneration(
   state.rngSeed = Math.floor(rng.next() * 4_294_967_296);
   state.history.push({
     generation: state.generation, matches, promoted, championVersion: state.championVersion,
-    benchmark: state.benchmark!,
+    benchmark: state.benchmark!, oldAI: state.oldAI ?? undefined,
   });
   return state;
 }
