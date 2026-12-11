@@ -154,6 +154,13 @@ export interface SetPlatoonModeCommand {
   mode: 'attack' | 'defense';
 }
 
+/** Sends the whole platoon back to the base. Once it is there it takes new units again. */
+export interface RetreatPlatoonCommand {
+  type: 'retreat-platoon';
+  team: Team;
+  platoonId: number;
+}
+
 export type GameCommand =
   | SetSafePointCommand
   | RetreatToSafePointCommand
@@ -174,7 +181,8 @@ export type GameCommand =
   | HypnotizeCommand
   | SetCommanderCommand
   | FormPlatoonCommand
-  | SetPlatoonModeCommand;
+  | SetPlatoonModeCommand
+  | RetreatPlatoonCommand;
 
 export type CommandFailureReason =
   | 'game-over'

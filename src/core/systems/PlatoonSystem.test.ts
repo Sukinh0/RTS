@@ -238,3 +238,46 @@ describe('a platoon on defence', () => {
     expect(guard.x).toBeGreaterThan(base.x + 9);
   });
 });
+
+describe('retreating', () => {
+  it('sends the members home and, once the commander is back, the platoon takes new units again', () => {
+    const { simulation, platoons, base, make } = game();
+    const row = base.y + base.height + 2;
+    for (let x = base.x; x <= base.x + 60; x += 1) {
+      simulation.map.setTerrain(x, row, 'plain');
+      simulation.map.setTerrain(x, base.y + base.height + 1, 'plain');
+    }
+    const a = make();
+    const first = platoons.platoonOf(a.id)!;
+    a.x = base.x + 50;
+    a.y = row;
+    const b = make();
+    const second = platoons.platoonOf(b.id)!;
+    expect(second.id).not.toBe(first.id);
+    expect(simulation.issueCommand({ type: 'retreat-platoon', team: 'blue', platoonId: first.id })).toEqual({ accepted: true });
+    expect(a.moveTarget).not.toBeNull();
+    // Still away: the second platoon keeps taking units.
+    const extra = (dx: number) => {
+      const unit = simulation.entities.spawnUnit('blue', 'soldier', base.x + dx, base.y + base.height + 6);
+      platoons.onProduced(unit);
+      return unit;
+    };
+    for (let dx = 8; dx < 12; dx += 1) simulation.map.setTerrain(base.x + dx, base.y + base.height + 6, 'plain');
+    expect(platoons.platoonOf(extra(8).id)!.id).toBe(second.id);
+    // Back inside the base area.
+    a.x = base.x + 4;
+    a.y = base.y + base.height + 3;
+    simulation.advance(100);
+    expect(platoons.platoonOf(extra(9).id)!.id).toBe(first.id);
+  });
+
+  it('refuses an unknown platoon and one of the other side', () => {
+    const { simulation, platoons, make } = game();
+    const a = make();
+    const platoon = platoons.platoonOf(a.id)!;
+    expect(simulation.issueCommand({ type: 'retreat-platoon', team: 'blue', platoonId: 999 }))
+      .toEqual({ accepted: false, reason: 'unknown-platoon' });
+    expect(simulation.issueCommand({ type: 'retreat-platoon', team: 'red', platoonId: platoon.id }))
+      .toEqual({ accepted: false, reason: 'wrong-owner' });
+  });
+});

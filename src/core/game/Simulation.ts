@@ -399,6 +399,12 @@ export class Simulation extends SeededMatch {
         return { accepted: false, reason: 'platoon-too-small' };
       }
     }
+    if (command.type === 'retreat-platoon') {
+      const result = this.platoons.retreat(command);
+      const platoon = this.platoons.get(command.platoonId);
+      if (result.accepted && platoon) this.sendHome(platoon.team, platoon.memberIds);
+      return result;
+    }
     if (command.type === 'set-platoon-mode') {
       const result = this.platoons.setMode(command);
       const platoon = this.platoons.get(command.platoonId);

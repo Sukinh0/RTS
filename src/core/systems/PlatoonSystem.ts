@@ -1,6 +1,6 @@
 import type { Team } from '../../map/MapGrid';
 import type { EntityStore, UnitEntity, UnitKind } from '../entities/EntityStore';
-import type { CommandResult, FormPlatoonCommand, SetCommanderCommand, SetPlatoonModeCommand } from '../commands/MoveCommand';
+import type { CommandResult, FormPlatoonCommand, RetreatPlatoonCommand, SetCommanderCommand, SetPlatoonModeCommand } from '../commands/MoveCommand';
 
 /** Platoon size rules: a platoon is 6 to 12 units. */
 export const PLATOON = {
@@ -44,6 +44,8 @@ export class PlatoonSystem {
   private readonly platoons = new Map<number, Platoon>();
   private readonly platoonByUnit = new Map<string, number>();
   private readonly receiving = new Map<Team, number>();
+  /** Platoons on their way back: each takes new units again once its commander is inside the base area. */
+  private readonly retreating = new Set<number>();
 
   constructor(
     private readonly entities: EntityStore,
@@ -113,6 +115,14 @@ export class PlatoonSystem {
         if (!unit || unit.category !== 'unit' || unit.hp <= 0 || unit.team !== platoon.team) this.remove(platoon, id);
       }
     }
+    for (const id of [...this.retreating]) {
+      const platoon = this.platoons.get(id);
+      if (!platoon) this.retreating.delete(id);
+      else if (this.isAtBase(platoon)) {
+        this.retreating.delete(id);
+        if (platoon.memberIds.length < PLATOON.max) this.receiving.set(platoon.team, platoon.id);
+      }
+    }
   }
 
   /** Whether a cell lies inside the team's base area, the ground that is free to move on in any number. */
@@ -130,6 +140,17 @@ export class PlatoonSystem {
     if (!platoon) return { accepted: false, reason: 'unknown-platoon' };
     if (platoon.team !== command.team) return { accepted: false, reason: 'wrong-owner' };
     platoon.mode = command.mode;
+    return { accepted: true };
+  }
+
+  /** Player calling a platoon back. The caller then walks the members home. */
+  retreat(command: RetreatPlatoonCommand): CommandResult {
+    if (!this.on(command.team)) return { accepted: false, reason: 'platoons-off' };
+    const platoon = this.platoons.get(command.platoonId);
+    if (!platoon) return { accepted: false, reason: 'unknown-platoon' };
+    if (platoon.team !== command.team) return { accepted: false, reason: 'wrong-owner' };
+    if (this.isAtBase(platoon)) this.receiving.set(platoon.team, platoon.id);
+    else this.retreating.add(platoon.id);
     return { accepted: true };
   }
 
@@ -203,6 +224,7 @@ export class PlatoonSystem {
     if (this.platoonByUnit.get(unitId) === platoon.id) this.platoonByUnit.delete(unitId);
     if (platoon.memberIds.length === 0) {
       this.platoons.delete(platoon.id);
+      this.retreating.delete(platoon.id);
       if (this.receiving.get(platoon.team) === platoon.id) this.receiving.delete(platoon.team);
     } else if (platoon.commanderId === unitId) {
       platoon.commanderId = platoon.memberIds[0];
