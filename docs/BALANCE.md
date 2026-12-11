@@ -11,6 +11,7 @@ Todos os valores devem vir de `config/balance.v1.json`. Não espalhar números m
 | Escudeiro | 25 | Reflexão 80% | 1 | 3 | 2 | 3s | 150 | 0 |
 | Batedor | 8 | — | — | 8 | 6 | 5s | 200 | 0 |
 | Arqueiro | 10 | 8 | 4 | 6 | 3 | 4s | 180 | 0 |
+| Cavaleiro | 20 | 6 | 1 | 5 | 6 | 3s | 200 | 0 |
 
 O cooldown de **movimento** é de 1s para todas as unidades. A coluna Cooldown indica o intervalo de **ataque** ou ação especial; o arqueiro continua com ataque de 4s, dano 8 e alcance 4. Movimento e ataque usam a mesma disponibilidade de ação, com a duração definida pela última ação executada.
 
@@ -33,6 +34,7 @@ A Base revela 40 casas; Casa e Quartel revelam 30 casas, medidos até a borda da
 | Escudeiro | 7s |
 | Batedor | 6s |
 | Arqueiro | 7s |
+| Cavaleiro | 8s |
 
 ## Economia
 - Operário parado: não gera ouro (a mina é a única fonte dos operários).

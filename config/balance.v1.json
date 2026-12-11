@@ -139,6 +139,18 @@
       "wood": 0,
       "productionSeconds": 8
     },
+    "knight": {
+      "hp": 20,
+      "damage": 6,
+      "range": 1,
+      "vision": 5,
+      "movement": 6,
+      "movementCooldownSeconds": 1,
+      "cooldownSeconds": 3,
+      "coins": 200,
+      "wood": 0,
+      "productionSeconds": 8
+    },
     "archer": {
       "hp": 10,
       "damage": 8,

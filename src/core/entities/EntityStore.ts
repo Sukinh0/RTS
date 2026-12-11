@@ -19,7 +19,7 @@ interface EntityBase {
 export type Stance = 'alert' | 'hold' | 'passive';
 
 export const defaultStance = (kind: UnitKind): Stance =>
-  kind === 'soldier' || kind === 'archer' || kind === 'shieldbearer' ? 'alert'
+  kind === 'soldier' || kind === 'archer' || kind === 'shieldbearer' || kind === 'knight' ? 'alert'
     // The ambusher waits where it hides, and strikes whoever comes into reach.
     : kind === 'ambusher' ? 'hold' : 'passive';
 

@@ -185,7 +185,7 @@ export class ProductionSystem {
     if (building.kind === 'house') {
       if (command.unitKind !== 'worker' && command.unitKind !== 'builder') return { accepted: false, reason: 'invalid-unit-kind' };
     } else if (building.kind === 'barracks') {
-      if (!['soldier', 'archer', 'shieldbearer', 'scout'].includes(command.unitKind)
+      if (!['soldier', 'archer', 'shieldbearer', 'scout', 'knight'].includes(command.unitKind)
         && command.unitKind !== this.uniqueUnit(command.team)) {
         return { accepted: false, reason: 'invalid-unit-kind' };
       }
