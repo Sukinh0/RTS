@@ -22,16 +22,22 @@ function row(label: string, t: FabioTally | null): string {
   return `<tr><td>${label}</td><td>${t.wins} / ${t.losses} / ${t.draws}</td><td>${t.winsBlue} / ${t.winsRed}</td><td>${percent(t.winQuality)}</td></tr>`;
 }
 
-export function renderFabioReport(state: FabioState, elapsedSeconds: number, running: boolean): string {
+function maps(state: FabioState): string {
+  const rows = Object.entries(state.mapStats ?? {}).flatMap(([who, table]) => Object.entries(table).map(([kind, t]) => t.games === 0 ? '' :
+    `<tr><td>${who}</td><td>${kind}</td><td>${t.games}</td><td>${percent(t.wins / t.games)}</td><td>${percent(t.draws / t.games)}</td></tr>`)).join('');
+  return rows ? `<h2>Por tipo de mapa (partidas de treino)</h2><table><tr><th>Quem</th><th>Mapa</th><th>Partidas</th><th>Vitórias</th><th>Empates</th></tr>${rows}</table>` : '';
+}
+
+export function renderFabioReport(state: FabioState, elapsedSeconds: number, running: boolean, name = 'Fabio'): string {
   const genes = FABIO_GENES.map((gene) => {
     const now = state.champion[gene.key];
-    const before = FABIO_ORIGINAL[gene.key];
+    const before = (state.start ?? FABIO_ORIGINAL)[gene.key];
     return `<tr${now === before ? '' : ' class="changed"'}><td>${gene.label}</td><td>${before}</td><td>${now}</td></tr>`;
   }).join('');
   return `<!doctype html><html lang="pt-BR"><meta charset="utf-8">${running ? '<meta http-equiv="refresh" content="20">' : ''}
-<title>Treino do Fabio</title><style>body{font:15px system-ui,sans-serif;max-width:820px;margin:24px auto;padding:0 12px}table{border-collapse:collapse;width:100%;margin:8px 0 24px}td,th{border:1px solid #ddd;padding:5px 8px;text-align:left}.changed{background:#fff7e6}svg{width:100%}</style>
-<h1>Treino do Fabio (Fabio contra Fabio)</h1><p>${running ? 'Treinando (a página se atualiza sozinha).' : 'Treino parado.'} Geração <b>${state.generation}</b> · <b>${state.totalMatches}</b> partidas · nova campeã <b>${state.championVersion}</b> vez(es) · ${Math.round(elapsedSeconds / 60)} min nesta sessão.</p>
+<title>Treino da ${name}</title><style>body{font:15px system-ui,sans-serif;max-width:820px;margin:24px auto;padding:0 12px}table{border-collapse:collapse;width:100%;margin:8px 0 24px}td,th{border:1px solid #ddd;padding:5px 8px;text-align:left}.changed{background:#fff7e6}svg{width:100%}</style>
+<h1>Treino da ${name}</h1><p>${running ? 'Treinando (a página se atualiza sozinha).' : 'Treino parado.'} Geração <b>${state.generation}</b> · <b>${state.totalMatches}</b> partidas · nova campeã <b>${state.championVersion}</b> vez(es) · ${Math.round(elapsedSeconds / 60)} min nesta sessão.</p>
 <h2>A campeã contra o Fabio original</h2><p>Sempre nas mesmas partidas, que o treino nunca usa.</p>${chart(state)}
-<table><tr><th>Contra o original</th><th>V / D / E</th><th>Vitórias azul / vermelho</th><th>Vitória convincente</th></tr>${row('Ponto de partida (original contra ele mesmo)', state.initialBenchmark)}${row('Campeã atual', state.benchmark)}</table>
+<table><tr><th>Régua fixa</th><th>V / D / E</th><th>Vitórias azul / vermelho</th><th>Vitória convincente</th></tr>${row('Ponto de partida contra o Fabio original', state.initialBenchmark)}${row('Campeã atual contra o Fabio original', state.benchmark)}${row('Ponto de partida contra a IA antiga', state.initialOldAI ?? null)}${row('Campeã atual contra a IA antiga', state.oldAI ?? null)}</table>${maps(state)}
 <h2>O que mudou no jeito de jogar</h2><table><tr><th>Decisão</th><th>Original</th><th>Campeã</th></tr>${genes}</table></html>`;
 }

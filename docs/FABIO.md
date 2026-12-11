@@ -133,3 +133,18 @@ Resultado: primeiro ouro em média 80 s (era 92 s) e p90 de 137 a 187 s (era 157
 A checagem do CI joga 20 partidas da IA antiga contra ela mesma no mapa sorteado (semente 123). Ela exigia combate em todas as partidas e pelo menos 15 ataques à base. Desde a PR #19 (bases sorteadas por semente, 01/12) isso deixou de ser verdade: com o mapa novo a IA antiga demora a achar o inimigo e termina muitas partidas em empate. A busca de inimigo (#24) trouxe a medida de 1 para 12–14 ataques à base e de 19 para 13 empates, mas não até 15.
 
 Como a IA antiga hoje é só a régua do treino, e não o adversário que queremos fortalecer, o piso foi ajustado: combate em pelo menos 17 de 20 partidas (3 de folga) e 10 ataques à base, mantendo as vitórias dos dois lados. Medido na `feat/ia-treino` de 08/12: 18 combates, 12 ataques à base, 4 vitórias azuis, 3 vermelhas e 13 empates. Melhorar a IA antiga mudaria a régua fixa e quebraria a comparação com o histórico das ligas, então não foi feito.
+
+
+## IA 0.2 (perfil único)
+
+`npm run train -- --ia02` (`tools/treino/TREINAR_IA02.bat`). Os quatro perfis da liga viram um só: o treino parte do **líder atual da liga** (`resultados-liga\liga.json`; hoje o Economista, que tem a melhor régua) e evolui como o treino "Fabio solo" (população amostrada, promoção por duelo contra a campeã mais o campo), com o que a liga ganhou:
+
+- sementes do currículo (mapas abertos, gargalos e água em lotes equilibrados);
+- oponentes: campeã atual, Fabio original e uma campeã passada do Hall da Fama;
+- telemetria em `telemetria.jsonl` e tabela por tipo de mapa no relatório;
+- régua fixa em sementes que o treino nunca usa, contra o Fabio original **e** contra a IA antiga (mesma régua da liga, sem raças, para comparar com o histórico);
+- peso do lado vermelho 0,6 (`--red-weight`).
+
+Resultados vão para `resultados-ia-02` (estado, `campea.json`, `historico.csv`, `relatorio.html`, telemetria); a liga antiga não é tocada. `--inicio=<arquivo>` aceita um `liga.json` ou um `campea.json`. A campeã é copiada para `public/ia-02.json`; ainda não é carregada pelo jogo.
+
+Ainda não entram: raças (o controlador não usa unidade única, habilidades, colonizar/aliar nem melhorias de vila), o Muralha (deixado de lado) e o estilo de jogo gravado do Fabio.

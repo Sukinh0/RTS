@@ -7,8 +7,8 @@
 import type { FabioTuning } from '../../core/ai/FabioController';
 import { SeededRng } from '../../core/game/SeededRng';
 import { BENCHMARK_SEED, jobsFor, runGroups, tallyFabio, type FabioTally, type RunFabioMatches } from './evolution';
-import { curriculumSeeds, MAP_KINDS } from './curriculum';
-import type { MapKind } from './mapSummary';
+import { curriculumSeeds } from './curriculum';
+import { recordMatches, type KindTally, type MapStats, type TelemetryRow, type TelemetrySink } from './telemetry';
 import type { FabioOutcome } from './match';
 import { decodeFabio, encodeFabio, FABIO_GENES } from './genome';
 import { blendWeights, points, qualityOf } from './score';
@@ -49,18 +49,7 @@ export function scoredFor(profile: Profile, outcomes: readonly FabioOutcome[], b
 /** A frozen leader of the past, kept to make sure the league does not forget how to beat it. */
 export interface HallEntry { id: ProfileId; generation: number; tuning: FabioTuning }
 export const HALL_SIZE = 6;
-export interface KindTally { games: number; wins: number; losses: number; draws: number }
-/** How each profile did, as the challenger, on each kind of map. */
-export type MapStats = Record<string, Record<MapKind, KindTally>>;
-
-/** One line of the telemetry file: the map, who played and who won. */
-export interface TelemetryRow {
-  time: string; generation: number; seed: number; side: string; challenger: string; opponent: string;
-  winner: string | null; seconds: number; quality: number;
-  mapKind: MapKind; waterRatio: number; narrowest: number; villages: number; baseDistance: number;
-  collected: number; workersLost: number; troopsLost: number; buildingsLost: number;
-}
-export type TelemetrySink = (rows: TelemetryRow[]) => void;
+export type { KindTally, MapStats, TelemetryRow, TelemetrySink };
 
 export interface Contender {
   tuning: FabioTuning;
@@ -147,25 +136,7 @@ export async function runLeagueGeneration(
   // Every labelled match feeds the per-map table and, when asked, the telemetry file.
   const run: RunFabioMatches = async (jobs) => {
     const outcomes = await rawRun(jobs);
-    const rows: TelemetryRow[] = [];
-    jobs.forEach((job, i) => {
-      const outcome = outcomes[i];
-      const t = outcome?.telemetry;
-      if (!job.labels || !t) return;
-      const table = (state.mapStats![job.labels.challenger] ??= Object.fromEntries(
-        MAP_KINDS.map((kind) => [kind, { games: 0, wins: 0, losses: 0, draws: 0 }])) as Record<MapKind, KindTally>);
-      const tally = table[t.map.kind];
-      tally.games += 1;
-      if (outcome.result === 'win') tally.wins += 1; else if (outcome.result === 'loss') tally.losses += 1; else tally.draws += 1;
-      rows.push({
-        time: new Date().toISOString(), generation: state.generation + 1, seed: t.seed, side: job.side,
-        challenger: job.labels.challenger, opponent: job.labels.opponent,
-        winner: outcome.result === 'win' ? job.labels.challenger : outcome.result === 'loss' ? job.labels.opponent : null,
-        seconds: outcome.seconds, quality: outcome.quality, mapKind: t.map.kind, waterRatio: t.map.waterRatio,
-        narrowest: t.map.narrowest, villages: t.map.villages, baseDistance: t.map.baseDistance,
-        collected: t.collected, workersLost: t.workersLost, troopsLost: t.troopsLost, buildingsLost: t.buildingsLost,
-      });
-    });
+    const rows = recordMatches(jobs, outcomes, state.generation + 1, state.mapStats!);
     if (sink && rows.length) sink(rows);
     return outcomes;
   };
