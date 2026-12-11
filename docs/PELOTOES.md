@@ -41,6 +41,9 @@ O jogador comanda poucos grupos de 6 a 12 unidades, os **pelotões**, em vez de 
 - Em defesa, o pelotão fica dentro de um raio ao redor da base. **Não sai dele, não persegue além dele.** Reage ao que entrar na área.
 - Tem uma **marca visual** (escudo ou quadrado) sobre o pelotão, para o jogador saber que é de defesa.
 - Para atacar, o jogador tira a função de defesa; aí a trava de 6 volta a valer para sair.
+- Ao definir a defesa, os membros que estiverem fora da área voltam sozinhos para a frente da base.
+- Ordens para fora da área (mover, atacar e mover, atacar alvo fora) são barradas com aviso. A reação automática da postura Alerta também não sai da área nem escolhe alvo fora dela.
+- **Limite conhecido:** a perseguição própria do "atacar e mover" (marcha com combate) ainda não respeita a área; só as ordens e a postura Alerta.
 
 ## Parâmetros provisórios (a calibrar jogando)
 | Parâmetro | Valor inicial |

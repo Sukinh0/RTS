@@ -168,3 +168,73 @@ describe('the lock on leaving the base', () => {
     expect(platoons.blocksLeaving('blue', unit.id, outside(base))).toBe(false);
   });
 });
+
+describe('a platoon on defence', () => {
+  const defending = { accepted: false, reason: 'platoon-defending' };
+
+  function defended(count = 6) {
+    const ctx = game();
+    const units = Array.from({ length: count }, () => ctx.make());
+    const platoon = ctx.platoons.platoonOf(units[0].id)!;
+    const set = (mode: 'attack' | 'defense') =>
+      ctx.simulation.issueCommand({ type: 'set-platoon-mode', team: 'blue', platoonId: platoon.id, mode });
+    return { ...ctx, units, platoon, set };
+  }
+
+  it('refuses orders to leave the defended ground, even with a full platoon', () => {
+    const { simulation, base, units, set } = defended();
+    expect(set('defense')).toEqual({ accepted: true });
+    expect(simulation.issueCommand({ type: 'move', team: 'blue', unitId: units[0].id, destination: [base.x + 40, base.y] })).toEqual(defending);
+    expect(simulation.issueCommand({ type: 'attack-move', team: 'blue', unitId: units[1].id, destination: [base.x + 40, base.y] })).toEqual(defending);
+  });
+
+  it('lets it move inside the defended ground, and attack again once taken off defence', () => {
+    const { simulation, base, units, set } = defended();
+    set('defense');
+    const inside: [number, number] = [base.x + 3, base.y + base.height + 5];
+    simulation.map.setTerrain(inside[0], inside[1], 'plain');
+    expect(simulation.issueCommand({ type: 'move', team: 'blue', unitId: units[0].id, destination: inside })).not.toEqual(defending);
+    set('attack');
+    expect(simulation.issueCommand({ type: 'move', team: 'blue', unitId: units[0].id, destination: [base.x + 40, base.y] })).not.toEqual(defending);
+  });
+
+  it('sends the members that are outside the defended ground back to the base', () => {
+    const { simulation, base, units, set } = defended();
+    const row = base.y + base.height + 2;
+    for (let x = base.x; x <= base.x + 26; x += 1) {
+      simulation.map.setTerrain(x, row, 'plain');
+      simulation.map.setTerrain(x, base.y + base.height + 1, 'plain');
+    }
+    units[2].x = base.x + 25;
+    units[2].y = row;
+    expect(set('defense')).toEqual({ accepted: true });
+    expect(units[2].moveTarget).not.toBeNull();
+  });
+
+  it('refuses an unknown platoon and one of the other side', () => {
+    const { simulation, platoon } = defended();
+    expect(simulation.issueCommand({ type: 'set-platoon-mode', team: 'blue', platoonId: 999, mode: 'defense' }))
+      .toEqual({ accepted: false, reason: 'unknown-platoon' });
+    expect(simulation.issueCommand({ type: 'set-platoon-mode', team: 'red', platoonId: platoon.id, mode: 'defense' }))
+      .toEqual({ accepted: false, reason: 'wrong-owner' });
+  });
+
+  it('does not chase an enemy out of the defended ground, but does when on attack', () => {
+    const { simulation, base, units, set } = defended();
+    const guard = units[0];
+    const row = base.y + base.height + 2;
+    for (let x = base.x; x <= base.x + 30; x += 1) simulation.map.setTerrain(x, row, 'plain');
+    guard.stance = 'alert';
+    guard.x = base.x + 9;
+    guard.y = row;
+    const enemy = simulation.entities.spawnUnit('red', 'soldier', base.x + 14, row);
+    enemy.stance = 'passive';
+    set('defense');
+    simulation.fog.update();
+    for (let i = 0; i < 20; i += 1) simulation.advance(100);
+    expect(guard.x).toBeLessThanOrEqual(base.x + 9);
+    set('attack');
+    for (let i = 0; i < 20; i += 1) simulation.advance(100);
+    expect(guard.x).toBeGreaterThan(base.x + 9);
+  });
+});

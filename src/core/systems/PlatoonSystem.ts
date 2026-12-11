@@ -1,6 +1,6 @@
 import type { Team } from '../../map/MapGrid';
 import type { EntityStore, UnitEntity, UnitKind } from '../entities/EntityStore';
-import type { CommandResult, FormPlatoonCommand, SetCommanderCommand } from '../commands/MoveCommand';
+import type { CommandResult, FormPlatoonCommand, SetCommanderCommand, SetPlatoonModeCommand } from '../commands/MoveCommand';
 
 /** Platoon size rules: a platoon is 6 to 12 units. */
 export const PLATOON = {
@@ -11,6 +11,8 @@ export const PLATOON = {
    * (80 cells, nearly half the map): the lock would hardly ever bind.
    */
   baseAreaRadius: 30,
+  /** A platoon on defence stays inside this many cells of the base: it does not leave or chase beyond it. */
+  defenseRadius: 10,
 } as const;
 
 /** The scout walks alone; workers and builders are civilians. Everyone else fights in a platoon. */
@@ -24,6 +26,7 @@ export interface Platoon {
   commanderId: string;
   /** Oldest first, so the next commander is always the first member left. */
   memberIds: string[];
+  mode: 'attack' | 'defense';
 }
 
 /**
@@ -120,6 +123,29 @@ export class PlatoonSystem {
       <= PLATOON.baseAreaRadius;
   }
 
+  /** Player putting a platoon on defence or back on attack. */
+  setMode(command: SetPlatoonModeCommand): CommandResult {
+    if (!this.on(command.team)) return { accepted: false, reason: 'platoons-off' };
+    const platoon = this.platoons.get(command.platoonId);
+    if (!platoon) return { accepted: false, reason: 'unknown-platoon' };
+    if (platoon.team !== command.team) return { accepted: false, reason: 'wrong-owner' };
+    platoon.mode = command.mode;
+    return { accepted: true };
+  }
+
+  /** Whether a cell lies inside the ground a platoon on defence holds. */
+  inDefenseArea(team: Team, x: number, y: number): boolean {
+    const base = this.entities.get(`${team}-base`);
+    if (!base || base.category !== 'building') return false;
+    return Math.hypot(x - (base.x + (base.width - 1) / 2), y - (base.y + (base.height - 1) / 2)) <= PLATOON.defenseRadius;
+  }
+
+  /** A unit of a platoon on defence may not be sent, nor go by itself, to a cell outside the defended ground. */
+  defenseBlocks(unitId: string, x: number, y: number): boolean {
+    const platoon = this.platoonOf(unitId);
+    return !!platoon && this.on(platoon.team) && platoon.mode === 'defense' && !this.inDefenseArea(platoon.team, x, y);
+  }
+
   /** Whether the platoon's commander stands inside the base area. */
   isAtBase(platoon: Platoon): boolean {
     const commander = this.entities.get(platoon.commanderId);
@@ -159,7 +185,7 @@ export class PlatoonSystem {
       const old = this.platoonOf(id);
       if (old) this.remove(old, id);
     }
-    const platoon: Platoon = { id: this.nextId, team, commanderId: unitIds[0], memberIds: [...unitIds] };
+    const platoon: Platoon = { id: this.nextId, team, commanderId: unitIds[0], memberIds: [...unitIds], mode: 'attack' };
     this.nextId += 1;
     this.platoons.set(platoon.id, platoon);
     for (const id of unitIds) this.platoonByUnit.set(id, platoon.id);
