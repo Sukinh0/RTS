@@ -44,6 +44,8 @@ test('complete match: explore, gather, build, train, attack and win', async ({ p
   await page.goto('/?noai=1');
   await expect(page.locator('#game')).toHaveAttribute('data-ready', 'true');
   await expect(page.locator('#team-status')).toContainText('50 madeira');
+  // This journey sends one lone soldier out; the platoon lock (six to leave the base) has its own tests.
+  await page.evaluate(() => { (window as Window & { __simulation?: Simulation }).__simulation!.platoons.enabled = false; });
 
   // Move a worker toward the forest, then order gathering through the map.
   await clickCell(page, 25, 99);
