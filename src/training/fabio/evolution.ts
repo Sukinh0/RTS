@@ -21,6 +21,8 @@ export interface FabioConfig {
   maxSeconds: number;
   /** How much the red matches count, from 0 to 1 (default 0.5: both colours alike). */
   redWeight?: number;
+  /** The matches use platoons (a group of six to leave the base), which the game has for the player. */
+  platoons?: boolean;
 }
 
 export interface FabioTally {
