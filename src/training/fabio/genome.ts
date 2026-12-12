@@ -20,6 +20,7 @@ export const FABIO_GENES: readonly Gene[] = [
   { key: 'barricadeSpacing', min: 1, max: 6, step: 1, label: 'Espaço entre barricadas' },
   { key: 'shieldShift', min: -1, max: 3, step: 1, label: 'Escudeiros a mais (ou a menos)' },
   { key: 'archerRatio', min: 0, max: 1.5, step: 0.1, label: 'Arqueiros por soldado' },
+  { key: 'knightRatio', min: 0, max: 1, step: 0.1, label: 'Cavaleiros por soldado (0 = não faz cavaleiros)' },
   { key: 'outposts', min: 0, max: 4, step: 1, label: 'Torres avançadas além das torres da base' },
   { key: 'wallRing', min: 0, max: 1, step: 1, label: 'Barricadas também nos lados das torres' },
   { key: 'builders', min: 1, max: 3, step: 1, label: 'Construtores' },

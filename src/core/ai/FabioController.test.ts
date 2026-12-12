@@ -112,4 +112,34 @@ describe('Fabio opponent', () => {
     expect(secondAt).toBeGreaterThan(0);
     expect(secondAt).toBeLessThan(900);
   });
+
+  it('trains knights only when tuned to, after it has a shieldbearer', () => {
+    const count = (tuning: typeof FABIO_ORIGINAL) => {
+      const simulation = new Simulation(100);
+      simulation.enableFabio('blue', { tuning });
+      simulation.enableAI('red', DEFAULT_STRATEGY);
+      simulation.teams.blue.coins += 3000;
+      const seen = new Set<string>();
+      let firstKnight = Infinity;
+      let firstShield = Infinity;
+      for (let second = 0; second < 600 && !simulation.result; second += 1) {
+        simulation.advance(1000);
+        simulation.movement.drainEvents();
+        simulation.movement.drainFailures();
+        simulation.map.drainDirtyCells();
+        simulation.combat.drainEvents();
+        for (const entity of simulation.entities.all()) {
+          if (entity.team !== 'blue' || entity.category !== 'unit' || seen.has(entity.id)) continue;
+          seen.add(entity.id);
+          if (entity.kind === 'knight') firstKnight = Math.min(firstKnight, second);
+          if (entity.kind === 'shieldbearer') firstShield = Math.min(firstShield, second);
+        }
+      }
+      return { knights: [...seen].filter((id) => simulation.entities.get(id)?.kind === 'knight').length, firstKnight, firstShield };
+    };
+    expect(count(FABIO_ORIGINAL).knights).toBe(0);
+    const tuned = count({ ...FABIO_ORIGINAL, knightRatio: 0.5 });
+    expect(tuned.knights).toBeGreaterThan(0);
+    expect(tuned.firstKnight).toBeGreaterThanOrEqual(tuned.firstShield);
+  }, 60_000);
 });
