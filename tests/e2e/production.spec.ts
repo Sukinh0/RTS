@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { selectBase } from './helpers';
 import type { Simulation } from '../../src/core/game/Simulation';
 import type { GameEntity } from '../../src/core/entities/EntityStore';
 
@@ -37,13 +38,10 @@ test('worker can build a house and the house can produce an operative', async ({
     }
   });
 
-  // Select blue worker 1 at (25, 99)
-  const workerPos = await screenCell(page, 25, 99);
-  await page.mouse.click(workerPos.x, workerPos.y);
-  await expect(page.locator('#game')).toHaveAttribute('data-selected-ids', 'blue-worker-1');
+  // Building is ordered from the base
+  await selectBase(page, screenCell);
 
-  // Action bar buttons should be visible for worker
-  const buildHouseBtn = page.locator('#btn-build-house');
+  const buildHouseBtn = page.locator('#btn-central-house');
   await expect(buildHouseBtn).toBeVisible();
 
   // Click build house to enter placement mode
@@ -139,11 +137,13 @@ test('house can produce a builder and builder has construction action bar', asyn
   const builderPos = await screenCell(page, builderCoord!.x, builderCoord!.y);
   await page.mouse.click(builderPos.x, builderPos.y);
 
-  // Verify builder header in action bar and construction buttons
+  // The builder has no construction buttons any more: they live on the base
+  await expect(page.locator('#btn-build-house')).toHaveCount(0);
+  await selectBase(page, screenCell);
   await expect(page.locator('#action-bar')).toContainText('Construir');
-  await expect(page.locator('#btn-build-house')).toBeVisible();
-  await expect(page.locator('#btn-build-barracks')).toBeVisible();
-  await expect(page.locator('#btn-build-barricade')).toBeVisible();
+  await expect(page.locator('#btn-central-house')).toBeVisible();
+  await expect(page.locator('#btn-central-barracks')).toBeVisible();
+  await expect(page.locator('#btn-central-barricade')).toBeVisible();
 });
 
 test('builder can construct a barricade requiring wood and stone', async ({ page }) => {
@@ -161,12 +161,10 @@ test('builder can construct a barricade requiring wood and stone', async ({ page
     }
   });
 
-  // Select builder at (24, 95)
-  const builderPos = await screenCell(page, 24, 95);
-  await page.mouse.click(builderPos.x, builderPos.y);
+  await selectBase(page, screenCell);
   await expect(page.locator('#action-bar')).toContainText('Construir');
 
-  const buildBarricadeBtn = page.locator('#btn-build-barricade');
+  const buildBarricadeBtn = page.locator('#btn-central-barricade');
   await expect(buildBarricadeBtn).toBeVisible();
   await buildBarricadeBtn.click();
   await expect(page.locator('#command-feedback')).toContainText('posicionar a Barricada');
@@ -244,10 +242,10 @@ test('builder can repair damaged building via right-click in browser', async ({ 
     }
   });
 
-  // Select builder at (24, 95)
+  // Select builder at (24, 95): it keeps its orders, but building now lives on the base
   const builderPos = await screenCell(page, 24, 95);
   await page.mouse.click(builderPos.x, builderPos.y);
-  await expect(page.locator('#action-bar')).toContainText('Construir');
+  await expect(page.locator('#action-bar')).toContainText('clique na base');
 
   // Right-click on damaged barricade at (24, 96)
   const barricadePos = await screenCell(page, 24, 96);
@@ -281,16 +279,14 @@ test('builder can build watch tower and HUD displays tower 20x20 vision and coun
     }
   });
 
-  // Select worker 1: verify #btn-build-tower does not exist
+  // Select worker 1: no construction buttons on units
   const workerPos = await screenCell(page, 25, 99);
   await page.mouse.click(workerPos.x, workerPos.y);
-  await expect(page.locator('#btn-build-tower')).not.toBeVisible();
+  await expect(page.locator('#btn-build-tower')).toHaveCount(0);
 
-  // Select builder at (24, 95)
-  const builderPos = await screenCell(page, 24, 95);
-  await page.mouse.click(builderPos.x, builderPos.y);
+  await selectBase(page, screenCell);
   await expect(page.locator('#action-bar')).toContainText('Construir');
-  const buildTowerBtn = page.locator('#btn-build-tower');
+  const buildTowerBtn = page.locator('#btn-central-tower');
   await expect(buildTowerBtn).toBeVisible();
 
   // Click build tower to enter placement mode

@@ -142,6 +142,14 @@ se chamam "Você" e "Inimigo", porque o time azul usa a arte amarela.
 - Armas ficam enferrujadas; escudo, tecido e lenço mantêm a cor do time.
 - Só aparece quando o jogador escolhe Raffitz; as outras raças seguem com o visual do pacote até ganharem o seu.
 
+## Painel de comandos (embaixo)
+
+- Construir fica só na base: operário e construtor não têm mais Casa, Quartel, Barricada ou Torre. Clicar no operário mostra a dica "Para construir, clique na base"; os botões da base mostram custo e tooltip.
+- O construtor escolhido é o livre mais próximo; quem acabou de andar (e recusaria a ordem) fica por último.
+- Nada de rolar para achar botão: o painel é dividido em grupos lado a lado (Ordens, Pelotão, Formação, Safe point).
+- Pelotão: os membros viram ícones de 28 px numa fileira só (comandante com estrela, tooltip com o nome; clique seleciona o membro), com Recuar, Defender, Comandante e Formar logo abaixo.
+- Testes: `tests/e2e/command-panel.spec.ts` garante que um pelotão de 12 cabe sem corte em 1366x768 e 1920x1080.
+
 ## Regras aprovadas
 
 - Cada povo precisa de um marco visual grande, legível de longe; pode redesenhar por cima das peças do

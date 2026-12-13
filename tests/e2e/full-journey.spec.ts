@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { selectBase } from './helpers';
 import type { Simulation } from '../../src/core/game/Simulation';
 
 async function screenCell(page: Page, x: number, y: number): Promise<{ x: number; y: number }> {
@@ -67,13 +68,9 @@ test('complete match: explore, gather, build, train, attack and win', async ({ p
   });
   expect(funded).toBe(true);
 
-  // Then it leaves the mine to build while the first keeps hauling wood.
-  const miner = await page.evaluate(() => {
-    const { x, y } = (window as Window & { __simulation?: Simulation }).__simulation!.entities.get('blue-worker-2')!;
-    return { x, y };
-  });
-  await clickCell(page, miner.x, miner.y);
-  await page.locator('#btn-build-house').click();
+  // Building is ordered from the base: the closest free worker leaves to build while the others keep working.
+  await selectBase(page, screenCell);
+  await page.locator('#btn-central-house').click();
   await clickCell(page, 24, 96);
   await expect(page.locator('#command-feedback')).toContainText('Casa iniciada');
   await page.evaluate(() => (window as Window & { __simulation?: Simulation }).__simulation!.advance(30_000));
@@ -82,14 +79,10 @@ test('complete match: explore, gather, build, train, attack and win', async ({ p
   await page.locator('#btn-produce-worker').click();
   await advanceUntil(page, 'worker', 20);
 
-  const worker = await page.evaluate(() => {
-    const simulation = (window as Window & { __simulation?: Simulation }).__simulation!;
-    const entity = simulation.entities.all().find((e) => e.id === 'blue-worker-3');
-    if (!entity) throw new Error('Trained worker missing');
-    return { x: entity.x, y: entity.y };
-  });
-  await clickCell(page, worker.x, worker.y);
-  await page.locator('#btn-build-barracks').click();
+  const trained = await page.evaluate(() => (window as Window & { __simulation?: Simulation }).__simulation!.entities.all().some((e) => e.id === 'blue-worker-3'));
+  expect(trained).toBe(true);
+  await selectBase(page, screenCell);
+  await page.locator('#btn-central-barracks').click();
   await page.evaluate(() => {
     const simulation = (window as Window & { __simulation?: Simulation }).__simulation!;
     if (simulation.teams.blue.coins < 200) throw new Error('Not enough gold saved for the barracks');

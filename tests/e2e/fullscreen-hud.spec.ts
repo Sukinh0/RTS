@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { selectBase } from './helpers';
 
 async function screenCell(page: Page, x: number, y: number): Promise<{ x: number; y: number }> {
   const root = page.locator('#game');
@@ -57,7 +58,8 @@ test('contextual HUD stays compact across selection states at 1920x1080', async 
   await page.keyboard.up('Shift');
   await expect(page.locator('#selection-count')).toHaveText('Operário ×2');
   await expect(page.locator('#selection-status')).toBeEmpty();
-  await page.locator('#btn-build-house').hover();
+  await selectBase(page, screenCell);
+  await page.locator('#btn-central-house').hover();
   await expect(page.locator('#game-tooltip strong')).toHaveText('Casa');
   await expect(page.locator('#game-tooltip span')).toContainText(/Custa ✦ 150 · ▰ 100/);
   await expect(page.locator('#game-tooltip span')).toContainText(/construção.*s/i);
