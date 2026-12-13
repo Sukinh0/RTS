@@ -19,8 +19,8 @@ export interface TouchHost {
   hover(x: number, y: number): void;
   /** Drops a press that turned into a pinch. */
   abort(): void;
-  /** What a tap means here: select, or order the current selection. */
-  tapButton(x: number, y: number): 0 | 2;
+  /** What a tap means here (select or order) and where it lands, which may snap to a small target. */
+  tapAt(x: number, y: number): { button: 0 | 2; x: number; y: number };
   /** Double tap: true when it selected every unit of the tapped kind. */
   selectSameKind(x: number, y: number): boolean;
   pinch(scale: number, fromX: number, fromY: number, toX: number, toY: number): void;
@@ -125,9 +125,9 @@ export class TouchGestures {
       && Math.hypot(x - last.x, y - last.y) <= TOUCH.doubleTapDistance;
     this.lastTap = double ? null : { x, y, at };
     if (double && this.host.selectSameKind(x, y)) return;
-    const button = this.host.tapButton(x, y);
-    this.host.press(x, y, button);
-    this.host.release(x, y, button);
+    const hit = this.host.tapAt(x, y);
+    this.host.press(hit.x, hit.y, hit.button);
+    this.host.release(hit.x, hit.y, hit.button);
   }
 
   private stopHold(): void {

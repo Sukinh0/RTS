@@ -12,7 +12,7 @@ function setup(mode: TouchMode = 'normal', sameKind = true, armed = false) {
     release: (x, y, b) => log.push(`release${b}@${x},${y}`),
     hover: (x, y) => log.push(`hover@${x},${y}`),
     abort: () => log.push('abort'),
-    tapButton: () => 2,
+    tapAt: (x, y) => ({ button: 2, x, y }),
     selectSameKind: () => { log.push('sameKind'); return sameKind; },
     pinch: (scale) => log.push(`pinch ${scale}`),
   };

@@ -4,6 +4,7 @@ export interface TouchBar {
   /** While on, one finger drags a selection box. Turns off after one box. */
   readonly box: boolean;
   endBox(): void;
+  endAdd(): void;
   dispose(): void;
 }
 
@@ -32,14 +33,17 @@ export function mountTouchBar(parent: HTMLElement, onCancel: () => void): TouchB
     area.setAttribute('aria-pressed', String(on));
   };
   area.addEventListener('click', () => setBox(!box));
+  const endAdd = () => {
+    additive = false;
+    add.setAttribute('aria-pressed', 'false');
+  };
   add.addEventListener('click', () => {
     additive = !additive;
     add.setAttribute('aria-pressed', String(additive));
   });
   cancel.addEventListener('click', () => {
-    additive = false;
+    endAdd();
     setBox(false);
-    add.setAttribute('aria-pressed', 'false');
     onCancel();
   });
   bar.append(area, add, cancel);
@@ -48,6 +52,7 @@ export function mountTouchBar(parent: HTMLElement, onCancel: () => void): TouchB
     get additive() { return additive; },
     get box() { return box; },
     endBox: () => setBox(false),
+    endAdd,
     dispose: () => bar.remove(),
   };
 }
