@@ -56,6 +56,8 @@ import { meadowNoise, paintMeadowCell, paintMineGround, plateauFrame } from './T
 import { ContourLayer } from './TerrainContour';
 
 const CELL_SIZE = WORLD_VISUAL_METRICS.cellSize;
+/** Screen pixels around a mine that still count as tapping it. */
+const MINE_TOUCH_RADIUS = 36;
 type PointerHandler = (pointer: Phaser.Input.Pointer) => void;
 const PAN_SPEED = 800;
 /** Time the camera takes to reach full pan speed or stop, in ms. */
@@ -4362,7 +4364,7 @@ export class MapScene extends Phaser.Scene {
       },
       hover: (x, y) => onMove(fake(x, y, 0, false)),
       abort: () => this.abortPress(),
-      tapButton: (x, y) => this.touchTapButton(x, y),
+      tapAt: (x, y) => this.touchTap(x, y),
       selectSameKind: (x, y) => this.selectSameKind(x, y),
       pinch: (scale, fromX, fromY, toX, toY) => this.pinchCamera(scale, fromX, fromY, toX, toY),
     });
@@ -4460,6 +4462,43 @@ export class MapScene extends Phaser.Scene {
     if (this.visualFog.stateAt(cx, cy) === 'unknown' || blocked) return false;
     const terrain = this.visualFog.cellAt(cx, cy)?.terrain;
     return terrain === 'mine' || terrain === 'forest' || terrain === 'stone';
+  }
+
+  /** With workers selected, a tap anywhere around a mine goes to the mine, whoever stands there. */
+  private touchTap(x: number, y: number): { button: 0 | 2; x: number; y: number } {
+    const mine = this.mineNearFinger(x, y);
+    if (!mine) return { button: this.touchTapButton(x, y), x, y };
+    this.touchBar?.endAdd();
+    return { button: 2, ...mine };
+  }
+
+  /** Screen position of the known mine whose drawing is under the finger, if workers are selected. */
+  private mineNearFinger(x: number, y: number): { x: number; y: number } | null {
+    if (!this.selection.selectedEntities.some((e) => e.category === 'unit' && e.team === this.side && e.kind === 'worker')) return null;
+    const camera = this.cameras.main;
+    const world = camera.getWorldPoint(x, y);
+    const reach = MINE_TOUCH_RADIUS / camera.zoom;
+    const span = Math.ceil(reach / CELL_SIZE) + 1;
+    const cx = Math.floor(world.x / CELL_SIZE);
+    const cy = Math.floor(world.y / CELL_SIZE);
+    let best: { x: number; y: number } | null = null;
+    let bestDistance = reach;
+    for (let my = cy - span; my <= cy + span; my += 1) {
+      for (let mx = cx - span; mx <= cx + span; mx += 1) {
+        if (this.visualFog.stateAt(mx, my) === 'unknown' || this.visualFog.cellAt(mx, my)?.terrain !== 'mine') continue;
+        const centerX = (mx + 0.5) * CELL_SIZE;
+        const centerY = (my + 0.5) * CELL_SIZE;
+        // The gold is drawn rising above its cell, so the target is centred a little higher.
+        const distance = Math.hypot(world.x - centerX, world.y - (centerY - CELL_SIZE / 2));
+        if (distance > bestDistance) continue;
+        bestDistance = distance;
+        best = {
+          x: x + (centerX - world.x) * camera.zoom,
+          y: y + (centerY - world.y) * camera.zoom,
+        };
+      }
+    }
+    return best;
   }
 
   /** A tap selects, unless units are selected and the tapped spot is something they can act on. */
