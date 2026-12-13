@@ -1,4 +1,4 @@
-# Game Design — RTS V1
+# Game Design — Ermalém: Terras Abandonadas
 
 ## Visão
 RTS tático minimalista para navegador, com câmera fixa de cima, mapa em grade e unidades representadas por pixels/blocos coloridos.

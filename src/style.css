@@ -1501,6 +1501,7 @@ html:not(.has-hud-art) #race-picker .race-icon::after { content: attr(data-glyph
 #main-menu .menu-stage > :last-child { margin-bottom: auto; }
 #main-menu .menu-title { flex: none; text-align: center; }
 #main-menu .menu-title h1 { margin: 0; padding: 0 56px; border: 4px solid var(--timber-dark); border-radius: 10px; background: repeating-linear-gradient(180deg, #754c34 0 22px, #6b442f 22px 24px); box-shadow: inset 0 3px 0 #b98a5c, 0 8px 20px #0006; color: #ffe8ad; font: 700 clamp(48px, 11vh, 84px)/1.25 Georgia, serif; letter-spacing: .12em; text-shadow: 0 4px 0 var(--timber-dark); }
+#main-menu .menu-title h2 { margin: 6px 0 0; color: #ffe8ad; font: 700 clamp(16px, 3.4vh, 26px)/1.2 Georgia, serif; letter-spacing: .18em; text-transform: uppercase; text-shadow: 0 2px 0 var(--timber-dark), 0 0 6px var(--timber-dark); }
 #main-menu .menu-title p { margin: 10px 0 0; padding: 4px 14px; border: 2px solid var(--timber-dark); border-radius: 4px; background: var(--parchment); color: var(--ink); font: 700 14px Georgia, serif; }
 #main-menu .menu-emblems { display: flex; flex: none; gap: 18px; margin: 14px 0; }
 #main-menu .menu-emblems .race-emblem { width: clamp(52px, 10vh, 76px); height: clamp(52px, 10vh, 76px); }

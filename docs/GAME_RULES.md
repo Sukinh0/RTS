@@ -1,4 +1,4 @@
-# Regras Consolidadas — RTS V1
+# Regras Consolidadas — Ermalém: Terras Abandonadas
 
 ## Mapa
 - 200 x 200 células úteis.

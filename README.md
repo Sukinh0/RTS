@@ -1,6 +1,6 @@
-# RTS V1
+# Ermalém: Terras Abandonadas
 
-RTS de navegador, jogável contra IA. Para rodar localmente, veja “Como executar”.
+Ermalém: Terras Abandonadas é um RTS de navegador, jogável contra IA. Para rodar localmente, veja “Como executar”.
 
 ## Objetivo da V1
 Entregar uma partida completa e testável no navegador:
@@ -89,7 +89,7 @@ O estado de implementação está em `PROGRESS.md`.
 
 ### Arte do Tiny Swords
 
-O RTS pré-carrega automaticamente a arte já embutida na build. Apenas quem
+O jogo pré-carrega automaticamente a arte já embutida na build. Apenas quem
 prepara a build precisa disponibilizar o pacote oficial numa origem privada;
 o jogador não recebe botões de importação. Se a origem não estiver configurada,
 o jogo usa arte procedural, a menos que `TINY_SWORDS_REQUIRED=1` esteja ativo,
