@@ -152,3 +152,9 @@ Ainda não entram: raças (o controlador não usa unidade única, habilidades, c
 ### Cavaleiro na IA
 
 Gene novo `knightRatio` (0 a 1, passo 0,1; padrão 0). Depois da abertura, de ter pelo menos um escudeiro e de cumprir a proporção de arqueiros, o Fabio faz um cavaleiro sempre que há menos de `knightRatio` cavaleiros por soldado. Com 0 o jogo é o de antes. Mudar a lista de genes invalida estados de treino salvos: treinos antigos (`estado.json`) precisam de pasta nova (`--out`) e podem partir da campeã antiga com `--inicio=<campea.json>`.
+
+### Pelotões na IA
+
+O sistema de pelotões (`docs/PELOTOES.md`) agora pode ser ligado só para o Fabio: `simulation.enableFabio(time, { platoons: true })` liga a regra para aquele lado e deixa a IA antiga de fora. As unidades dele formam pelotões sozinhas, e ele só manda para fora da base (ataque, reforço, tomar vila) quem está fora dela ou num pelotão de 6 ou mais, então nenhuma ordem dele é barrada pela trava. Sem pelotões nada muda.
+
+No treino: `--pelotoes=sim` (padrão no `--ia02`; `--pelotoes=nao` desliga). Medida rápida com o Fabio original em 6 sementes: contra a IA antiga 1/3/2 com e sem pelotões, e contra o Fabio 0/0/6 e 1/0/5. Ou seja, a trava quase não pesa, porque ele já esperava grupos de 5 ou mais. No jogo, a IA vermelha ainda **não** usa pelotões (só o jogador); isso fica para depois de treinada com a regra.

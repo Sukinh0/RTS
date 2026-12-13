@@ -142,4 +142,34 @@ describe('Fabio opponent', () => {
     expect(tuned.knights).toBeGreaterThan(0);
     expect(tuned.firstKnight).toBeGreaterThanOrEqual(tuned.firstShield);
   }, 60_000);
+
+  it('with platoons on, only sends out groups of six or more and never fights its own lock', () => {
+    const simulation = new Simulation(100);
+    const controller = simulation.enableFabio('blue', { platoons: true });
+    simulation.enableAI('red', DEFAULT_STRATEGY);
+    simulation.teams.blue.coins += 3000;
+    expect(simulation.platoons.teams.has('blue')).toBe(true);
+    expect(simulation.platoons.teams.has('red')).toBe(false);
+    const rejected: string[] = [];
+    const issue = simulation.issueCommand.bind(simulation);
+    simulation.issueCommand = (command) => {
+      const result = issue(command);
+      if (!result.accepted && command.type !== 'produce' && command.type !== 'build') rejected.push(`${command.type}:${result.reason ?? ''}`);
+      return result;
+    };
+    const internals = controller as unknown as { raid: Set<string> };
+    let biggest = 0;
+    for (let second = 0; second < 900 && !simulation.result; second += 1) {
+      simulation.advance(1000);
+      simulation.movement.drainEvents();
+      simulation.movement.drainFailures();
+      simulation.map.drainDirtyCells();
+      simulation.combat.drainEvents();
+      biggest = Math.max(biggest, internals.raid.size);
+    }
+    expect(simulation.platoons.all('blue').length).toBeGreaterThan(0);
+    expect(simulation.platoons.all('red').length).toBe(0);
+    expect(biggest).toBeGreaterThanOrEqual(6);
+    expect(rejected.filter((reason) => reason.endsWith('platoon-too-small'))).toEqual([]);
+  }, 120_000);
 });

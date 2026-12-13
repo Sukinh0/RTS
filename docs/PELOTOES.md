@@ -54,6 +54,7 @@ O jogador comanda poucos grupos de 6 a 12 unidades, os **pelotões**, em vez de 
 | Raio da área de defesa | 10 blocos da base (Fabio: "sei lá, 10") |
 
 ## IA e treino
+- Etapa feita: o Fabio pode usar pelotões (`enableFabio(..., { platoons: true })`, `--pelotoes=sim` no treino); ver `docs/FABIO.md`. Ainda desligado no jogo para a IA vermelha.
 - A trava e a formação automática ficam atrás de uma chave, **ligada no jogo e desligada no treino e nas ligas**, como a floresta. Assim a IA e as ligas não mudam até a frente de IA adotar pelotões.
 - A IA usa os mesmos comandos; quando for a vez dela, precisará aprender a montar pelotões. Isso invalida parte do treino atual e fica com a frente de IA.
 

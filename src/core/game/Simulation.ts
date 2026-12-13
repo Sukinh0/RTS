@@ -280,9 +280,10 @@ export class Simulation extends SeededMatch {
   /** The scripted opponent that plays like Fabio. */
   enableFabio(
     team: Team = 'red',
-    { tuning, intervalTicks, startDelayTicks }:
-    { tuning?: Readonly<FabioTuning>; intervalTicks?: number; startDelayTicks?: number } = {},
+    { tuning, intervalTicks, startDelayTicks, platoons }:
+    { tuning?: Readonly<FabioTuning>; intervalTicks?: number; startDelayTicks?: number; platoons?: boolean } = {},
   ): FabioController {
+    if (platoons) this.platoons.useFor(team);
     const controller = new FabioController(this, team, tuning, intervalTicks, startDelayTicks);
     this.aiControllers.set(team, controller);
     if (this.diagnostics.enabled) this.diagnostics.watch(controller, 'update', 'ai');

@@ -31,7 +31,7 @@ export async function readStart(path: string): Promise<{ tuning: FabioTuning; la
  */
 export async function runFabioCli(args: string[], workerScript: string, name = 'Fabio'): Promise<void> {
   const options = new Map(args.map((arg) => {
-    const match = /^--(hours|generations|out|workers|population|seeds|promotion-seeds|benchmark-seeds|max-seconds|seed|game-copy|inicio|red-weight)=(.+)$/.exec(arg);
+    const match = /^--(hours|generations|out|workers|population|seeds|promotion-seeds|benchmark-seeds|max-seconds|seed|game-copy|inicio|red-weight|pelotoes)=(.+)$/.exec(arg);
     if (!match) throw new Error(`Unknown argument: ${arg}`);
     return [match[1], match[2]];
   }));
@@ -71,6 +71,7 @@ export async function runFabioCli(args: string[], workerScript: string, name = '
         benchmarkSeeds: Math.floor(positive('benchmark-seeds', 30)),
         maxSeconds: Math.floor(positive('max-seconds', 1500)),
         redWeight,
+        platoons: options.get('pelotoes') === 'sim',
       },
       state: createFabioState(Math.floor(Number(options.get('seed') ?? Date.now() % 4_294_967_296)), start?.tuning),
     };
@@ -80,12 +81,15 @@ export async function runFabioCli(args: string[], workerScript: string, name = '
   const started = Date.now();
   const elapsed = () => (Date.now() - started) / 1000;
   let lastPrint = 0;
+  const platoons = saved.config.platoons === true;
   const pool = createPool<FabioJob, FabioOutcome>(workerScript, workers, (done, total) => {
     if (done === total || Date.now() - lastPrint > 5000) {
       lastPrint = Date.now();
       process.stdout.write(`\r  partidas deste lote: ${done}/${total}   `);
     }
   });
+  const run = platoons ? (jobs: FabioJob[]) => pool.run(jobs.map((job) => ({ ...job, platoons: true }))) : pool.run;
+  if (platoons) console.log('Regras novas: pelotões (grupo de 6 para sair da base) para os Fabios.');
   console.log(`${workers} partidas em paralelo. Tempo previsto: ${hours} h. Pode fechar quando quiser: o progresso é salvo a cada geração.`);
   console.log(`Relatório: ${join(out, 'relatorio.html')}\n`);
 
@@ -116,7 +120,7 @@ export async function runFabioCli(args: string[], workerScript: string, name = '
     await persist(true);
     // Time is checked between generations, so the last one may run a few minutes over.
     for (let count = 0; count < generationLimit && elapsed() < hours * 3600; count += 1) {
-      saved.state = await runFabioGeneration(saved.state, saved.config, pool.run, sink);
+      saved.state = await runFabioGeneration(saved.state, saved.config, run, sink);
       await flush();
       await persist(true);
       const record = saved.state.history.at(-1)!;
