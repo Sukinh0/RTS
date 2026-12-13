@@ -1,3 +1,4 @@
+import { euclid } from '../../map/euclid';
 import type { Simulation } from '../game/Simulation';
 import type { Point, Team } from '../../map/MapGrid';
 import { landNear } from '../commands/landNear';
@@ -31,7 +32,7 @@ export function nextEnemySearch(simulation: Simulation, team: Team, from: Point)
   const points = enemySearchPoints(simulation, team);
   const unknown = points.filter(([x, y]) => simulation.fog.stateAt(team, x, y) === 'unknown');
   const pool = unknown.length > 0 ? unknown : points.slice(0, 1);
-  return pool.sort((a, b) => Math.hypot(a[0] - from[0], a[1] - from[1]) - Math.hypot(b[0] - from[0], b[1] - from[1]))[0];
+  return pool.sort((a, b) => euclid(a[0] - from[0], a[1] - from[1]) - euclid(b[0] - from[0], b[1] - from[1]))[0];
 }
 
 /** Workers on a search keep this far from a village that is not theirs. */
@@ -55,7 +56,7 @@ export function resourceSearchPoint(
       const y = Math.round(base.y + dy);
       if (x < 2 || y < 2 || x >= width - 2 || y >= height - 2) continue;
       if (!simulation.map.isPassable(x, y) || simulation.fog.stateAt(team, x, y) !== 'unknown') continue;
-      if (villages.some((v) => Math.hypot(v.x - x, v.y - y) <= VILLAGE_AVOID)) continue;
+      if (villages.some((v) => euclid(v.x - x, v.y - y) <= VILLAGE_AVOID)) continue;
       candidates.push([x, y]);
     }
   }
@@ -63,7 +64,7 @@ export function resourceSearchPoint(
   const pool = band.length > 0 ? band : candidates;
   // `baseWeight` pulls the search toward the base, so a worker does not wander far from home
   // while ground near the base is still unexplored. 0 keeps the closest-to-the-worker rule.
-  const cost = (p: Point) => Math.hypot(p[0] - from[0], p[1] - from[1]) + baseWeight * Math.hypot(p[0] - base.x, p[1] - base.y);
+  const cost = (p: Point) => euclid(p[0] - from[0], p[1] - from[1]) + baseWeight * euclid(p[0] - base.x, p[1] - base.y);
   pool.sort((a, b) => cost(a) - cost(b));
   return pool[0] ?? null;
 }

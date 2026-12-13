@@ -1,3 +1,4 @@
+import { euclid } from '../../map/euclid';
 import { TICKS_PER_SECOND } from '../../config/runtime';
 import type { Team } from '../../map/MapGrid';
 import type { CommandFailureReason, CommandResult, HypnotizeCommand } from '../commands/MoveCommand';
@@ -88,7 +89,7 @@ export class RaceAbilitySystem {
     const config = RACE_CONFIG.units.strategist;
     const inspired = this.entities.nearby(unit.x, unit.y, config.auraRadius).some((other) => other.category === 'unit'
       && other.kind === 'strategist' && other.team === unit.team && other.id !== unit.id && other.hp > 0
-      && Math.hypot(other.x - unit.x, other.y - unit.y) <= config.auraRadius);
+      && euclid(other.x - unit.x, other.y - unit.y) <= config.auraRadius);
     return inspired ? 1 + config.attackSpeedBonus : 1;
   }
 
@@ -120,7 +121,7 @@ export class RaceAbilitySystem {
       if (other.team === unit.team || other.hp <= 0) return false;
       const x = other.category === 'building' ? Math.max(other.x, Math.min(unit.x, other.x + other.width - 1)) : other.x;
       const y = other.category === 'building' ? Math.max(other.y, Math.min(unit.y, other.y + other.height - 1)) : other.y;
-      return Math.hypot(unit.x - x, unit.y - y) <= unit.range;
+      return euclid(unit.x - x, unit.y - y) <= unit.range;
     });
   }
 
@@ -155,7 +156,7 @@ export class RaceAbilitySystem {
       if (tick < pursuit.nextPathTick) continue;
       pursuit.nextPathTick = tick + REPATH_TICKS;
       const goal = hypnotist.moveTarget;
-      if (goal && Math.hypot(target.x - goal[0], target.y - goal[1]) <= range) continue;
+      if (goal && euclid(target.x - goal[0], target.y - goal[1]) <= range) continue;
       if (!this.host.approach(hypnotist, target, range, tick) && !hypnotist.moveTarget) this.pursuits.delete(id);
     }
   }
@@ -185,6 +186,6 @@ export class RaceAbilitySystem {
   }
 
   private inRange(hypnotist: UnitEntity, target: UnitEntity): boolean {
-    return Math.hypot(target.x - hypnotist.x, target.y - hypnotist.y) <= RACE_CONFIG.units.hypnotist.range;
+    return euclid(target.x - hypnotist.x, target.y - hypnotist.y) <= RACE_CONFIG.units.hypnotist.range;
   }
 }

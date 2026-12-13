@@ -1,3 +1,4 @@
+import { euclid } from '../../map/euclid';
 import { TICKS_PER_SECOND } from '../../config/runtime';
 import type { Team } from '../../map/MapGrid';
 import type { BuildingEntity, EntityStore } from '../entities/EntityStore';
@@ -64,7 +65,7 @@ export class SanctuarySystem {
       this.lastPulse.set(team, tick);
       for (const unit of this.entities.all()) {
         if (unit.category !== 'unit' || unit.team !== team || unit.hp <= 0 || unit.hp >= unit.maxHp) continue;
-        if (!circles.some((circle) => Math.hypot(unit.x - circle.x, unit.y - circle.y) <= circle.radius)) continue;
+        if (!circles.some((circle) => euclid(unit.x - circle.x, unit.y - circle.y) <= circle.radius)) continue;
         unit.hp = Math.min(unit.maxHp, unit.hp + Math.ceil(unit.maxHp * RACE_CONFIG.tengui.sanctuary.healShare));
       }
     }

@@ -1,3 +1,4 @@
+import { euclid } from '../../map/euclid';
 import { TOWER_GARRISON } from './GarrisonSystem';
 import { BALANCE } from '../../config/balance';
 import { RACE_CONFIG } from '../races/races';
@@ -39,7 +40,7 @@ export function strikePauseTicks(kind: UnitKind): number {
 export function towerDistance(tower: BuildingEntity, unit: { x: number; y: number }): number {
   const x = Math.max(tower.x, Math.min(unit.x, tower.x + tower.width - 1));
   const y = Math.max(tower.y, Math.min(unit.y, tower.y + tower.height - 1));
-  return Math.hypot(unit.x - x, unit.y - y);
+  return euclid(unit.x - x, unit.y - y);
 }
 
 /** A building's shot: it leaves from its middle and is not an entity of the map. */
@@ -286,11 +287,11 @@ export class CombatSystem {
 
   distance(attacker: UnitEntity, target: GameEntity): number {
     if (target.category === 'unit') {
-      return Math.hypot(attacker.x - target.x, attacker.y - target.y);
+      return euclid(attacker.x - target.x, attacker.y - target.y);
     }
     const closestX = Math.max(target.x, Math.min(attacker.x, target.x + target.width - 1));
     const closestY = Math.max(target.y, Math.min(attacker.y, target.y + target.height - 1));
-    return Math.hypot(attacker.x - closestX, attacker.y - closestY);
+    return euclid(attacker.x - closestX, attacker.y - closestY);
   }
 
   drainEvents(): CombatEvent[] {

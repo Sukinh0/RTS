@@ -1,3 +1,4 @@
+import { euclid } from '../../map/euclid';
 import type { Team } from '../../map/MapGrid';
 import type { BuildingKind, UnitEntity } from '../entities/EntityStore';
 import type { Simulation } from '../game/Simulation';
@@ -21,7 +22,7 @@ export function pickBuilder(
   const candidates = simulation.entities.all().filter((entity): entity is UnitEntity =>
     entity.category === 'unit' && entity.team === team && canBuildKind(entity, kind)
     && simulation.construction.taskFor(entity.id) === null);
-  const distance = (unit: UnitEntity) => Math.hypot(unit.x - at[0], unit.y - at[1]);
+  const distance = (unit: UnitEntity) => euclid(unit.x - at[0], unit.y - at[1]);
   const idle = (unit: UnitEntity) => simulation.economy.taskFor(unit.id) === null && !unit.moveTarget;
   const closest = (list: UnitEntity[]) => list.reduce<UnitEntity | null>(
     (best, unit) => (best === null || distance(unit) < distance(best) ? unit : best), null);

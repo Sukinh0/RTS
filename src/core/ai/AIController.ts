@@ -1,3 +1,4 @@
+import { euclid } from '../../map/euclid';
 import { enemySearchPoints, nextEnemySearch, resourceSearchPoint } from './mapPoints';
 import { DEFAULT_STRATEGY, type AIStrategy } from './AIStrategy';
 import { BALANCE } from '../../config/balance';
@@ -362,7 +363,7 @@ export class AIController implements TeamController {
 
     // 7. Construction: Build Barricade for perimeter fortification
     const barricadeConfig = BALANCE.buildings.barricade;
-    const homeBarricades = ownBarricades.filter((b) => Math.hypot(b.x - ownBase.x, b.y - ownBase.y) <= 16);
+    const homeBarricades = ownBarricades.filter((b) => euclid(b.x - ownBase.x, b.y - ownBase.y) <= 16);
     if (this.buildForwardScreen(ownBase, ownTowers, ownBarricades.length - homeBarricades.length,
       ownBuilders, currentTick, militaryIntent)) return;
     const wantsBarricade = !plan && hasOpeningTroop && ownAttackers.length >= 1 && homeBarricades.length < this.strategy.homeBarricades && !ownBarricades.some((b) => b.underConstruction);
@@ -527,7 +528,7 @@ export class AIController implements TeamController {
     if (after <= 0 || this.strategy.maxTowers <= 0 || towers.length > 0 || attackers.length < after) return null;
     // An attack comes first: every coin goes back to the army.
     if (this.isAttackIncoming(base) || visibleEnemies.some((enemy) => this.isFighter(enemy)
-      && Math.hypot(enemy.x - base.x, enemy.y - base.y) <= THREAT_RADIUS)) return null;
+      && euclid(enemy.x - base.x, enemy.y - base.y) <= THREAT_RADIUS)) return null;
     const cost = (goal: DefensePlan['goal'], price: { coins: number; wood: number; stone?: number }): DefensePlan => (
       { goal, coins: price.coins, wood: price.wood, stone: price.stone ?? 0 });
     if (houses.length === 0) return cost('house', BALANCE.buildings.house);
@@ -597,7 +598,7 @@ export class AIController implements TeamController {
       const pool = candidates.length ? candidates : attackers;
       const guard = [...pool].sort((a, b) =>
         Number(b.kind === 'soldier') - Number(a.kind === 'soldier')
-        || Math.hypot(a.x - base.x, a.y - base.y) - Math.hypot(b.x - base.x, b.y - base.y)
+        || euclid(a.x - base.x, a.y - base.y) - euclid(b.x - base.x, b.y - base.y)
         || a.id.localeCompare(b.id))[0];
       this.guardUnitId = guard?.id ?? null;
       if (guard) {
@@ -609,7 +610,7 @@ export class AIController implements TeamController {
 
     const rallyPoint = this.findHomeRallyPoint(base);
     const intruders = visibleEnemies.filter((enemy) =>
-      Math.hypot(enemy.x - base.x, enemy.y - base.y) <= 30);
+      euclid(enemy.x - base.x, enemy.y - base.y) <= 30);
     const threat = this.strategy.smartDefense
       ? this.mostDangerous(base, intruders) : intruders[0];
     const guard = byId.get(this.guardUnitId)!;
@@ -617,7 +618,7 @@ export class AIController implements TeamController {
     if (threat) {
       const defenders = attackers.filter((unit) => unit.id === guard.id
         || (!this.raidUnitIds.has(unit.id) && !this.retreatingUnitIds.has(unit.id)
-          && Math.hypot(unit.x - base.x, unit.y - base.y) <= 30));
+          && euclid(unit.x - base.x, unit.y - base.y) <= 30));
       dispatchGroupAttack(this.simulation, this.team, defenders.map((unit) => unit.id), threat.id);
       this.setDecision(
         'Defend',
@@ -627,7 +628,7 @@ export class AIController implements TeamController {
       );
     } else if (this.strategy.smartDefense && this.protectOutposts(base, attackers, visibleEnemies)) {
       // Home reserves are answering a raid on workers or an outpost.
-    } else if (rallyPoint && Math.hypot(guard.x - base.x, guard.y - base.y) > 12) {
+    } else if (rallyPoint && euclid(guard.x - base.x, guard.y - base.y) > 12) {
       dispatchGroupMove(this.simulation, this.team, [guard.id], rallyPoint);
     }
 
@@ -639,7 +640,7 @@ export class AIController implements TeamController {
       // Keep the ordinary withdrawal outside visible enemy-base territory.
       const nearVisibleBase = survivor && target?.category === 'building'
         && target.hp > 0 && this.isInCurrentSight(target)
-        && Math.hypot(survivor.x - target.x, survivor.y - target.y) <= 30;
+        && euclid(survivor.x - target.x, survivor.y - target.y) <= 30;
       if (!nearVisibleBase) {
         this.retreatingUnitIds.add(lastId);
         this.raidUnitIds.clear();
@@ -647,7 +648,7 @@ export class AIController implements TeamController {
     }
     for (const id of this.retreatingUnitIds) {
       const unit = byId.get(id)!;
-      if (Math.hypot(unit.x - base.x, unit.y - base.y) <= 12) {
+      if (euclid(unit.x - base.x, unit.y - base.y) <= 12) {
         this.retreatingUnitIds.delete(id);
       } else if (rallyPoint) {
         dispatchGroupMove(this.simulation, this.team, [id], rallyPoint);
@@ -658,7 +659,7 @@ export class AIController implements TeamController {
       && !this.raidUnitIds.has(unit.id) && !this.retreatingUnitIds.has(unit.id));
     // Field units far from base (> 30 cells) are automatically part of the active raid force
     for (const unit of reserves) {
-      if (Math.hypot(unit.x - base.x, unit.y - base.y) > 30) {
+      if (euclid(unit.x - base.x, unit.y - base.y) > 30) {
         this.raidUnitIds.add(unit.id);
       }
     }
@@ -689,7 +690,7 @@ export class AIController implements TeamController {
         // Builders close to the base can otherwise repair faster than a small wave attacks.
         const repairSupport = visibleEnemies.find((enemy) => enemy.category === 'unit'
           && enemy.kind === 'builder'
-          && Math.hypot(enemy.x - enemyBase.x, enemy.y - enemyBase.y) <= 12);
+          && euclid(enemy.x - enemyBase.x, enemy.y - enemyBase.y) <= 12);
         if (repairSupport) {
           dispatchGroupAttack(this.simulation, this.team, raidIds, repairSupport.id);
           this.setDecision('AttackArmy', 90, 'Disable Visible Repair Support',
@@ -765,7 +766,7 @@ export class AIController implements TeamController {
     }
 
     const fieldEnemy = visibleEnemies.find((enemy) =>
-      Math.hypot(enemy.x - base.x, enemy.y - base.y) > 30);
+      euclid(enemy.x - base.x, enemy.y - base.y) > 30);
     if (fieldEnemy) {
       dispatchGroupAttack(this.simulation, this.team, raidIds, fieldEnemy.id);
       this.setDecision(
@@ -805,7 +806,7 @@ export class AIController implements TeamController {
   private mostDangerous(base: BuildingEntity, enemies: GameEntity[]): GameEntity | undefined {
     const rank = (enemy: GameEntity) => enemy.category === 'unit' ? (enemy.damage > 0 && enemy.kind !== 'worker' ? 0 : 1) : 2;
     return [...enemies].sort((a, b) => rank(a) - rank(b)
-      || Math.hypot(a.x - base.x, a.y - base.y) - Math.hypot(b.x - base.x, b.y - base.y)
+      || euclid(a.x - base.x, a.y - base.y) - euclid(b.x - base.x, b.y - base.y)
       || a.id.localeCompare(b.id))[0];
   }
 
@@ -816,7 +817,7 @@ export class AIController implements TeamController {
   /** Brings the field army home when the base faces more fighters than its defenders. */
   private recallRaidIfOutnumbered(base: BuildingEntity, attackers: UnitEntity[], intruders: GameEntity[]): void {
     if (this.raidUnitIds.size === 0) return;
-    const near = (unit: UnitEntity, x: number, y: number) => Math.hypot(unit.x - x, unit.y - y) <= 30;
+    const near = (unit: UnitEntity, x: number, y: number) => euclid(unit.x - x, unit.y - y) <= 30;
     const enemies = intruders.filter((enemy) => this.isFighter(enemy)).length;
     const home = attackers.filter((unit) => !this.raidUnitIds.has(unit.id) && near(unit, base.x, base.y)).length;
     if (enemies <= home + this.strategy.recallMargin) return;
@@ -833,13 +834,13 @@ export class AIController implements TeamController {
   private protectOutposts(base: BuildingEntity, attackers: UnitEntity[], visibleEnemies: GameEntity[]): boolean {
     const assets = this.simulation.entities.all().filter((entity) => entity.team === this.team
       && (entity.category === 'building' ? entity.kind !== 'barricade' : entity.kind === 'worker' || entity.kind === 'builder')
-      && Math.hypot(entity.x - base.x, entity.y - base.y) <= 70);
+      && euclid(entity.x - base.x, entity.y - base.y) <= 70);
     const raider = this.mostDangerous(base, visibleEnemies.filter((enemy) => this.isFighter(enemy)
-      && assets.some((asset) => Math.hypot(enemy.x - asset.x, enemy.y - asset.y) <= 10)));
+      && assets.some((asset) => euclid(enemy.x - asset.x, enemy.y - asset.y) <= 10)));
     if (!raider) return false;
     const responders = attackers.filter((unit) => !this.raidUnitIds.has(unit.id)
       && !this.retreatingUnitIds.has(unit.id)
-      && Math.hypot(unit.x - raider.x, unit.y - raider.y) <= 45);
+      && euclid(unit.x - raider.x, unit.y - raider.y) <= 45);
     if (responders.length === 0) return false;
     dispatchGroupAttack(this.simulation, this.team, responders.map((unit) => unit.id), raider.id);
     return true;
@@ -850,7 +851,7 @@ export class AIController implements TeamController {
     const range = this.strategy.earlyWarningDistance;
     if (range <= 0) return false;
     return this.simulation.fog.visibleEntities(this.team).filter((enemy) => enemy.team !== this.team
-      && this.isFighter(enemy) && Math.hypot(enemy.x - base.x, enemy.y - base.y) <= range).length >= 2;
+      && this.isFighter(enemy) && euclid(enemy.x - base.x, enemy.y - base.y) <= range).length >= 2;
   }
 
   private marchRaid(raidIds: string[], destination: Point): void {
@@ -1218,13 +1219,13 @@ export class AIController implements TeamController {
   }
 
   private isForward(base: BuildingEntity, building: BuildingEntity): boolean {
-    return Math.hypot(building.x - base.x, building.y - base.y) > 20;
+    return euclid(building.x - base.x, building.y - base.y) > 20;
   }
 
   /** Point at the configured distance from the base, on the line towards the enemy. */
   private forwardPoint(base: BuildingEntity, distance: number): Point {
     const enemy = this.memory.enemyBaseLocation ?? nextEnemySearch(this.simulation, this.team, [base.x, base.y]);
-    const length = Math.hypot(enemy[0] - base.x, enemy[1] - base.y) || 1;
+    const length = euclid(enemy[0] - base.x, enemy[1] - base.y) || 1;
     return [Math.round(base.x + (enemy[0] - base.x) / length * distance),
       Math.round(base.y + (enemy[1] - base.y) / length * distance)];
   }
@@ -1318,7 +1319,7 @@ export class AIController implements TeamController {
     const points = enemySearchPoints(this.simulation, this.team);
     const unknown = points.filter(([x, y]) => this.simulation.fog.stateAt(this.team, x, y) === 'unknown');
     return (unknown.length > 0 ? unknown : points.slice(0, 1))
-      .sort((a, b) => Math.hypot(a[0] - from[0], a[1] - from[1]) - Math.hypot(b[0] - from[0], b[1] - from[1]))[0];
+      .sort((a, b) => euclid(a[0] - from[0], a[1] - from[1]) - euclid(b[0] - from[0], b[1] - from[1]))[0];
   }
 
   private findClosestPoint(from: { x: number; y: number }, points: Point[]): Point | null {

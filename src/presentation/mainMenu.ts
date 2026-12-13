@@ -1,8 +1,9 @@
 import { RACE_NAMES, RACES, type Race } from '../core/races/races';
 import { raceEmblem } from './raceEmblems';
 import { RACE_SHEETS } from './racePicker';
+import { newRoomCode, roomAddress, wantedRoom } from './versus';
 
-export type MenuPage = 'home' | 'races' | 'help' | 'credits';
+export type MenuPage = 'home' | 'friend' | 'races' | 'help' | 'credits';
 
 /** Short texts taken from the lore compendium. Legends stay told as legends. */
 export const RACE_STORIES: Record<Race, { story: string; question: string }> = {
@@ -89,15 +90,33 @@ export function openMainMenu(onPlay: () => void): () => void {
         overlay.remove();
         onPlay();
       });
-      for (const [target, text] of [['races', 'As raças'], ['help', 'Como jogar'], ['credits', 'Créditos']] as const) {
+      for (const [target, text] of [['friend', 'Jogar com um amigo'], ['races', 'As raças'], ['help', 'Como jogar'], ['credits', 'Créditos']] as const) {
         button(actions, `btn-menu-${target}`, text, 'menu-button', () => show(target));
       }
       (stage.querySelector<HTMLButtonElement>(`#${focus ?? 'btn-menu-play'}`))?.focus();
       return;
     }
     const panel = add(stage, 'article', 'menu-panel');
-    add(panel, 'h2', '', page === 'races' ? 'As raças' : page === 'help' ? 'Como jogar' : 'Créditos');
-    if (page === 'races') {
+    add(panel, 'h2', '', page === 'friend' ? 'Jogar com um amigo'
+      : page === 'races' ? 'As raças' : page === 'help' ? 'Como jogar' : 'Créditos');
+    if (page === 'friend') {
+      const enter = (code: string, side: 'blue' | 'red') => window.location.assign(roomAddress(window.location.href, code, side));
+      add(panel, 'p', '', 'Quem cria a sala joga de azul e envia o convite. Quem entra joga de vermelho.');
+      button(panel, 'btn-room-create', 'Criar sala', 'menu-button menu-primary', () => enter(newRoomCode(), 'blue'));
+      const form = add(panel, 'form', 'menu-join');
+      const input = add(form, 'input', 'menu-code');
+      input.id = 'room-code';
+      input.placeholder = 'Código da sala';
+      input.setAttribute('aria-label', 'Código da sala');
+      input.autocomplete = 'off';
+      input.maxLength = 32;
+      add(form, 'button', 'menu-button', 'Entrar').id = 'btn-room-join';
+      form.addEventListener('submit', (event) => {
+        event.preventDefault();
+        const code = wantedRoom(`?sala=${encodeURIComponent(input.value)}`);
+        if (code) enter(code, 'red');
+      });
+    } else if (page === 'races') {
       const list = add(panel, 'div', 'menu-races');
       for (const race of RACES) {
         const item = add(list, 'section', 'menu-race');

@@ -1,3 +1,4 @@
+import { euclid } from '../../map/euclid';
 import type { Point, Team } from '../../map/MapGrid';
 import type { BuildingEntity } from '../entities/EntityStore';
 import type { VillageState } from '../systems/VillageSystem';
@@ -10,7 +11,7 @@ export const VILLAGE_GROUP_TAKEN = 8;
 /** Calm needed before a group leaves for a village, in seconds. */
 export const VILLAGE_CALM_SECONDS = 20;
 
-const away = (a: Point, b: BuildingEntity) => Math.hypot(a[0] - b.x, a[1] - b.y);
+const away = (a: Point, b: BuildingEntity) => euclid(a[0] - b.x, a[1] - b.y);
 
 /**
  * The village worth taking next: his own side first, then the middle, and the far side last.
@@ -42,6 +43,6 @@ export function villageChoiceFor(team: Team, villages: Array<{ entity: BuildingE
 export function stagingPoint(village: BuildingEntity, from: Point, distance: number): Point {
   const cx = village.x + (village.width - 1) / 2;
   const cy = village.y + (village.height - 1) / 2;
-  const length = Math.hypot(from[0] - cx, from[1] - cy) || 1;
+  const length = euclid(from[0] - cx, from[1] - cy) || 1;
   return [Math.round(cx + (from[0] - cx) / length * distance), Math.round(cy + (from[1] - cy) / length * distance)];
 }

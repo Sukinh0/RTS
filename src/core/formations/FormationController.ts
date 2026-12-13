@@ -1,3 +1,4 @@
+import { euclid } from '../../map/euclid';
 import type { Point, Team } from '../../map/MapGrid';
 import { findPath } from '../../map/findPath';
 import type { UnitEntity } from '../entities/EntityStore';
@@ -296,7 +297,7 @@ export class FormationController {
         const maxSearch = Math.min(group.spinePath.length - 1, group.spineIndex + 6);
         for (let i = group.spineIndex; i <= maxSearch; i++) {
           const p = group.spinePath[i];
-          const dist = Math.hypot(p[0] - centroidX, p[1] - centroidY);
+          const dist = euclid(p[0] - centroidX, p[1] - centroidY);
           if (dist < bestDist) {
             bestDist = dist;
             bestIdx = i;
@@ -323,7 +324,7 @@ export class FormationController {
             const searchMax = Math.min(group.spinePath.length - 1, group.spineIndex + 6);
             for (let i = searchMin; i <= searchMax; i++) {
               const sp = group.spinePath[i];
-              const d = Math.hypot(sp[0] - unitX, sp[1] - unitY);
+              const d = euclid(sp[0] - unitX, sp[1] - unitY);
               if (d < minDist) {
                 minDist = d;
                 unitSpineIdx = i;
@@ -423,7 +424,7 @@ export class FormationController {
           } else if (unit.moveTarget) {
             // Keep marching in formation along spine waypoints, updating when approaching current waypoint
             const distToTarget = Math.max(Math.abs(unit.x - unit.moveTarget[0]), Math.abs(unit.y - unit.moveTarget[1]));
-            const distToCurrent = Math.hypot(unit.moveTarget[0] - slot.currentTarget[0], unit.moveTarget[1] - slot.currentTarget[1]);
+            const distToCurrent = euclid(unit.moveTarget[0] - slot.currentTarget[0], unit.moveTarget[1] - slot.currentTarget[1]);
             if (distToTarget <= 3 && distToCurrent >= 2 && waypointUpdatesBudget > 0) {
               waypointUpdatesBudget--;
               unit.moveTarget = slot.currentTarget;

@@ -1,3 +1,4 @@
+import { euclid } from '../../map/euclid';
 import { BALANCE } from '../../config/balance';
 import { TICKS_PER_SECOND } from '../../config/runtime';
 import { findPath } from '../../map/findPath';
@@ -101,12 +102,12 @@ export class ConstructionSystem {
     if (!base || base.category !== 'building') return 'no-base';
     const center = (e: BuildingEntity): [number, number] => [e.x + (e.width - 1) / 2, e.y + (e.height - 1) / 2];
     const [baseX, baseY] = center(base);
-    if (Math.hypot(centerX - baseX, centerY - baseY) <= BALANCE.construction.maxDistanceFromBase) return { base: true };
+    if (euclid(centerX - baseX, centerY - baseY) <= BALANCE.construction.maxDistanceFromBase) return { base: true };
     let best: { village: string; distance: number } | null = null;
     for (const village of this.entities.all()) {
       if (village.category !== 'building' || village.kind !== 'village' || village.team !== team) continue;
       const [x, y] = center(village);
-      const distance = Math.hypot(centerX - x, centerY - y);
+      const distance = euclid(centerX - x, centerY - y);
       if (distance <= BALANCE.construction.maxDistanceFromVillage && (!best || distance < best.distance)) {
         best = { village: village.id, distance };
       }
