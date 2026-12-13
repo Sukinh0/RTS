@@ -3,6 +3,7 @@ import Phaser from 'phaser';
 import { mapLayout } from '../config/map';
 import { BALANCE } from '../config/balance';
 import { Simulation } from '../core/game/Simulation';
+import { otherSide, SIDE_NAMES, wantedSide } from './playerSide';
 import { applyOrder, type GroupOrder, type GroupResult } from '../core/commands/PlayerOrder';
 import { resolvePlayerDestination, type PlayerDestination } from '../core/commands/landNear';
 import { canBuildKind, pickBuilder } from '../core/commands/pickBuilder';
@@ -244,7 +245,6 @@ declare const __RTS_RECORD__: boolean;
 
 /** Map rendering and camera input; logical terrain remains in MapGrid. */
 /** Effects and visibility checks know two sides; a neutral village counts as an enemy to both. */
-const asTeam = (owner: Owner): Team => (owner === 'neutral' ? 'red' : owner);
 
 /** Picks the layout before the match is built (`?mapa=fixo` or `?mapa=sorteado`) and returns its seed. */
 function chooseMapLayout(search: string): number {
@@ -259,22 +259,29 @@ function chooseMapLayout(search: string): number {
 export class MapScene extends Phaser.Scene {
   // All DOM controls are scoped to this scene instance and removed on shutdown.
   private readonly domListeners = new AbortController();
+  /** The side of the person at this screen, and the one against them. */
+  private readonly side: Team = wantedSide(window.location.search);
+  private readonly foe: Team = otherSide(this.side);
+  private readonly sideWord = SIDE_NAMES[this.side].one;
   private readonly trainedAI = wantsTrainedAI(window.location.search);
   private readonly fabio = wantsFabio(window.location.search);
   private readonly trainedFabio = wantsTrainedFabio(window.location.search);
   private readonly leagueProfile = wantedProfile(window.location.search);
-  private readonly simulation = new Simulation(
-    chooseMapLayout(window.location.search),
-    !this.trainedAI && !this.fabio && !this.trainedFabio && !this.leagueProfile && !new URLSearchParams(window.location.search).has('noai'),
-  );
+  private readonly simulation = (() => {
+    const simulation = new Simulation(chooseMapLayout(window.location.search));
+    // The default opponent; the others are set up later.
+    if (!this.trainedAI && !this.fabio && !this.trainedFabio && !this.leagueProfile
+      && !new URLSearchParams(window.location.search).has('noai')) simulation.enableAI(this.foe);
+    return simulation;
+  })();
   private readonly map = this.simulation.map;
   private readonly selection = (() => {
-    const model = new SelectionModel(this.simulation.entities, 'blue');
+    const model = new SelectionModel(this.simulation.entities, this.side);
     model.setPlatoonResolver((id) => this.simulation.platoons.platoonOf(id)?.memberIds ?? null);
     return model;
   })();
-  private readonly visualFog = new VisualFog(this.map, this.simulation.entities, 'blue');
-  private readonly minimap = new Minimap({ map: this.map, entities: this.simulation.entities, fog: this.visualFog, playerTeam: 'blue' });
+  private readonly visualFog = new VisualFog(this.map, this.simulation.entities, this.side);
+  private readonly minimap = new Minimap({ map: this.map, entities: this.simulation.entities, fog: this.visualFog, playerTeam: this.side });
   private dragStart: { x: number; y: number; worldX: number; worldY: number } | null = null;
   private lastPointer: { x: number; y: number } | null = null;
   private dragged = false;
@@ -335,9 +342,9 @@ export class MapScene extends Phaser.Scene {
   private readonly projectilePool: Phaser.GameObjects.Image[] = [];
   private lastAmbientSecond = 0;
   private readonly soundSystem = new SoundSystem();
-  private lastBlueWood = BALANCE.startingState.wood;
-  private lastBlueCoins = BALANCE.startingState.coins;
-  private lastBlueStone = BALANCE.startingState.stone ?? 0;
+  private lastOwnWood = BALANCE.startingState.wood;
+  private lastOwnCoins = BALANCE.startingState.coins;
+  private lastOwnStone = BALANCE.startingState.stone ?? 0;
   private readonly lastVisibleEnemies = new Set<string>();
   private readonly underConstructionBuildingIds = new Set<string>();
   private readonly barricadeTopology = new BarricadeTopology();
@@ -357,6 +364,10 @@ export class MapScene extends Phaser.Scene {
     super('Map');
   }
 
+  private asTeam(owner: Owner): Team {
+    return owner === 'neutral' ? this.foe : owner;
+  }
+
   /** The one door every player order goes through: multiplayer will send it from here. */
   private send(order: GameCommand): CommandResult;
   private send(order: GroupOrder): GroupResult[];
@@ -372,21 +383,21 @@ export class MapScene extends Phaser.Scene {
   /** `?ia=treinada`: the opponent plays the champion saved by the local training. */
   private enableTrainedAI(): void {
     const champion = readChampion(this.cache.text.get(TRAINED_AI_KEY));
-    this.simulation.enableAI('red', champion?.strategy);
+    this.simulation.enableAI(this.foe, champion?.strategy);
     this.showOpponentBadge(champion
       ? `Adversário: IA campeã do treino (versão ${champion.version}, geração ${champion.generation})`
       : 'Campeã não encontrada: rode o treino primeiro. Jogando contra a IA padrão.');
   }
 
   private enableFabio(): void {
-    this.simulation.enableFabio('red');
+    this.simulation.enableFabio(this.foe);
     this.showOpponentBadge('Adversário: "Fabio" (joga como você descreveu)');
   }
 
   /** `?ia=fabio-treinado`: the champion of the Fabio-against-Fabio training. */
   private enableTrainedFabio(): void {
     const champion = readFabioChampion(this.cache.text.get(TRAINED_FABIO_KEY));
-    this.simulation.enableFabio('red', { tuning: champion?.tuning });
+    this.simulation.enableFabio(this.foe, { tuning: champion?.tuning });
     this.showOpponentBadge(champion
       ? `Adversário: "Fabio" treinado (versão ${champion.version}, geração ${champion.generation})`
       : 'Fabio treinado não encontrado: rode o TREINAR_FABIO primeiro. Jogando contra o original.');
@@ -395,7 +406,7 @@ export class MapScene extends Phaser.Scene {
   /** `?ia=lider` or a profile name: an opponent from the profile league. */
   private enableLeagueOpponent(wanted: string): void {
     const { profile, tuning, generation } = readLeagueOpponent(wanted, this.cache.text.get(LEAGUE_KEY));
-    this.simulation.enableFabio('red', { tuning });
+    this.simulation.enableFabio(this.foe, { tuning });
     const who = wanted === 'lider' ? `líder da liga, ${profile.name}` : `perfil ${profile.name}`;
     this.showOpponentBadge(generation === null
       ? `Adversário: ${who} (ponto de partida, sem treino)`
@@ -415,7 +426,7 @@ export class MapScene extends Phaser.Scene {
     const write = createBrowserSink(recordingId(startedAt), (ok) => {
       badge.textContent = ok ? '● Gravando partida' : '⚠ A gravação não está sendo salva';
     }, this.domListeners.signal);
-    recordMatch(this.simulation, 'blue', {
+    recordMatch(this.simulation, this.side, {
       write,
       info: { data: startedAt.toISOString(), adversario: window.location.search },
       view: () => {
@@ -428,12 +439,12 @@ export class MapScene extends Phaser.Scene {
   /** The player's race is set before the first tick; the AI always plays without one. */
   private chooseRace(): void {
     const pick = (race: Race | null) => {
-      this.simulation.setRace('blue', race);
+      this.simulation.setRace(this.side, race);
       registerRaceVariants(this, race);
       // The game hides still units in forests; training and headless matches keep the old rules.
       this.simulation.forestCover.enabled = true;
       this.simulation.platoons.enabled = true;
-      this.simulation.platoons.teams = new Set(['blue']);
+      this.simulation.platoons.teams = new Set([this.side]);
       this.visualFog.setSightRule((building, radius) => buildingSight(raceOf(this.simulation.races, building.team), radius));
       this.simulation.gameSpeed = 1;
       document.querySelector('#game')?.setAttribute('data-player-race', race ?? 'none');
@@ -487,7 +498,7 @@ export class MapScene extends Phaser.Scene {
     registerUnitVariants(this);
     this.cameras.main.setBounds(0, 0, worldWidth, worldHeight);
     this.cameras.main.setZoom(Math.max(START_ZOOM, this.getMapCoverZoom()));
-    const [baseX, baseY] = this.map.definition.teamStarts.blue.base;
+    const [baseX, baseY] = this.map.definition.teamStarts[this.side].base;
     this.cameras.main.centerOn((baseX + 6) * CELL_SIZE, (baseY + 2) * CELL_SIZE);
     const handleResize = () => {
       const camera = this.cameras.main;
@@ -600,7 +611,7 @@ export class MapScene extends Phaser.Scene {
         this.barricadeLineValidation = builder
           ? this.simulation.construction.validateBuildLine({
               type: 'build-line',
-              team: 'blue',
+              team: this.side,
               builderId: builder.id,
               buildingKind: 'barricade',
               cells: this.barricadeLineCells,
@@ -631,7 +642,7 @@ export class MapScene extends Phaser.Scene {
               this.barricadeLineValidation = builder
                 ? this.simulation.construction.validateBuildLine({
                     type: 'build-line',
-                    team: 'blue',
+                    team: this.side,
                     builderId: builder.id,
                     buildingKind: 'barricade',
                     cells: this.barricadeLineCells,
@@ -643,7 +654,7 @@ export class MapScene extends Phaser.Scene {
             this.barricadeLineValidation = builder
               ? this.simulation.construction.validateBuildLine({
                   type: 'build-line',
-                  team: 'blue',
+                  team: this.side,
                   builderId: builder.id,
                   buildingKind: 'barricade',
                   cells: this.barricadeLineCells,
@@ -652,7 +663,7 @@ export class MapScene extends Phaser.Scene {
           }
 
           this.placementGhostGraphics.clear();
-          const base = this.simulation.entities.get('blue-base');
+          const base = this.simulation.entities.get(`${this.side}-base`);
           if (base && base.category === 'building') {
             const baseCenterPxX = (base.x + base.width / 2) * CELL_SIZE;
             const baseCenterPxY = (base.y + base.height / 2) * CELL_SIZE;
@@ -671,7 +682,7 @@ export class MapScene extends Phaser.Scene {
           }
 
           const count = this.barricadeLineCells.length;
-          const piece = buildingCost(this.simulation.races.blue, 'barricade');
+          const piece = buildingCost(this.simulation.races[this.side], 'barricade');
           const woodCost = count * piece.wood;
           const stoneCost = count * piece.stone;
           const fb = document.querySelector('#command-feedback');
@@ -692,19 +703,19 @@ export class MapScene extends Phaser.Scene {
         const gy = Math.floor(world.y / CELL_SIZE);
         const { kind, width, height } = this.placementMode;
         const config = BALANCE.buildings[kind];
-        const cost = buildingCost(this.simulation.races.blue, kind);
-        const stock = this.simulation.teams.blue;
+        const cost = buildingCost(this.simulation.races[this.side], kind);
+        const stock = this.simulation.teams[this.side];
         let valid = this.simulation.entities.isAreaFreeForBuilding(gx, gy, width, height)
           && stock.coins >= cost.coins && stock.wood >= cost.wood && stock.stone >= cost.stone;
-        const base = this.simulation.entities.get('blue-base');
+        const base = this.simulation.entities.get(`${this.side}-base`);
         let outOfBuildRange = false;
-        if (this.simulation.construction.buildReach('blue', gx + (width - 1) / 2, gy + (height - 1) / 2) === 'out') {
+        if (this.simulation.construction.buildReach(this.side, gx + (width - 1) / 2, gy + (height - 1) / 2) === 'out') {
           valid = false;
           outOfBuildRange = true;
         }
         for (let y = gy; y < gy + height; y += 1) {
           for (let x = gx; x < gx + width; x += 1) {
-            if (this.simulation.fog.stateAt('blue', x, y) === 'unknown') valid = false;
+            if (this.simulation.fog.stateAt(this.side, x, y) === 'unknown') valid = false;
           }
         }
         this.placementGhostGraphics.clear();
@@ -715,7 +726,7 @@ export class MapScene extends Phaser.Scene {
           this.placementGhostGraphics.strokeCircle(baseCenterPxX, baseCenterPxY, BALANCE.construction.maxDistanceFromBase * CELL_SIZE);
         }
         for (const village of this.simulation.entities.all()) {
-          if (village.category !== 'building' || village.kind !== 'village' || village.team !== 'blue') continue;
+          if (village.category !== 'building' || village.kind !== 'village' || village.team !== this.side) continue;
           this.placementGhostGraphics.lineStyle(1.5, 0x6da2b5, 0.35);
           this.placementGhostGraphics.strokeCircle((village.x + village.width / 2) * CELL_SIZE,
             (village.y + village.height / 2) * CELL_SIZE, BALANCE.construction.maxDistanceFromVillage * CELL_SIZE);
@@ -724,7 +735,7 @@ export class MapScene extends Phaser.Scene {
         const ghostCenterPxY = (gy + height / 2) * CELL_SIZE;
         this.placementGhostGraphics.lineStyle(1, valid ? 0x44dd88 : 0xdd4444, 0.35);
         if (this.placementMode.kind === 'tower') {
-          const halfSpan = buildingSight(this.simulation.races.blue, 9);
+          const halfSpan = buildingSight(this.simulation.races[this.side], 9);
           this.placementGhostGraphics.strokeRect(
             (gx - halfSpan) * CELL_SIZE,
             (gy - halfSpan) * CELL_SIZE,
@@ -733,7 +744,7 @@ export class MapScene extends Phaser.Scene {
           );
         } else {
           this.placementGhostGraphics.strokeCircle(ghostCenterPxX, ghostCenterPxY,
-            buildingSight(this.simulation.races.blue, config.vision) * CELL_SIZE);
+            buildingSight(this.simulation.races[this.side], config.vision) * CELL_SIZE);
         }
         this.placementGhostGraphics.fillStyle(valid ? 0x44dd88 : 0xdd4444, 0.35);
         this.placementGhostGraphics.fillRect(gx * CELL_SIZE, gy * CELL_SIZE, width * CELL_SIZE, height * CELL_SIZE);
@@ -780,7 +791,7 @@ export class MapScene extends Phaser.Scene {
 
       // Render tactical formation preview when military units are selected
       const militaryUnits = this.selection.selectedEntities.filter(
-        (e): e is UnitEntity => e.category === 'unit' && e.team === 'blue' && isMilitaryKind(e.kind) && e.hp > 0,
+        (e): e is UnitEntity => e.category === 'unit' && e.team === this.side && isMilitaryKind(e.kind) && e.hp > 0,
       );
       if (militaryUnits.length >= 2 && this.selection.formation !== null && !this.placementMode && !this.rallyPlacementMode && !this.safePointPlacementMode && !this.dragged) {
         this.formationPreviewGraphics.clear();
@@ -842,9 +853,9 @@ export class MapScene extends Phaser.Scene {
           const world = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
           const landing = this.landClick([Math.floor(world.x / CELL_SIZE), Math.floor(world.y / CELL_SIZE)]);
           const point: Point | null = landing?.destination ?? null;
-          const civilians = point ? this.selectedBlueCivilians() : [];
+          const civilians = point ? this.selectedOwnCivilians() : [];
           const accepted = civilians.filter((unit) => this.send(
-            { type: 'set-safe-point', team: 'blue', unitId: unit.id, point }).accepted).length;
+            { type: 'set-safe-point', team: this.side, unitId: unit.id, point }).accepted).length;
           if (accepted > 0) this.soundSystem.play('order');
           if (feedback && landing) {
             feedback.textContent = accepted > 0
@@ -874,7 +885,7 @@ export class MapScene extends Phaser.Scene {
             const bLabel = b && b.category === 'building' ? LABELS[b.kind] : 'Construção';
             const res = this.send({
               type: 'set-rally-point',
-              team: 'blue',
+              team: this.side,
               buildingId: this.rallyBuildingId,
               point: destination,
               ...(landing.requested ? { requested: landing.requested } : {}),
@@ -917,19 +928,19 @@ export class MapScene extends Phaser.Scene {
           }
           const destination = landing.destination;
           const results = this.send({
-            type: 'group-move', team: 'blue', unitIds: [...this.selection.selectedIds], destination, attackMove: true,
+            type: 'group-move', team: this.side, unitIds: [...this.selection.selectedIds], destination, attackMove: true,
             formation: this.selection.formation, requested: landing.requested,
           });
           this.noticeIfPlatoonBlocked(results);
           const accepted = results.filter((item) => item.result.accepted).length;
           if (accepted > 0) {
             this.soundSystem.play('order');
-            this.addWorldEffect('ring', (destination[0] + 0.5) * CELL_SIZE, (destination[1] + 0.5) * CELL_SIZE, 'blue', 0xff4d4f, FX_VISUALS.orderDurationMs, 1);
+            this.addWorldEffect('ring', (destination[0] + 0.5) * CELL_SIZE, (destination[1] + 0.5) * CELL_SIZE, this.side, 0xff4d4f, FX_VISUALS.orderDurationMs, 1);
           }
           const feedback = document.querySelector('#command-feedback');
           if (feedback) {
             feedback.textContent = results.length === 0
-              ? 'Selecione uma unidade azul para Attack Move.'
+              ? `Selecione uma unidade ${this.sideWord} para Attack Move.`
               : accepted > 0
                 ? `${accepted} ordem(ns) de Attack Move enviada(s) para (${destination.join(', ')}).`
                 : `Attack Move indisponível: ${results[0].result.accepted ? '' : rejection(results[0].result.reason)}.`;
@@ -959,7 +970,7 @@ export class MapScene extends Phaser.Scene {
               if (this.barricadeLineValidation?.valid) {
                 const result = this.send({
                   type: 'build-line',
-                  team: 'blue',
+                  team: this.side,
                   builderId: builder.id,
                   buildingKind: 'barricade',
                   cells: this.barricadeLineCells,
@@ -1010,7 +1021,7 @@ export class MapScene extends Phaser.Scene {
           if (builder) {
             const result = this.send({
               type: 'build',
-              team: 'blue',
+              team: this.side,
               builderId: builder.id,
               buildingKind: this.placementMode.kind,
               position: [gx, gy],
@@ -1045,7 +1056,7 @@ export class MapScene extends Phaser.Scene {
             Math.floor(world.x / CELL_SIZE), Math.floor(world.y / CELL_SIZE), shift,
           );
         } else {
-          const picked = this.pickAt(world.x, world.y, (entity) => entity.team === 'blue');
+          const picked = this.pickAt(world.x, world.y, (entity) => entity.team === this.side);
           this.selection.selectAt(picked?.x ?? Math.floor(world.x / CELL_SIZE),
             picked?.y ?? Math.floor(world.y / CELL_SIZE), shift, pointer.event.ctrlKey);
           if (this.debug) this.inspect(pointer);
@@ -1059,13 +1070,13 @@ export class MapScene extends Phaser.Scene {
         const canRepair = this.selection.selectedEntities.some((e) => e.kind === 'builder');
         const canResume = canRepair || this.selection.selectedEntities.some((e) => e.kind === 'worker');
         const archers = this.selection.selectedEntities.filter(
-          (e): e is UnitEntity => e.category === 'unit' && e.kind === 'archer' && e.team === 'blue');
+          (e): e is UnitEntity => e.category === 'unit' && e.kind === 'archer' && e.team === this.side);
         const clickedEntity = this.simulation.entities.atCell(destination[0], destination[1])
-          ?? this.pickAt(world.x, world.y, (e) => (e.team !== 'blue' && this.visualFog.isEntityVisible(e))
-            || (e.category === 'building' && e.team === 'blue'
+          ?? this.pickAt(world.x, world.y, (e) => (e.team !== this.side && this.visualFog.isEntityVisible(e))
+            || (e.category === 'building' && e.team === this.side
               && ((canRepair && e.hp < e.maxHp) || (canResume && e.underConstruction)
                 || (archers.length > 0 && e.kind === 'tower'))));
-        const isEnemyVisible = clickedEntity && clickedEntity.team !== 'blue' && this.visualFog.isEntityVisible(clickedEntity);
+        const isEnemyVisible = clickedEntity && clickedEntity.team !== this.side && this.visualFog.isEntityVisible(clickedEntity);
         if (isEnemyVisible && clickedEntity) {
           const hypnotism = clickedEntity.category === 'unit' ? this.orderHypnosis(clickedEntity) : null;
           const attackers = this.selection.selectedIds.filter((id) => {
@@ -1084,7 +1095,7 @@ export class MapScene extends Phaser.Scene {
             return;
           }
           const results = this.send({
-            type: 'group-attack', team: 'blue', unitIds: [...attackers], targetId: clickedEntity.id,
+            type: 'group-attack', team: this.side, unitIds: [...attackers], targetId: clickedEntity.id,
           });
           this.noticeIfPlatoonBlocked(results);
           const accepted = results.filter((item) => item.result.accepted).length;
@@ -1093,12 +1104,12 @@ export class MapScene extends Phaser.Scene {
             const targetX = clickedEntity.category === 'unit' ? clickedEntity.x + 0.5 : clickedEntity.x + clickedEntity.width / 2;
             const targetY = clickedEntity.category === 'unit' ? clickedEntity.y + 0.5 : clickedEntity.y + clickedEntity.height / 2;
             this.addWorldEffect('ring', targetX * CELL_SIZE, targetY * CELL_SIZE,
-              'blue', 0xe76d5e, FX_VISUALS.orderDurationMs, 1);
+              this.side, 0xe76d5e, FX_VISUALS.orderDurationMs, 1);
           }
           const feedback = document.querySelector('#command-feedback');
           if (feedback && hypnotism) feedback.textContent = hypnotism;
           else if (feedback) feedback.textContent = results.length === 0
-            ? 'Selecione uma unidade azul para atacar.'
+            ? `Selecione uma unidade ${this.sideWord} para atacar.`
             : accepted > 0 ? `${accepted} ordem(ns) de ataque contra ${LABELS[clickedEntity.kind]} enviada(s).`
               : `Ataque indisponível: ${results[0].result.accepted ? '' : rejection(results[0].result.reason)}.`;
           this.refreshSelection();
@@ -1112,16 +1123,16 @@ export class MapScene extends Phaser.Scene {
 
         const selectedUnits = this.selection.selectedIds
           .map((id) => this.simulation.entities.get(id))
-          .filter((e): e is UnitEntity => e?.category === 'unit' && e.team === 'blue');
+          .filter((e): e is UnitEntity => e?.category === 'unit' && e.team === this.side);
         // Right-click on an own finished tower with an archer selected: the nearest one goes in.
-        if (clickedEntity && clickedEntity.team === 'blue' && clickedEntity.category === 'building'
+        if (clickedEntity && clickedEntity.team === this.side && clickedEntity.category === 'building'
           && clickedEntity.kind === 'tower' && !clickedEntity.underConstruction && archers.length > 0
           // A builder in the selection keeps the right-click on a damaged tower as a repair.
           && !(canRepair && clickedEntity.hp < clickedEntity.maxHp)) {
           const nearest = [...archers].sort((a, b) => Math.hypot(a.x - clickedEntity.x, a.y - clickedEntity.y)
             - Math.hypot(b.x - clickedEntity.x, b.y - clickedEntity.y))[0];
           const result = this.send({
-            type: 'garrison', team: 'blue', unitId: nearest.id, buildingId: clickedEntity.id,
+            type: 'garrison', team: this.side, unitId: nearest.id, buildingId: clickedEntity.id,
           });
           if (result.accepted) this.soundSystem.play('order');
           const feedback = document.querySelector('#command-feedback');
@@ -1136,7 +1147,7 @@ export class MapScene extends Phaser.Scene {
         }
         const builders = selectedUnits.filter((u) => u.kind === 'builder');
         // Right-click on an unfinished building: one selected unit takes the work up again.
-        if (clickedEntity && clickedEntity.team === 'blue' && clickedEntity.category === 'building'
+        if (clickedEntity && clickedEntity.team === this.side && clickedEntity.category === 'building'
           && clickedEntity.underConstruction) {
           const advanced = clickedEntity.kind === 'barricade' || clickedEntity.kind === 'tower';
           const candidates = [...builders, ...(advanced ? [] : selectedUnits.filter((u) => u.kind === 'worker'))]
@@ -1146,7 +1157,7 @@ export class MapScene extends Phaser.Scene {
             let result: CommandResult = { accepted: false, reason: 'cooldown' };
             for (const unit of candidates) {
               result = this.send({
-                type: 'repair', team: 'blue', builderId: unit.id, buildingId: clickedEntity.id,
+                type: 'repair', team: this.side, builderId: unit.id, buildingId: clickedEntity.id,
               });
               if (result.accepted) break;
             }
@@ -1165,13 +1176,13 @@ export class MapScene extends Phaser.Scene {
             return;
           }
         }
-        if (clickedEntity && clickedEntity.team === 'blue' && clickedEntity.category === 'building' && builders.length > 0) {
+        if (clickedEntity && clickedEntity.team === this.side && clickedEntity.category === 'building' && builders.length > 0) {
           if (clickedEntity.hp < clickedEntity.maxHp) {
             let acceptedCount = 0;
             let lastFailure: CommandResult = { accepted: true };
             for (const b of builders) {
               const res = this.send({
-                type: 'repair', team: 'blue', builderId: b.id, buildingId: clickedEntity.id,
+                type: 'repair', team: this.side, builderId: b.id, buildingId: clickedEntity.id,
               });
               if (res.accepted) {
                 acceptedCount += 1;
@@ -1195,7 +1206,7 @@ export class MapScene extends Phaser.Scene {
         }
 
         const selectedBuilding = this.selection.selectedEntities.find(
-          (e): e is BuildingEntity => e.category === 'building' && e.team === 'blue' && (e.kind === 'house' || e.kind === 'barracks'),
+          (e): e is BuildingEntity => e.category === 'building' && e.team === this.side && (e.kind === 'house' || e.kind === 'barracks'),
         );
         if (selectedBuilding && selectedUnits.length === 0) {
           const landing = this.landClick(destination);
@@ -1209,7 +1220,7 @@ export class MapScene extends Phaser.Scene {
           }
           const res = this.send({
             type: 'set-rally-point',
-            team: 'blue',
+            team: this.side,
             buildingId: selectedBuilding.id,
             point: landing.destination,
             ...(landing.requested ? { requested: landing.requested } : {}),
@@ -1246,22 +1257,22 @@ export class MapScene extends Phaser.Scene {
         const target = landing.destination;
         const results = workType
           ? this.selection.selectedIds.map((unitId) => ({ unitId, result: this.send({
-            type: workType, team: 'blue', unitId, target: destination,
+            type: workType, team: this.side, unitId, target: destination,
           }) }))
           : this.send({
-            type: 'group-move', team: 'blue', unitIds: [...this.selection.selectedIds], destination: target,
+            type: 'group-move', team: this.side, unitIds: [...this.selection.selectedIds], destination: target,
             formation: this.selection.formation, requested: landing.requested,
           });
         this.noticeIfPlatoonBlocked(results);
         const accepted = results.filter((item) => item.result.accepted).length;
         if (accepted > 0) {
           this.soundSystem.play('order');
-          this.addWorldEffect('ring', (target[0] + 0.5) * CELL_SIZE, (target[1] + 0.5) * CELL_SIZE, 'blue', workType ? 0xfacc15 : 0x55ff55, FX_VISUALS.orderDurationMs, 1);
+          this.addWorldEffect('ring', (target[0] + 0.5) * CELL_SIZE, (target[1] + 0.5) * CELL_SIZE, this.side, workType ? 0xfacc15 : 0x55ff55, FX_VISUALS.orderDurationMs, 1);
         }
         const feedback = document.querySelector('#command-feedback');
         const workLabel = workType === 'mine' ? 'mina' : workType === 'gather' ? (terrain === 'stone' ? 'coleta de pedra' : 'coleta') : 'movimento';
         if (feedback) feedback.textContent = results.length === 0
-          ? 'Selecione uma unidade azul para mover.'
+          ? `Selecione uma unidade ${this.sideWord} para mover.`
           : accepted > 0 ? `${accepted} ordem(ns) de ${workLabel} recebida(s) para (${target.join(', ')}).`
             : `Ordem indisponível: ${results[0].result.accepted ? '' : rejection(results[0].result.reason)}.`;
         this.refreshSelection();
@@ -1289,7 +1300,7 @@ export class MapScene extends Phaser.Scene {
 
     this.input.keyboard?.on('keydown-A', () => {
       if (this.simulation.result) return;
-      if (this.hasSelectedBlueUnits()) {
+      if (this.hasSelectedOwnUnits()) {
         this.toggleAttackMoveMode();
       }
     });
@@ -1428,22 +1439,22 @@ export class MapScene extends Phaser.Scene {
 
     if (isSandboxQuery) {
       togglePanel(true);
-      this.simulation.addResources('blue', 10000, 10000, 10000);
+      this.simulation.addResources(this.side, 10000, 10000, 10000);
       this.refreshTeamStatus();
       setMsg('Ambiente de Testes / Sandbox carregado! Recursos extras liberados.');
     }
 
     // 1. Recursos
     document.querySelector('#sb-add-res')?.addEventListener('click', () => {
-      this.simulation.addResources('blue', 5000, 5000, 5000);
+      this.simulation.addResources(this.side, 5000, 5000, 5000);
       this.refreshTeamStatus();
       setMsg('Sandbox: +5.000 moedas, madeira e pedra adicionados!');
     }, { signal: this.domListeners.signal });
 
     document.querySelector('#sb-inf-res')?.addEventListener('click', () => {
-      this.simulation.teams.blue.coins = 99999;
-      this.simulation.teams.blue.wood = 99999;
-      this.simulation.teams.blue.stone = 99999;
+      this.simulation.teams[this.side].coins = 99999;
+      this.simulation.teams[this.side].wood = 99999;
+      this.simulation.teams[this.side].stone = 99999;
       this.refreshTeamStatus();
       setMsg('Sandbox: Recursos definidos para 99.999!');
     }, { signal: this.domListeners.signal });
@@ -1491,24 +1502,24 @@ export class MapScene extends Phaser.Scene {
     ];
     for (const { id, kind } of unitSpawns) {
       document.querySelector(id)?.addEventListener('click', () => {
-        const u = this.simulation.instantSpawn('blue', kind);
+        const u = this.simulation.instantSpawn(this.side, kind);
         if (u) {
           this.displayPositions.set(u.id, { x: u.x, y: u.y });
           this.drawEntities();
           this.refreshTeamStatus();
-          setMsg(`Sandbox: ${LABELS[kind]} azul gerado em (${u.x}, ${u.y})!`);
+          setMsg(`Sandbox: ${LABELS[kind]} ${this.sideWord} gerado em (${u.x}, ${u.y})!`);
         }
       }, { signal: this.domListeners.signal });
     }
 
     document.querySelector('#sb-spawn-squad')?.addEventListener('click', () => {
       for (let i = 0; i < 5; i++) {
-        const u = this.simulation.instantSpawn('blue', 'soldier');
+        const u = this.simulation.instantSpawn(this.side, 'soldier');
         if (u) this.displayPositions.set(u.id, { x: u.x, y: u.y });
       }
       this.drawEntities();
       this.refreshTeamStatus();
-      setMsg('Sandbox: Esquadrão de 5 soldados azuis gerado na base!');
+      setMsg(`Sandbox: Esquadrão de 5 soldados ${SIDE_NAMES[this.side].many} gerado na base!`);
     }, { signal: this.domListeners.signal });
 
     document.querySelector('#sb-spawn-mixed-army')?.addEventListener('click', () => {
@@ -1519,7 +1530,7 @@ export class MapScene extends Phaser.Scene {
         'scout', 'scout',
       ];
       for (const kind of kinds) {
-        const u = this.simulation.instantSpawn('blue', kind);
+        const u = this.simulation.instantSpawn(this.side, kind);
         if (u) this.displayPositions.set(u.id, { x: u.x, y: u.y });
       }
       this.drawEntities();
@@ -1530,11 +1541,11 @@ export class MapScene extends Phaser.Scene {
     // 5. Inimigos & IA
     document.querySelector('#sb-spawn-enemy-squad')?.addEventListener('click', () => {
       for (let i = 0; i < 3; i++) {
-        const u = this.simulation.instantSpawn('red', 'soldier', 90, 98 + i);
+        const u = this.simulation.instantSpawn(this.foe, 'soldier', 90, 98 + i);
         if (u) this.displayPositions.set(u.id, { x: u.x, y: u.y });
       }
       this.drawEntities();
-      setMsg('Sandbox: 3 soldados inimigos vermelhos gerados no centro do mapa!');
+      setMsg(`Sandbox: 3 soldados inimigos ${SIDE_NAMES[this.foe].many} gerados no centro do mapa!`);
     }, { signal: this.domListeners.signal });
 
     const aiToggleBtn = document.querySelector<HTMLButtonElement>('#sb-toggle-ai');
@@ -1543,7 +1554,7 @@ export class MapScene extends Phaser.Scene {
       if (aiToggleBtn) {
         aiToggleBtn.textContent = this.simulation.aiPaused ? 'Retomar IA' : 'Pausar IA';
       }
-      setMsg(`Sandbox: IA Vermelha ${this.simulation.aiPaused ? 'PAUSADA' : 'RETOMADA'}.`);
+      setMsg(`Sandbox: ${SIDE_NAMES[this.foe].ai} ${this.simulation.aiPaused ? 'PAUSADA' : 'RETOMADA'}.`);
     }, { signal: this.domListeners.signal });
 
     // 6. Revelar Mapa
@@ -1560,17 +1571,17 @@ export class MapScene extends Phaser.Scene {
     }, { signal: this.domListeners.signal });
   }
 
-  private hasSelectedBlueUnits(): boolean {
-    return this.selection.selectedEntities.some((e) => e.category === 'unit' && e.team === 'blue');
+  private hasSelectedOwnUnits(): boolean {
+    return this.selection.selectedEntities.some((e) => e.category === 'unit' && e.team === this.side);
   }
 
   /** Same command the AI could send: the stance lives in the simulation. */
   private applyStance(stance: Stance): void {
     const units = this.selection.selectedEntities.filter(
-      (e): e is UnitEntity => e.category === 'unit' && e.team === 'blue');
+      (e): e is UnitEntity => e.category === 'unit' && e.team === this.side);
     if (units.length === 0) return;
     const accepted = units.filter((unit) => this.send(
-      { type: 'set-stance', team: 'blue', unitId: unit.id, stance }).accepted).length;
+      { type: 'set-stance', team: this.side, unitId: unit.id, stance }).accepted).length;
     if (accepted > 0) {
       this.soundSystem.play('click');
       const fb = document.querySelector('#command-feedback');
@@ -1599,9 +1610,9 @@ export class MapScene extends Phaser.Scene {
     return landing;
   }
 
-  private selectedBlueCivilians(): UnitEntity[] {
+  private selectedOwnCivilians(): UnitEntity[] {
     return this.selection.selectedEntities.filter(
-      (e): e is UnitEntity => e.category === 'unit' && e.team === 'blue' && (e.kind === 'worker' || e.kind === 'builder'));
+      (e): e is UnitEntity => e.category === 'unit' && e.team === this.side && (e.kind === 'worker' || e.kind === 'builder'));
   }
 
   private toggleSafePointMode(): void {
@@ -1621,12 +1632,12 @@ export class MapScene extends Phaser.Scene {
   }
 
   private retreatSelectionToSafePoint(): void {
-    const civilians = this.selectedBlueCivilians();
+    const civilians = this.selectedOwnCivilians();
     const fb = document.querySelector('#command-feedback');
     let moved = 0;
     let withoutPoint = 0;
     for (const unit of civilians) {
-      const res = this.send({ type: 'retreat-to-safe-point', team: 'blue', unitId: unit.id });
+      const res = this.send({ type: 'retreat-to-safe-point', team: this.side, unitId: unit.id });
       if (res.accepted) moved++;
       else if (res.reason === 'no-safe-point') withoutPoint++;
     }
@@ -1704,7 +1715,7 @@ export class MapScene extends Phaser.Scene {
   /** A village just won asks its choice once: it is selected and its two options appear. */
   private promptVillageChoice(): void {
     for (const village of this.simulation.villages.all()) {
-      const pending = this.simulation.villages.stateOf(village.id)?.pending === 'blue';
+      const pending = this.simulation.villages.stateOf(village.id)?.pending === this.side;
       if (!pending) { this.promptedVillages.delete(village.id); continue; }
       if (this.promptedVillages.has(village.id)) continue;
       this.promptedVillages.add(village.id);
@@ -1731,7 +1742,7 @@ export class MapScene extends Phaser.Scene {
     if (this.simulation.result && !this.resultShown) this.showResult();
     this.promptVillageChoice();
     const movementEvents = this.simulation.movement.drainEvents();
-    const movementFailures = this.simulation.movement.drainFailures().filter((event) => this.simulation.entities.get(event.unitId)?.team === 'blue');
+    const movementFailures = this.simulation.movement.drainFailures().filter((event) => this.simulation.entities.get(event.unitId)?.team === this.side);
     if (movementFailures.length > 0) {
       const feedback = document.querySelector('#command-feedback');
       const failure = movementFailures[0];
@@ -1767,7 +1778,7 @@ export class MapScene extends Phaser.Scene {
     const combatEvents = this.simulation.combat.drainEvents();
     for (const event of combatEvents) {
       const target = this.simulation.entities.get(event.targetId);
-      if (event.targetId === 'blue-base') {
+      if (event.targetId === `${this.side}-base`) {
         this.soundSystem.play('baseUnderAttack');
       } else if (target?.category === 'building') {
         this.soundSystem.play('buildingAttack');
@@ -1781,14 +1792,14 @@ export class MapScene extends Phaser.Scene {
       const attackerY = (event.attackerY + 0.5) * CELL_SIZE;
       const targetX = (event.targetX + 0.5) * CELL_SIZE;
       const targetY = (event.targetY + 0.5) * CELL_SIZE;
-      if (!this.isWorldPointVisible(asTeam(event.attackerTeam), attackerX, attackerY)
-        || !this.isWorldPointVisible(asTeam(event.targetTeam), targetX, targetY)) continue;
+      if (!this.isWorldPointVisible(this.asTeam(event.attackerTeam), attackerX, attackerY)
+        || !this.isWorldPointVisible(this.asTeam(event.targetTeam), targetX, targetY)) continue;
 
-      if (event.targetTeam === 'blue') this.minimap.ping(event.targetX, event.targetY, event.targetCategory, performance.now());
+      if (event.targetTeam === this.side) this.minimap.ping(event.targetX, event.targetY, event.targetCategory, performance.now());
       this.attackVisualUntil.set(event.attackerId, this.time.now + 420);
       this.attackVisualStartedAt.set(event.attackerId, this.time.now);
       if (event.attackerKind !== 'archer' && event.targetCategory === 'unit') {
-        this.addDamageNumber(targetX, targetY, asTeam(event.targetTeam), event.damage);
+        this.addDamageNumber(targetX, targetY, this.asTeam(event.targetTeam), event.damage);
       }
       // Melee flashes on contact; arrows flash only when their projectile reaches its target.
       if (!event.targetDied && event.attackerKind !== 'archer') {
@@ -1797,7 +1808,7 @@ export class MapScene extends Phaser.Scene {
       if (event.reflectedDamage > 0 && !event.attackerDied) {
         this.damageFlashUntil.set(event.attackerId, this.time.now + 115);
       }
-      const arrowKey = asTeam(event.attackerTeam) === 'blue' ? 'tiny-arrowYellow' : 'tiny-arrowRed';
+      const arrowKey = event.attackerTeam === 'blue' ? 'tiny-arrowYellow' : 'tiny-arrowRed';
       const isArrow = event.attackerKind === 'archer';
       const projectile = isArrow
         ? this.acquireProjectile(this.textures.exists(arrowKey) ? arrowKey : this.fallbackArrowKey()) : undefined;
@@ -1814,7 +1825,7 @@ export class MapScene extends Phaser.Scene {
           projectile,
           impactKind: event.targetDied ? 'dust' : event.targetCategory === 'building' ? 'debris' : 'hit',
           targetId: event.targetDied ? undefined : event.targetId,
-          targetTeam: asTeam(event.targetTeam),
+          targetTeam: this.asTeam(event.targetTeam),
           targetCategory: event.targetCategory,
           targetKind: event.targetKind,
           damage: event.damage,
@@ -1830,25 +1841,25 @@ export class MapScene extends Phaser.Scene {
         if (isArrow && !event.targetDied) this.damageFlashUntil.set(event.targetId, this.time.now + 115);
         if (event.targetDied) {
           const deathScale = event.targetKind === 'barricade' ? 0.75 : event.targetCategory === 'building' ? 1.45 : 1.15;
-          this.addWorldEffect('dust', targetX, targetY, asTeam(event.targetTeam), 0xd9c69a,
+          this.addWorldEffect('dust', targetX, targetY, this.asTeam(event.targetTeam), 0xd9c69a,
             FX_VISUALS.deathDurationMs, 3, deathScale);
-          if (event.targetCategory === 'unit') this.addFallenShards(targetX, targetY, asTeam(event.targetTeam));
+          if (event.targetCategory === 'unit') this.addFallenShards(targetX, targetY, this.asTeam(event.targetTeam));
           if (event.targetCategory === 'building') this.addStructureDestructionEffect(
-            targetX, targetY, asTeam(event.targetTeam), event.targetKind);
+            targetX, targetY, this.asTeam(event.targetTeam), event.targetKind);
         } else if (event.targetCategory === 'unit') {
-          this.addWorldEffect('hit', targetX, targetY, asTeam(event.targetTeam), 0xfff1cc,
+          this.addWorldEffect('hit', targetX, targetY, this.asTeam(event.targetTeam), 0xfff1cc,
             FX_VISUALS.hitDurationMs, 4, 0.8);
         } else {
-          this.addWorldEffect('debris', targetX, targetY, asTeam(event.targetTeam), 0xb9a98a,
+          this.addWorldEffect('debris', targetX, targetY, this.asTeam(event.targetTeam), 0xb9a98a,
             FX_VISUALS.structureImpactDurationMs, 2, 1);
         }
       }
       if (event.reflectedDamage > 0) {
         if (event.attackerDied) {
-          this.addWorldEffect('dust', attackerX, attackerY, asTeam(event.attackerTeam),
+          this.addWorldEffect('dust', attackerX, attackerY, this.asTeam(event.attackerTeam),
             0xd9c69a, FX_VISUALS.deathDurationMs, 3, 1.1);
-          this.addFallenShards(attackerX, attackerY, asTeam(event.attackerTeam));
-        } else this.addWorldEffect('hit', attackerX, attackerY, asTeam(event.attackerTeam), 0xeccf74,
+          this.addFallenShards(attackerX, attackerY, this.asTeam(event.attackerTeam));
+        } else this.addWorldEffect('hit', attackerX, attackerY, this.asTeam(event.attackerTeam), 0xeccf74,
           FX_VISUALS.hitDurationMs, 4, 0.8);
       }
     }
@@ -1866,7 +1877,7 @@ export class MapScene extends Phaser.Scene {
         this.displayPositions.set(entity.id, { x: entity.x, y: entity.y });
         this.addWorldEffect('ring', (entity.x + 0.5) * CELL_SIZE,
           (entity.y + 0.5) * CELL_SIZE, entity.team, UNIT_COLORS[entity.kind], 450);
-        if (entity.team === 'blue') {
+        if (entity.team === this.side) {
           this.soundSystem.play('unitProduced');
         }
       }
@@ -1877,9 +1888,9 @@ export class MapScene extends Phaser.Scene {
           this.underConstructionBuildingIds.delete(entity.id);
           if (entity.kind === 'barricade') barricadeCompleted = true;
           this.addWorldEffect('dust', (entity.x + entity.width / 2) * CELL_SIZE,
-            (entity.y + entity.height / 2) * CELL_SIZE, asTeam(entity.team), 0xcdbb91,
+            (entity.y + entity.height / 2) * CELL_SIZE, this.asTeam(entity.team), 0xcdbb91,
             FX_VISUALS.completionDurationMs, 3, entity.kind === 'barricade' ? 0.75 : 1.1);
-          if (entity.team === 'blue') {
+          if (entity.team === this.side) {
             this.soundSystem.play('buildingComplete');
           }
         }
@@ -1902,22 +1913,22 @@ export class MapScene extends Phaser.Scene {
     this.updateAttackEffects(delta);
     this.addAmbientEffects();
 
-    const blueStock = this.simulation.teams.blue;
-    if (blueStock.wood > this.lastBlueWood || blueStock.coins > this.lastBlueCoins || blueStock.stone > this.lastBlueStone) {
+    const ownStock = this.simulation.teams[this.side];
+    if (ownStock.wood > this.lastOwnWood || ownStock.coins > this.lastOwnCoins || ownStock.stone > this.lastOwnStone) {
       this.soundSystem.play('resourceDeposited');
-      const base = this.simulation.entities.get('blue-base');
+      const base = this.simulation.entities.get(`${this.side}-base`);
       if (base?.category === 'building') {
-        const fxColor = blueStock.stone > this.lastBlueStone ? 0xb5bcc4 : blueStock.coins > this.lastBlueCoins ? 0xefce87 : 0xa4d96c;
+        const fxColor = ownStock.stone > this.lastOwnStone ? 0xb5bcc4 : ownStock.coins > this.lastOwnCoins ? 0xefce87 : 0xa4d96c;
         this.addWorldEffect('ring',
           (base.x + base.width / 2) * CELL_SIZE, (base.y + base.height / 2) * CELL_SIZE,
-          'blue', fxColor, 550);
+          this.side, fxColor, 550);
       }
     }
-    this.lastBlueWood = blueStock.wood;
-    this.lastBlueCoins = blueStock.coins;
-    this.lastBlueStone = blueStock.stone;
+    this.lastOwnWood = ownStock.wood;
+    this.lastOwnCoins = ownStock.coins;
+    this.lastOwnStone = ownStock.stone;
 
-    const visibleEnemies = this.visualFog.visibleEntities().filter((e) => e.team === 'red');
+    const visibleEnemies = this.visualFog.visibleEntities().filter((e) => e.team === this.foe);
     let newEnemySpotted = false;
     for (const enemy of visibleEnemies) {
       if (!this.lastVisibleEnemies.has(enemy.id)) {
@@ -1956,7 +1967,7 @@ export class MapScene extends Phaser.Scene {
     const camera = this.cameras.main;
     this.updateCameraBounds();
     // Com tropas selecionadas, A pertence ao Attack Move e não move a câmera.
-    const aPans = this.keys.A?.isDown && !this.hasSelectedBlueUnits();
+    const aPans = this.keys.A?.isDown && !this.hasSelectedOwnUnits();
     const left = aPans || this.keys.LEFT?.isDown;
     const right = this.keys.D?.isDown || this.keys.RIGHT?.isDown;
     const up = this.keys.W?.isDown || this.keys.UP?.isDown;
@@ -1975,9 +1986,9 @@ export class MapScene extends Phaser.Scene {
     if (ticks > 0) {
       root?.setAttribute('data-ticks', String(this.simulation.clock.ticks));
       if (this.debug) {
-        const redAI = this.simulation.redAI;
-        if (redAI) {
-          const dbg = redAI.getDebugState();
+        const opponent = this.foe === 'red' ? this.simulation.redAI : this.simulation.blueAI;
+        if (opponent) {
+          const dbg = opponent.getDebugState();
           root?.setAttribute('data-ai-red-decision', dbg.decision);
           root?.setAttribute('data-ai-red-priority', String(dbg.priority));
           root?.setAttribute('data-ai-red-goal', dbg.goal);
@@ -1986,7 +1997,7 @@ export class MapScene extends Phaser.Scene {
 
           const aiDebugEl = document.querySelector('#ai-debug');
           if (aiDebugEl) {
-            aiDebugEl.textContent = `IA Vermelha: ${dbg.decision} (P:${dbg.priority}) · ${dbg.goal} · Desejado: C:${dbg.desiredResources.coins} M:${dbg.desiredResources.wood} P:${dbg.desiredResources.stone} · Ação: ${dbg.chosenAction}`;
+            aiDebugEl.textContent = `${SIDE_NAMES[this.foe].ai}: ${dbg.decision} (P:${dbg.priority}) · ${dbg.goal} · Desejado: C:${dbg.desiredResources.coins} M:${dbg.desiredResources.wood} P:${dbg.desiredResources.stone} · Ação: ${dbg.chosenAction}`;
           }
         }
       }
@@ -2053,7 +2064,7 @@ export class MapScene extends Phaser.Scene {
     this.resultShown = true;
     this.placementMode = null;
     this.placementGhostGraphics.clear();
-    const victory = result.winner === 'blue';
+    const victory = result.winner === this.side;
     if (victory) {
       this.soundSystem.play('victory');
     } else {
@@ -2070,6 +2081,7 @@ export class MapScene extends Phaser.Scene {
       const seconds = Math.floor(result.elapsedTicks / TICKS_PER_SECOND);
       renderResult(visualReport, {
         winner: result.winner,
+        player: this.side,
         stats: result.stats,
         races: {
           blue: raceOf(this.simulation.races, 'blue'),
@@ -2101,11 +2113,13 @@ export class MapScene extends Phaser.Scene {
         const heading = document.createElement('th');
         heading.scope = 'row';
         heading.textContent = String(label);
-        const blueCell = document.createElement('td');
-        blueCell.textContent = String(blue);
-        const redCell = document.createElement('td');
-        redCell.textContent = String(red);
-        row.append(heading, blueCell, redCell);
+        // The columns read "you" and "enemy".
+        const cells = (this.side === 'blue' ? [blue, red] : [red, blue]).map((value) => {
+          const cell = document.createElement('td');
+          cell.textContent = String(value);
+          return cell;
+        });
+        row.append(heading, ...cells);
         stats.append(row);
       }
     }
@@ -2200,9 +2214,9 @@ export class MapScene extends Phaser.Scene {
 
   /** The player's healing circles; each pulse runs once from the centre to the edge. */
   private drawSanctuaries(graphics: Phaser.GameObjects.Graphics): void {
-    const circles = this.simulation.sanctuaries.circles('blue');
+    const circles = this.simulation.sanctuaries.circles(this.side);
     if (circles.length === 0) return;
-    const pulse = this.simulation.sanctuaries.lastPulse.get('blue');
+    const pulse = this.simulation.sanctuaries.lastPulse.get(this.side);
     const age = pulse === undefined ? 1 : (this.simulation.clock.ticks - pulse) / TICKS_PER_SECOND;
     const seconds = this.simulation.clock.ticks / TICKS_PER_SECOND;
     for (const circle of circles) {
@@ -2225,11 +2239,11 @@ export class MapScene extends Phaser.Scene {
   /** The nearest selected hypnotist that can takes the target; returns what to tell the player. */
   private orderHypnosis(target: UnitEntity): string | null {
     const hypnotists = this.selection.selectedEntities
-      .filter((e): e is UnitEntity => e.category === 'unit' && e.team === 'blue' && e.kind === 'hypnotist')
+      .filter((e): e is UnitEntity => e.category === 'unit' && e.team === this.side && e.kind === 'hypnotist')
       .sort((a, b) => Math.hypot(a.x - target.x, a.y - target.y) - Math.hypot(b.x - target.x, b.y - target.y));
     let failure: string | null = null;
     for (const hypnotist of hypnotists) {
-      const result = this.send({ type: 'hypnotize', team: 'blue', unitId: hypnotist.id, targetId: target.id });
+      const result = this.send({ type: 'hypnotize', team: this.side, unitId: hypnotist.id, targetId: target.id });
       if (result.accepted) {
         this.soundSystem.play('order');
         return this.simulation.abilities.pursuitOf(hypnotist.id)
@@ -2273,7 +2287,7 @@ export class MapScene extends Phaser.Scene {
         graphics.lineStyle(1, 0x5a4310, 1).lineBetween(x - 3, top - 4, x - 3, top + 4);
         graphics.fillStyle(UNIT_COLORS.strategist, 1).fillTriangle(x - 3, top - 4, x + 5, top - 1.5, x - 3, top + 1);
       }
-      if (unit.team === 'blue') {
+      if (unit.team === this.side) {
         graphics.lineStyle(1, UNIT_COLORS.strategist, 0.28)
           .strokeCircle(x, (position.y + 0.5) * CELL_SIZE, RACE_CONFIG.units.strategist.auraRadius * CELL_SIZE);
       }
@@ -2281,7 +2295,7 @@ export class MapScene extends Phaser.Scene {
   }
 
   private uniqueUnitButton(): string {
-    const kind = uniqueUnitOf(this.simulation.races.blue);
+    const kind = uniqueUnitOf(this.simulation.races[this.side]);
     return kind
       ? `<button id="btn-produce-unique" type="button">${actionLabel(`blue-${kind}`, '★', LABELS[kind])}</button>` : '';
   }
@@ -2294,9 +2308,9 @@ export class MapScene extends Phaser.Scene {
   /** Where the troops an allied village makes gather after they appear. */
   /** Who raises a building: the selected builder, or, for an order from the village centre, the closest free one. */
   private builderForPlacement(kind: 'house' | 'barracks' | 'barricade' | 'tower', at: readonly [number, number]): UnitEntity | null {
-    if (this.placementMode?.auto) return pickBuilder(this.simulation, 'blue', kind, at);
+    if (this.placementMode?.auto) return pickBuilder(this.simulation, this.side, kind, at);
     return this.selection.selectedEntities.find(
-      (e): e is UnitEntity => e.category === 'unit' && e.team === 'blue' && canBuildKind(e, kind)
+      (e): e is UnitEntity => e.category === 'unit' && e.team === this.side && canBuildKind(e, kind)
         && (kind === 'barricade' ? e.kind === 'builder' : true),
     ) ?? null;
   }
@@ -2427,7 +2441,7 @@ export class MapScene extends Phaser.Scene {
     const feedback = (text: string) => { const fb = document.querySelector('#command-feedback'); if (fb) fb.textContent = text; };
     document.querySelector('#btn-set-commander')?.addEventListener('click', () => {
       this.soundSystem.play('click');
-      const res = this.send({ type: 'set-commander', team: 'blue', unitId: units[0].id });
+      const res = this.send({ type: 'set-commander', team: this.side, unitId: units[0].id });
       feedback(res.accepted ? 'Comandante definido: as próximas unidades entram no pelotão dele.' : `Não foi possível: ${rejection(res.reason)}.`);
       this.refreshSelection();
     }, { signal: this.domListeners.signal });
@@ -2435,7 +2449,7 @@ export class MapScene extends Phaser.Scene {
       this.soundSystem.play('click');
       const platoon = this.selectedPlatoon(units);
       if (!platoon) return;
-      const res = this.send({ type: 'retreat-platoon', team: 'blue', platoonId: platoon.id });
+      const res = this.send({ type: 'retreat-platoon', team: this.side, platoonId: platoon.id });
       if (res.accepted) this.soundSystem.play('order');
       feedback(res.accepted ? `Pelotão ${platoon.id} recua para a base e volta a receber unidades novas.` : `Não foi possível recuar: ${rejection(res.reason)}.`);
       this.refreshSelection();
@@ -2445,7 +2459,7 @@ export class MapScene extends Phaser.Scene {
       const platoon = this.selectedPlatoon(units);
       if (!platoon) return;
       const mode = platoon.mode === 'defense' ? 'attack' : 'defense';
-      const res = this.send({ type: 'set-platoon-mode', team: 'blue', platoonId: platoon.id, mode });
+      const res = this.send({ type: 'set-platoon-mode', team: this.side, platoonId: platoon.id, mode });
       feedback(res.accepted
         ? (mode === 'defense' ? `Pelotão ${platoon.id} em defesa: fica a até ${PLATOON.defenseRadius} casas da base.` : `Pelotão ${platoon.id} volta ao ataque.`)
         : `Não foi possível: ${rejection(res.reason)}.`);
@@ -2453,7 +2467,7 @@ export class MapScene extends Phaser.Scene {
     }, { signal: this.domListeners.signal });
     document.querySelector('#btn-form-platoon')?.addEventListener('click', () => {
       this.soundSystem.play('click');
-      const res = this.send({ type: 'form-platoon', team: 'blue', unitIds: units.map((u) => u.id) });
+      const res = this.send({ type: 'form-platoon', team: this.side, unitIds: units.map((u) => u.id) });
       if (res.accepted) this.selection.selectIds(units.map((u) => u.id));
       feedback(res.accepted ? 'Pelotão formado. Clique num membro para selecioná-lo inteiro.' : `Não foi possível formar o pelotão: ${rejection(res.reason)}.`);
       this.refreshSelection();
@@ -2474,7 +2488,7 @@ export class MapScene extends Phaser.Scene {
     }, { signal: this.domListeners.signal });
     document.querySelector('#btn-clear-rally')?.addEventListener('click', () => {
       this.soundSystem.play('click');
-      const res = this.send({ type: 'set-rally-point', team: 'blue', buildingId: village.id, point: null });
+      const res = this.send({ type: 'set-rally-point', team: this.side, buildingId: village.id, point: null });
       const fb = document.querySelector('#command-feedback');
       if (fb) fb.textContent = res.accepted ? 'Ponto de reunião removido: as tropas voltam a reunir na frente da base.' : 'Erro ao remover ponto de reunião.';
       this.refreshSelection();
@@ -2484,7 +2498,7 @@ export class MapScene extends Phaser.Scene {
   /** A side with a race pays here for the village's next work. */
   private addVillageUpgradeControls(actionBar: Element, villageId: string): void {
     const village = this.simulation.entities.get(villageId);
-    if (!this.simulation.races.blue || village?.team !== 'blue' || !this.simulation.villages.stateOf(villageId)?.choice) return;
+    if (!this.simulation.races[this.side] || village?.team !== this.side || !this.simulation.villages.stateOf(villageId)?.choice) return;
     const job = this.simulation.upgrades.jobOf(villageId);
     const kind = job?.kind ?? this.simulation.upgrades.nextKind(villageId);
     const note = document.createElement('div');
@@ -2504,7 +2518,7 @@ export class MapScene extends Phaser.Scene {
       + `a obra começa ${RACE_CONFIG.villageUpgrades.deliverySeconds}s depois do pagamento.`;
     button.append(costBadges(RACE_CONFIG.villageUpgrades.cost, 0, 0));
     button.addEventListener('click', () => {
-      const result = this.send({ type: 'village-upgrade', team: 'blue', villageId });
+      const result = this.send({ type: 'village-upgrade', team: this.side, villageId });
       if (result.accepted) this.soundSystem.play('order');
       const feedback = document.querySelector('#command-feedback');
       if (feedback) feedback.textContent = result.accepted
@@ -2598,7 +2612,7 @@ export class MapScene extends Phaser.Scene {
         const sprite = this.updateUnitSprite(entity, position.x, position.y);
         if (sprite) {
           this.visibleSpriteIds.add(entity.id);
-          graphics.lineStyle(1, entity.team === 'blue' ? 0x3a9f67 : 0xa84b4c, 0.9);
+          graphics.lineStyle(1, entity.team === this.side ? 0x3a9f67 : 0xa84b4c, 0.9);
           graphics.strokeEllipse((position.x + 0.5) * CELL_SIZE, (position.y + 0.96) * CELL_SIZE,
             UNIT_VISUALS[entity.kind].visibleWidth + 2, WORLD_VISUAL_METRICS.unitSelectionEllipseHeight);
         }
@@ -2617,13 +2631,13 @@ export class MapScene extends Phaser.Scene {
         const barX = (position.x + 0.5) * CELL_SIZE - barW / 2;
         const barY = (position.y + 1) * CELL_SIZE - visual.visibleHeight - WORLD_VISUAL_METRICS.unitHpBarGap;
         graphics.fillStyle(0x160f12, 0.9).fillRect(barX, barY, barW, WORLD_VISUAL_METRICS.unitHpBarHeight);
-        graphics.fillStyle(entity.team === 'blue' ? 0x55ff55 : 0xff5555, 0.95)
+        graphics.fillStyle(entity.team === this.side ? 0x55ff55 : 0xff5555, 0.95)
           .fillRect(barX, barY, Math.max(1, barW * hpPct), WORLD_VISUAL_METRICS.unitHpBarHeight);
         // The enemy's stances are its own; a civilian only shows one when it will fight.
-        if (entity.team === 'blue' && (entity.stance !== 'passive' || (entity.kind !== 'worker' && entity.kind !== 'builder' && entity.kind !== 'scout'))) {
+        if (entity.team === this.side && (entity.stance !== 'passive' || (entity.kind !== 'worker' && entity.kind !== 'builder' && entity.kind !== 'scout'))) {
           this.drawStanceIcon(entity.stance, barX - 4, barY + WORLD_VISUAL_METRICS.unitHpBarHeight / 2);
         }
-        if (entity.team === 'blue' && this.simulation.platoons.platoonOf(entity.id)?.mode === 'defense') {
+        if (entity.team === this.side && this.simulation.platoons.platoonOf(entity.id)?.mode === 'defense') {
           this.drawDefenseIcon(barX + barW + 4, barY + WORLD_VISUAL_METRICS.unitHpBarHeight / 2);
         }
         const taunter = this.simulation.tauntHolding(entity);
@@ -2640,7 +2654,7 @@ export class MapScene extends Phaser.Scene {
           this.drawCoin(graphics, entity);
         }
         if (sprite && !entity.underConstruction) {
-          graphics.lineStyle(1, entity.team === 'neutral' ? 0xd8d2c0 : entity.team === 'blue' ? 0x3a9f67 : 0xa84b4c,
+          graphics.lineStyle(1, entity.team === 'neutral' ? 0xd8d2c0 : entity.team === this.side ? 0x3a9f67 : 0xa84b4c,
             entity.team === 'neutral' ? 0.45 : 0.8);
           graphics.strokeRect(entity.x * CELL_SIZE, entity.y * CELL_SIZE,
             entity.width * CELL_SIZE, entity.height * CELL_SIZE);
@@ -2718,7 +2732,7 @@ export class MapScene extends Phaser.Scene {
             const barX = (entity.x + entity.width / 2) * CELL_SIZE - barW / 2;
             const barY = (entity.y + entity.height) * CELL_SIZE - visual.visibleHeight - WORLD_VISUAL_METRICS.buildingHpBarGap;
             graphics.fillStyle(0x3a0000, 0.9).fillRect(barX, barY, barW, WORLD_VISUAL_METRICS.buildingHpBarHeight);
-            graphics.fillStyle(entity.team === 'blue' ? 0x55ff55 : 0xff5555, 0.95)
+            graphics.fillStyle(entity.team === this.side ? 0x55ff55 : 0xff5555, 0.95)
               .fillRect(barX, barY, Math.max(1, barW * hpPct), WORLD_VISUAL_METRICS.buildingHpBarHeight);
           }
           if (this.simulation.construction.isBeingRepaired(entity.id)) {
@@ -2734,7 +2748,7 @@ export class MapScene extends Phaser.Scene {
     }
     const root = document.querySelector('#game');
     root?.setAttribute('data-taunted-ids', tauntedIds.join(','));
-    const visibleEnemies = this.visualFog.visibleEntities().filter((entity) => entity.team === 'red');
+    const visibleEnemies = this.visualFog.visibleEntities().filter((entity) => entity.team === this.foe);
     root?.setAttribute('data-visible-enemy-ids', visibleEnemies.map((entity) => entity.id).join(','));
     root?.setAttribute('data-visible-enemy-positions', visibleEnemies.filter((entity) => entity.category === 'unit').map((entity) => {
       const position = this.displayPositions.get(entity.id) ?? entity;
@@ -3123,7 +3137,7 @@ export class MapScene extends Phaser.Scene {
 
   private addWorldEffect(kind: WorldEffect['kind'], x: number, y: number,
     team: Team, color: number, totalMs: number, priority: 0 | 1 | 2 | 3 | 4 = 0, sizeScale = 1, value?: number): void {
-    if (team === 'red' && !this.visualFog.isRevealed(Math.floor(x / CELL_SIZE), Math.floor(y / CELL_SIZE))) return;
+    if (team === this.foe && !this.visualFog.isRevealed(Math.floor(x / CELL_SIZE), Math.floor(y / CELL_SIZE))) return;
     if (this.worldEffects.length >= FX_LIMITS.activeWorldEffects) {
       let replaceAt = this.worldEffects.findIndex((effect) => effect.priority < priority);
       if (replaceAt < 0 && priority > 0) replaceAt = this.worldEffects.findIndex((effect) => effect.priority === priority);
@@ -3145,7 +3159,7 @@ export class MapScene extends Phaser.Scene {
   /** A small pixel number that floats up from a unit that was just hurt. */
   private addDamageNumber(x: number, y: number, team: Team, damage: number): void {
     if (!(damage > 0)) return;
-    const color = team === 'blue' ? 0xff7a6b : 0xfff0b0;
+    const color = team === this.side ? 0xff7a6b : 0xfff0b0;
     this.addWorldEffect('number', x, y - CELL_SIZE * 0.45, team, color, DAMAGE_NUMBER.durationMs, 2, 1, Math.round(damage));
   }
 
@@ -3172,7 +3186,7 @@ export class MapScene extends Phaser.Scene {
     const grid = document.createElement('div');
     Object.assign(grid.style, { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '5px' });
     const anchor = this.simulation.entities.all().find((entity): entity is UnitEntity =>
-      entity.category === 'unit' && entity.team === 'blue') ?? this.simulation.entities.get('blue-base');
+      entity.category === 'unit' && entity.team === this.side) ?? this.simulation.entities.get(`${this.side}-base`);
     const x = ((anchor?.x ?? 24) + (anchor?.category === 'building' ? anchor.width / 2 : 0.5)) * CELL_SIZE;
     const y = ((anchor?.y ?? 100) + (anchor?.category === 'building' ? anchor.height / 2 : 0.5)) * CELL_SIZE;
     this.cameras.main.setZoom(Math.max(this.cameras.main.zoom, 1.35)).centerOn(x, y);
@@ -3180,16 +3194,16 @@ export class MapScene extends Phaser.Scene {
     const previewY = y - CELL_SIZE * 0.35;
     const buttons: Array<{ label: string; color: string; run: () => void }> = [
       { label: 'Impacto', color: '#a94c43', run: () => {
-        this.addWorldEffect('hit', previewX, previewY, 'blue', 0xfff1cc, FX_VISUALS.hitDurationMs, 4, 1);
-        this.addDamageNumber(previewX, previewY, 'blue', 5);
+        this.addWorldEffect('hit', previewX, previewY, this.side, 0xfff1cc, FX_VISUALS.hitDurationMs, 4, 1);
+        this.addDamageNumber(previewX, previewY, this.side, 5);
       } },
       { label: 'Morte', color: '#6d6659', run: () => {
-        this.addWorldEffect('dust', previewX, previewY, 'blue', 0xd9c69a, FX_VISUALS.deathDurationMs, 3, 1.15);
-        this.addFallenShards(previewX, previewY, 'blue');
+        this.addWorldEffect('dust', previewX, previewY, this.side, 0xd9c69a, FX_VISUALS.deathDurationMs, 3, 1.15);
+        this.addFallenShards(previewX, previewY, this.side);
       } },
       { label: 'Destruição', color: '#806953', run: () => {
-        this.addWorldEffect('dust', previewX, previewY, 'blue', 0xd9c69a, FX_VISUALS.deathDurationMs, 3, 1.45);
-        this.addStructureDestructionEffect(previewX, previewY, 'blue', 'barracks');
+        this.addWorldEffect('dust', previewX, previewY, this.side, 0xd9c69a, FX_VISUALS.deathDurationMs, 3, 1.45);
+        this.addStructureDestructionEffect(previewX, previewY, this.side, 'barracks');
       } },
       { label: 'Flecha', color: '#426f7d', run: () => {
         const fromX = previewX - CELL_SIZE * 2;
@@ -3202,13 +3216,13 @@ export class MapScene extends Phaser.Scene {
           return;
         }
         this.attackEffects.push({ fromX, fromY, toX, toY: y, elapsedMs: 0,
-          totalMs: FX_VISUALS.arrowMaxDurationMs, projectile, targetTeam: 'blue', targetCategory: 'unit', targetKind: 'soldier', impactKind: 'hit', damage: 5 });
+          totalMs: FX_VISUALS.arrowMaxDurationMs, projectile, targetTeam: this.side, targetCategory: 'unit', targetKind: 'soldier', impactKind: 'hit', damage: 5 });
       } },
-      { label: 'Construção', color: '#786140', run: () => this.addWorldEffect('dust', previewX, previewY, 'blue', 0xcdbb91, FX_VISUALS.completionDurationMs, 3, 1) },
-      { label: 'Madeira', color: '#786140', run: () => this.addWorldEffect('chips', previewX, previewY, 'blue', 0xc89a67, FX_VISUALS.gatherIntervalMs, 1, 1) },
-      { label: 'Ouro', color: '#786140', run: () => this.addWorldEffect('chips', previewX, previewY, 'blue', 0xefce87, FX_VISUALS.gatherIntervalMs, 1, 1) },
-      { label: 'Pedra', color: '#786140', run: () => this.addWorldEffect('chips', previewX, previewY, 'blue', 0xb5bcc4, FX_VISUALS.gatherIntervalMs, 1, 1) },
-      { label: 'Ordem', color: '#426f7d', run: () => this.addWorldEffect('ring', previewX, previewY, 'blue', 0x55ff55, FX_VISUALS.orderDurationMs, 1) },
+      { label: 'Construção', color: '#786140', run: () => this.addWorldEffect('dust', previewX, previewY, this.side, 0xcdbb91, FX_VISUALS.completionDurationMs, 3, 1) },
+      { label: 'Madeira', color: '#786140', run: () => this.addWorldEffect('chips', previewX, previewY, this.side, 0xc89a67, FX_VISUALS.gatherIntervalMs, 1, 1) },
+      { label: 'Ouro', color: '#786140', run: () => this.addWorldEffect('chips', previewX, previewY, this.side, 0xefce87, FX_VISUALS.gatherIntervalMs, 1, 1) },
+      { label: 'Pedra', color: '#786140', run: () => this.addWorldEffect('chips', previewX, previewY, this.side, 0xb5bcc4, FX_VISUALS.gatherIntervalMs, 1, 1) },
+      { label: 'Ordem', color: '#426f7d', run: () => this.addWorldEffect('ring', previewX, previewY, this.side, 0x55ff55, FX_VISUALS.orderDurationMs, 1) },
       { label: 'Limpar', color: '#554653', run: () => {
         for (const effect of this.worldEffects) if (effect.sprite) this.releaseEffect(effect.sprite);
         this.worldEffects.length = 0;
@@ -3233,7 +3247,7 @@ export class MapScene extends Phaser.Scene {
   }
 
   private isWorldPointVisible(team: Team, x: number, y: number): boolean {
-    return team === 'blue' || this.visualFog.isRevealed(Math.floor(x / CELL_SIZE), Math.floor(y / CELL_SIZE));
+    return team === this.side || this.visualFog.isRevealed(Math.floor(x / CELL_SIZE), Math.floor(y / CELL_SIZE));
   }
 
   private acquireEffect(key: string): Phaser.GameObjects.Image | undefined {
@@ -3292,13 +3306,13 @@ export class MapScene extends Phaser.Scene {
       } else if (entity.category === 'building' && entity.underConstruction) {
         if (emitted >= FX_LIMITS.ambientEffectsPerSecond) break;
         this.addWorldEffect('dust', (entity.x + entity.width - 0.3) * CELL_SIZE,
-          (entity.y + entity.height - 0.25) * CELL_SIZE, asTeam(entity.team), 0xcdbb91,
+          (entity.y + entity.height - 0.25) * CELL_SIZE, this.asTeam(entity.team), 0xcdbb91,
           FX_VISUALS.constructionIntervalMs, 1, entity.kind === 'barricade' ? 0.6 : 0.85);
         emitted += 1;
       } else if (entity.category === 'building' && this.simulation.construction.isBeingRepaired(entity.id)) {
         if (emitted >= FX_LIMITS.ambientEffectsPerSecond) break;
         this.addWorldEffect('spark', (entity.x + entity.width / 2) * CELL_SIZE,
-          (entity.y + entity.height / 2) * CELL_SIZE, asTeam(entity.team), 0x52c41a, 400);
+          (entity.y + entity.height / 2) * CELL_SIZE, this.asTeam(entity.team), 0x52c41a, 400);
         emitted += 1;
       }
     }
@@ -3314,7 +3328,7 @@ export class MapScene extends Phaser.Scene {
         this.worldEffects.splice(index, 1);
         continue;
       }
-      if (effect.team === 'red' && !this.isWorldPointVisible(effect.team, effect.x, effect.y)) {
+      if (effect.team === this.foe && !this.isWorldPointVisible(effect.team, effect.x, effect.y)) {
         if (effect.sprite) this.releaseEffect(effect.sprite);
         this.worldEffects.splice(index, 1);
         continue;
@@ -3384,18 +3398,18 @@ export class MapScene extends Phaser.Scene {
   private refreshFirstSteps(): void {
     if (!this.firstSteps || this.time.now < this.firstStepsNextAt) return;
     this.firstStepsNextAt = this.time.now + 400;
-    if (this.selection.selectedEntities.some((entity) => entity.team === 'blue' && entity.category === 'unit' && entity.kind === 'worker')) {
+    if (this.selection.selectedEntities.some((entity) => entity.team === this.side && entity.category === 'unit' && entity.kind === 'worker')) {
       this.everSelectedWorker = true;
     }
-    const blue = this.simulation.stats.snapshot().blue;
+    const own = this.simulation.stats.snapshot()[this.side];
     this.firstSteps.update({
       everSelectedWorker: this.everSelectedWorker,
-      coinsCollected: blue.coinsCollected,
-      woodCollected: blue.woodCollected,
-      ownBuildings: this.simulation.entities.all().filter((entity) => entity.team === 'blue' && entity.category === 'building'
+      coinsCollected: own.coinsCollected,
+      woodCollected: own.woodCollected,
+      ownBuildings: this.simulation.entities.all().filter((entity) => entity.team === this.side && entity.category === 'building'
         && entity.kind !== 'base' && entity.kind !== 'village').length,
-      troopsProduced: blue.troopsProduced,
-      troopsKilled: blue.troopsKilled,
+      troopsProduced: own.troopsProduced,
+      troopsKilled: own.troopsKilled,
     });
   }
 
@@ -3462,7 +3476,7 @@ export class MapScene extends Phaser.Scene {
   private drawSelectionVisuals(): void {
     this.selectionGraphics.clear();
     const selected = this.selection.selectedEntities;
-    for (const unit of this.selectedBlueCivilians()) {
+    for (const unit of this.selectedOwnCivilians()) {
       if (!unit.safePoint) continue;
       const cx = (unit.safePoint[0] + 0.5) * CELL_SIZE;
       const cy = (unit.safePoint[1] + 0.5) * CELL_SIZE;
@@ -3470,9 +3484,9 @@ export class MapScene extends Phaser.Scene {
       this.selectionGraphics.lineStyle(2, 0x38bdf8, 0.9).strokeCircle(cx, cy, r);
       this.selectionGraphics.fillStyle(0x38bdf8, 0.35).fillCircle(cx, cy, r * 0.5);
     }
-    const selectedUnits = selected.filter((e): e is UnitEntity => e.category === 'unit' && e.team === 'blue');
+    const selectedUnits = selected.filter((e): e is UnitEntity => e.category === 'unit' && e.team === this.side);
     if (this.selectedPlatoon(selectedUnits)?.mode === 'defense') {
-      const base = this.simulation.entities.get('blue-base');
+      const base = this.simulation.entities.get(`${this.side}-base`);
       if (base && base.category === 'building') {
         const cx = (base.x + (base.width - 1) / 2 + 0.5) * CELL_SIZE;
         const cy = (base.y + (base.height - 1) / 2 + 0.5) * CELL_SIZE;
@@ -3500,7 +3514,7 @@ export class MapScene extends Phaser.Scene {
         const centerX = (entity.x + entity.width / 2) * CELL_SIZE;
         const centerY = (entity.y + entity.height / 2) * CELL_SIZE;
         if (entity.kind === 'tower') {
-          const halfSpan = buildingSight(this.simulation.races.blue, 9);
+          const halfSpan = buildingSight(this.simulation.races[this.side], 9);
           const span = entity.width + halfSpan * 2;
           const minX = entity.x - halfSpan;
           const minY = entity.y - halfSpan;
@@ -3515,7 +3529,7 @@ export class MapScene extends Phaser.Scene {
             span * CELL_SIZE, span * CELL_SIZE,
           );
         } else {
-          const radius = buildingSight(this.simulation.races.blue, BALANCE.buildings[entity.kind].vision);
+          const radius = buildingSight(this.simulation.races[this.side], BALANCE.buildings[entity.kind].vision);
           this.selectionGraphics.lineStyle(1.5, 0x9bdbff, 0.35);
           this.selectionGraphics.strokeCircle(centerX, centerY, radius * CELL_SIZE);
         }
@@ -3544,7 +3558,7 @@ export class MapScene extends Phaser.Scene {
             targetPxX, targetPxY - 6,
           );
         }
-        if (entity.category === 'building' && entity.garrison && entity.team === 'blue') {
+        if (entity.category === 'building' && entity.garrison && entity.team === this.side) {
           this.selectionGraphics.lineStyle(1.5, 0xfacc15, 0.55);
           this.selectionGraphics.strokeCircle((entity.x + entity.width / 2) * CELL_SIZE,
             (entity.y + entity.height / 2) * CELL_SIZE, (TOWER_GARRISON.range + 0.5) * CELL_SIZE);
@@ -3627,13 +3641,13 @@ export class MapScene extends Phaser.Scene {
             : buildTask ? 'Construindo'
               : task ? task.kind === 'mine' ? 'Minerando ouro' : `Coletando ${task.resourceKind === 'stone' ? 'pedra' : 'madeira'}`
                 : first.moveTarget ? 'Movendo' : 'Parado';
-          const stance = first.team === 'blue' ? ` · ${STANCES.find((item) => item.stance === first.stance)?.name}` : '';
+          const stance = first.team === this.side ? ` · ${STANCES.find((item) => item.stance === first.stance)?.name}` : '';
           details.textContent = `${health} · ${state}${stance}${this.abilityStatus(first)}`;
         } else {
           const build = first.underConstruction
             ? ` · ${Math.round(first.buildProgressTicks / Math.max(1, first.buildTotalTicks) * 100)}% concluída`
             : '';
-          const garrison = first.kind !== 'tower' || first.underConstruction || first.team !== 'blue' ? ''
+          const garrison = first.kind !== 'tower' || first.underConstruction || first.team !== this.side ? ''
             : first.garrison
               ? ` · Arqueiro na torre (alcance ${TOWER_GARRISON.range}, dano ${TOWER_GARRISON.damage})`
               : ' · Sem arqueiro: selecione um e clique na torre com o botão direito';
@@ -3656,7 +3670,7 @@ export class MapScene extends Phaser.Scene {
         status.append(dt, dd);
       };
       if (first && selected.length > 0) {
-        const military = selected.filter((entity): entity is UnitEntity => entity.category === 'unit' && entity.team === 'blue' && isMilitaryKind(entity.kind));
+        const military = selected.filter((entity): entity is UnitEntity => entity.category === 'unit' && entity.team === this.side && isMilitaryKind(entity.kind));
         const formation = military.length >= 2
           ? this.selection.formation
           : selected.length === 1 && first.category === 'unit' && isMilitaryKind(first.kind)
@@ -3672,13 +3686,13 @@ export class MapScene extends Phaser.Scene {
     const actionBar = document.querySelector('#action-bar');
     if (actionBar) {
       let targetMode = 'none';
-      const blueBuildings = selected.filter((ent): ent is BuildingEntity => ent.category === 'building' && ent.team === 'blue');
-      const blueBuilders = selected.filter((ent): ent is UnitEntity => ent.category === 'unit' && ent.kind === 'builder' && ent.team === 'blue');
-      const blueWorkers = selected.filter((ent): ent is UnitEntity => ent.category === 'unit' && ent.kind === 'worker' && ent.team === 'blue');
-      const blueUnits = selected.filter((ent): ent is UnitEntity => ent.category === 'unit' && ent.team === 'blue');
+      const ownBuildingsSelected = selected.filter((ent): ent is BuildingEntity => ent.category === 'building' && ent.team === this.side);
+      const ownBuilders = selected.filter((ent): ent is UnitEntity => ent.category === 'unit' && ent.kind === 'builder' && ent.team === this.side);
+      const ownWorkers = selected.filter((ent): ent is UnitEntity => ent.category === 'unit' && ent.kind === 'worker' && ent.team === this.side);
+      const ownUnits = selected.filter((ent): ent is UnitEntity => ent.category === 'unit' && ent.team === this.side);
 
-      if (blueBuildings.length > 0) {
-        const building = blueBuildings[0];
+      if (ownBuildingsSelected.length > 0) {
+        const building = ownBuildingsSelected[0];
         const rallyKey = building.rallyPoint ? `${building.rallyPoint[0]},${building.rallyPoint[1]}` : 'none';
         const rallyModeKey = this.rallyPlacementMode && this.rallyBuildingId === building.id ? 'active' : 'idle';
         const garrisonKey = building.garrison ? ':manned' : '';
@@ -3686,16 +3700,16 @@ export class MapScene extends Phaser.Scene {
         targetMode = village
           ? `village:${building.id}:${village.pending ? 'pending' : village.choice ?? 'none'}:${this.villageWorksKey(building.id)}:${rallyKey}:${rallyModeKey}`
           : `${building.kind}:${building.id}:${building.underConstruction ? 'building' : 'ready'}:${rallyKey}:${rallyModeKey}${garrisonKey}`;
-      } else if (blueUnits.some((u) => isMilitaryKind(u.kind))) {
-        const militaryCount = blueUnits.filter((u) => isMilitaryKind(u.kind)).length;
-        targetMode = `units:${blueUnits.length}:${militaryCount}:${this.attackMoveMode ? 'on' : 'off'}:${this.selection.formation ?? 'none'}:${sharedStance(blueUnits) ?? 'mixed'}:${this.platoonKey(blueUnits)}`;
-      } else if (blueBuilders.length > 0) {
-        targetMode = `builder:${blueBuilders[0].id}:${this.safePointPlacementMode ? 'sp' : 'nosp'}:${this.attackMoveMode ? 'on' : 'off'}:${sharedStance(blueUnits) ?? 'mixed'}`;
-      } else if (blueWorkers.length > 0) {
-        targetMode = `worker:${blueWorkers[0].id}:${this.safePointPlacementMode ? 'sp' : 'nosp'}:${this.attackMoveMode ? 'on' : 'off'}:${sharedStance(blueUnits) ?? 'mixed'}`;
-      } else if (blueUnits.length > 0) {
-        const militaryCount = blueUnits.filter((u) => isMilitaryKind(u.kind)).length;
-        targetMode = `units:${blueUnits.length}:${militaryCount}:${this.attackMoveMode ? 'on' : 'off'}:${this.selection.formation ?? 'none'}:${sharedStance(blueUnits) ?? 'mixed'}:${this.platoonKey(blueUnits)}`;
+      } else if (ownUnits.some((u) => isMilitaryKind(u.kind))) {
+        const militaryCount = ownUnits.filter((u) => isMilitaryKind(u.kind)).length;
+        targetMode = `units:${ownUnits.length}:${militaryCount}:${this.attackMoveMode ? 'on' : 'off'}:${this.selection.formation ?? 'none'}:${sharedStance(ownUnits) ?? 'mixed'}:${this.platoonKey(ownUnits)}`;
+      } else if (ownBuilders.length > 0) {
+        targetMode = `builder:${ownBuilders[0].id}:${this.safePointPlacementMode ? 'sp' : 'nosp'}:${this.attackMoveMode ? 'on' : 'off'}:${sharedStance(ownUnits) ?? 'mixed'}`;
+      } else if (ownWorkers.length > 0) {
+        targetMode = `worker:${ownWorkers[0].id}:${this.safePointPlacementMode ? 'sp' : 'nosp'}:${this.attackMoveMode ? 'on' : 'off'}:${sharedStance(ownUnits) ?? 'mixed'}`;
+      } else if (ownUnits.length > 0) {
+        const militaryCount = ownUnits.filter((u) => isMilitaryKind(u.kind)).length;
+        targetMode = `units:${ownUnits.length}:${militaryCount}:${this.attackMoveMode ? 'on' : 'off'}:${this.selection.formation ?? 'none'}:${sharedStance(ownUnits) ?? 'mixed'}:${this.platoonKey(ownUnits)}`;
       }
 
       if (actionPanel) actionPanel.hidden = false;
@@ -3716,7 +3730,7 @@ export class MapScene extends Phaser.Scene {
           if (actionPanel) actionPanel.hidden = false;
           actionBar.removeAttribute('hidden');
           actionBar.innerHTML = `
-            ${stanceButtons(sharedStance(blueUnits))}
+            ${stanceButtons(sharedStance(ownUnits))}
             <div class="action-bar-header">Construir</div>
             <button id="btn-build-house" type="button">${actionLabel('blue-house', '⌂', 'Casa')}</button>
             <button id="btn-build-barracks" type="button">${actionLabel('blue-barracks', '⚔', 'Quartel')}</button>
@@ -3767,14 +3781,14 @@ export class MapScene extends Phaser.Scene {
             }, { signal: this.domListeners.signal });
           }
         } else if (targetMode.startsWith('units:')) {
-          const militaryCount = blueUnits.filter((u) => isMilitaryKind(u.kind)).length;
+          const militaryCount = ownUnits.filter((u) => isMilitaryKind(u.kind)).length;
           const currentFmt = this.selection.formation;
           if (actionPanel) actionPanel.hidden = false;
           actionBar.removeAttribute('hidden');
           actionBar.innerHTML = `
-            ${this.platoonPanelHtml(blueUnits)}
+            ${this.platoonPanelHtml(ownUnits)}
             <button id="btn-attack-move" type="button" class="btn-attack-move ${this.attackMoveMode ? 'active' : ''}">${actionLabel('sword', '⚔', 'Atacar e mover')}</button>
-            ${stanceButtons(sharedStance(blueUnits))}
+            ${stanceButtons(sharedStance(ownUnits))}
             ${militaryCount >= 2 ? `
               <div class="action-bar-header">Formação</div>
               <div class="formation-buttons">
@@ -3791,12 +3805,12 @@ export class MapScene extends Phaser.Scene {
             this.toggleAttackMoveMode();
           }, { signal: this.domListeners.signal });
           this.bindStanceButtons();
-          this.bindPlatoonControls(blueUnits);
+          this.bindPlatoonControls(ownUnits);
           if (militaryCount >= 2) {
             document.querySelector('#btn-formation-none')?.addEventListener('click', () => {
               this.soundSystem.play('click');
               this.selection.setFormation(null);
-              this.send({ type: 'release-formation', team: 'blue', unitIds: [...this.selection.selectedIds] });
+              this.send({ type: 'release-formation', team: this.side, unitIds: [...this.selection.selectedIds] });
               this.formationPreviewGraphics.clear();
               const fb = document.querySelector('#command-feedback');
               if (fb) fb.textContent = 'Modo Livre selecionado (sem formação). Movimentação e ataque livres.';
@@ -3821,7 +3835,7 @@ export class MapScene extends Phaser.Scene {
           actionBar.innerHTML = '';
           this.addCentralBuildControls(actionBar);
         } else if (targetMode.startsWith('house:')) {
-          const house = (selected.find((e): e is BuildingEntity => e.category === 'building' && e.kind === 'house' && e.team === 'blue') ?? selected[0]) as BuildingEntity;
+          const house = (selected.find((e): e is BuildingEntity => e.category === 'building' && e.kind === 'house' && e.team === this.side) ?? selected[0]) as BuildingEntity;
           actionBar.removeAttribute('hidden');
           if (house.underConstruction) {
             actionBar.setAttribute('hidden', '');
@@ -3838,7 +3852,7 @@ export class MapScene extends Phaser.Scene {
               <div id="queue-info-label" class="queue-info"></div>
             `;
             document.querySelector('#btn-produce-worker')?.addEventListener('click', () => {
-              const res = this.send({ type: 'produce', team: 'blue', buildingId: house.id, unitKind: 'worker' });
+              const res = this.send({ type: 'produce', team: this.side, buildingId: house.id, unitKind: 'worker' });
               if (res.accepted) this.soundSystem.play('order');
               const fb = document.querySelector('#command-feedback');
               if (fb) fb.textContent = res.accepted ? 'Operário adicionado à fila de produção.' : `Produção indisponível: ${rejection(res.reason)}.`;
@@ -3846,7 +3860,7 @@ export class MapScene extends Phaser.Scene {
               this.refreshTeamStatus();
             }, { signal: this.domListeners.signal });
             document.querySelector('#btn-produce-builder')?.addEventListener('click', () => {
-              const res = this.send({ type: 'produce', team: 'blue', buildingId: house.id, unitKind: 'builder' });
+              const res = this.send({ type: 'produce', team: this.side, buildingId: house.id, unitKind: 'builder' });
               if (res.accepted) this.soundSystem.play('order');
               const fb = document.querySelector('#command-feedback');
               if (fb) fb.textContent = res.accepted ? 'Construtor adicionado à fila de produção.' : `Produção indisponível: ${rejection(res.reason)}.`;
@@ -3859,14 +3873,14 @@ export class MapScene extends Phaser.Scene {
             }, { signal: this.domListeners.signal });
             document.querySelector('#btn-clear-rally')?.addEventListener('click', () => {
               this.soundSystem.play('click');
-              const res = this.send({ type: 'set-rally-point', team: 'blue', buildingId: house.id, point: null });
+              const res = this.send({ type: 'set-rally-point', team: this.side, buildingId: house.id, point: null });
               const fb = document.querySelector('#command-feedback');
               if (fb) fb.textContent = res.accepted ? 'Ponto de reunião removido.' : 'Erro ao remover ponto de reunião.';
               this.refreshSelection();
             }, { signal: this.domListeners.signal });
           }
         } else if (targetMode.startsWith('barracks:')) {
-          const barracks = (selected.find((e): e is BuildingEntity => e.category === 'building' && e.team === 'blue') ?? selected[0]) as BuildingEntity;
+          const barracks = (selected.find((e): e is BuildingEntity => e.category === 'building' && e.team === this.side) ?? selected[0]) as BuildingEntity;
           actionBar.removeAttribute('hidden');
           if (barracks.underConstruction || (barracks.outpost && this.simulation.upgrades.isIdle(barracks))) {
             actionBar.setAttribute('hidden', '');
@@ -3888,7 +3902,7 @@ export class MapScene extends Phaser.Scene {
             `;
             const bindProduce = (id: string, kind: UnitKind) => {
               document.querySelector(id)?.addEventListener('click', () => {
-                const res = this.send({ type: 'produce', team: 'blue', buildingId: barracks.id, unitKind: kind });
+                const res = this.send({ type: 'produce', team: this.side, buildingId: barracks.id, unitKind: kind });
                 if (res.accepted) this.soundSystem.play('order');
                 const fb = document.querySelector('#command-feedback');
                 if (fb) fb.textContent = res.accepted ? `${LABELS[kind]} adicionado à fila de produção.` : `Produção indisponível: ${rejection(res.reason)}.`;
@@ -3901,7 +3915,7 @@ export class MapScene extends Phaser.Scene {
             bindProduce('#btn-produce-shieldbearer', 'shieldbearer');
             bindProduce('#btn-produce-scout', 'scout');
             bindProduce('#btn-produce-knight', 'knight');
-            const unique = uniqueUnitOf(this.simulation.races.blue);
+            const unique = uniqueUnitOf(this.simulation.races[this.side]);
             if (unique) bindProduce('#btn-produce-unique', unique);
             document.querySelector('#btn-set-rally')?.addEventListener('click', () => {
               this.soundSystem.play('click');
@@ -3909,7 +3923,7 @@ export class MapScene extends Phaser.Scene {
             }, { signal: this.domListeners.signal });
             document.querySelector('#btn-clear-rally')?.addEventListener('click', () => {
               this.soundSystem.play('click');
-              const res = this.send({ type: 'set-rally-point', team: 'blue', buildingId: barracks.id, point: null });
+              const res = this.send({ type: 'set-rally-point', team: this.side, buildingId: barracks.id, point: null });
               const fb = document.querySelector('#command-feedback');
               if (fb) fb.textContent = res.accepted ? 'Ponto de reunião removido.' : 'Erro ao remover ponto de reunião.';
               this.refreshSelection();
@@ -3918,9 +3932,9 @@ export class MapScene extends Phaser.Scene {
         } else if (targetMode.startsWith('village:')) {
           const village = (selected.find((e): e is BuildingEntity => e.category === 'building' && e.kind === 'village') ?? selected[0]) as BuildingEntity;
           const state = this.simulation.villages.stateOf(village.id);
-          const offer = this.simulation.villages.offerFor(village.id, 'blue');
+          const offer = this.simulation.villages.offerFor(village.id, this.side);
           actionBar.removeAttribute('hidden');
-          if (state?.pending === 'blue') {
+          if (state?.pending === this.side) {
             actionBar.innerHTML = `
               <div class="action-bar-header">Escolha definitiva: aliar (${offer.levy.count} tropas repostas) ou colonizar (${colonizeText(offer)})</div>
               <button id="btn-village-ally" type="button" title="Aliar: tropas da vila se juntam ao seu exército">${actionLabel('blue-soldier', '⚔', 'Aliar')}</button>
@@ -3928,7 +3942,7 @@ export class MapScene extends Phaser.Scene {
             `;
             const bindChoice = (id: string, choice: 'ally' | 'colonize') => {
               document.querySelector(id)?.addEventListener('click', () => {
-                const res = this.send({ type: 'village-choice', team: 'blue', villageId: village.id, choice });
+                const res = this.send({ type: 'village-choice', team: this.side, villageId: village.id, choice });
                 if (res.accepted) this.soundSystem.play('order');
                 const fb = document.querySelector('#command-feedback');
                 if (fb) fb.textContent = res.accepted
@@ -3949,7 +3963,7 @@ export class MapScene extends Phaser.Scene {
             this.addVillageUpgradeControls(actionBar, village.id);
           }
         } else if (targetMode.startsWith('tower:')) {
-          const tower = (selected.find((e): e is BuildingEntity => e.category === 'building' && e.kind === 'tower' && e.team === 'blue') ?? selected[0]) as BuildingEntity;
+          const tower = (selected.find((e): e is BuildingEntity => e.category === 'building' && e.kind === 'tower' && e.team === this.side) ?? selected[0]) as BuildingEntity;
           if (tower.underConstruction || !tower.garrison) {
             actionBar.setAttribute('hidden', '');
             actionBar.innerHTML = '';
@@ -3960,7 +3974,7 @@ export class MapScene extends Phaser.Scene {
               <button id="btn-ungarrison" type="button">${actionLabel('blue-archer', '➶', 'Retirar arqueiro')}</button>
             `;
             document.querySelector('#btn-ungarrison')?.addEventListener('click', () => {
-              const res = this.send({ type: 'ungarrison', team: 'blue', buildingId: tower.id });
+              const res = this.send({ type: 'ungarrison', team: this.side, buildingId: tower.id });
               if (res.accepted) this.soundSystem.play('order');
               const fb = document.querySelector('#command-feedback');
               if (fb) fb.textContent = res.accepted ? 'Arqueiro saiu da torre.' : `Não foi possível retirar: ${rejection(res.reason)}.`;
@@ -3986,14 +4000,14 @@ export class MapScene extends Phaser.Scene {
       }
 
       if (targetMode.includes(':building:')) {
-        const building = (selected.find((e): e is BuildingEntity => e.category === 'building' && e.team === 'blue') ?? selected[0]) as BuildingEntity;
+        const building = (selected.find((e): e is BuildingEntity => e.category === 'building' && e.team === this.side) ?? selected[0]) as BuildingEntity;
         if (building) {
           const rem = Math.ceil((building.buildTotalTicks - building.buildProgressTicks) / TICKS_PER_SECOND);
           const label = document.querySelector('#build-progress-label');
           if (label) label.textContent = `${LABELS[building.kind]} em construção... (${rem}s restantes)`;
         }
       } else if (targetMode.includes(':ready:') && !targetMode.startsWith('base:')) {
-        const building = (selected.find((e): e is BuildingEntity => e.category === 'building' && e.team === 'blue') ?? selected[0]) as BuildingEntity;
+        const building = (selected.find((e): e is BuildingEntity => e.category === 'building' && e.team === this.side) ?? selected[0]) as BuildingEntity;
         if (building) {
           const queue = this.simulation.production.queueFor(building.id);
           const queueStr = queue.length > 0
@@ -4032,7 +4046,7 @@ export class MapScene extends Phaser.Scene {
         : task ? (task.kind === 'mine' ? 'mine' : task.resourceKind === 'stone' ? 'stone' : 'wood')
         : first.moveTarget ? 'moving' : 'idle';
       const chips: Chip[] = [stateChip(key)];
-      const stance = first.team === 'blue' ? stanceChip(STANCES.find((item) => item.stance === first.stance)?.name) : null;
+      const stance = first.team === this.side ? stanceChip(STANCES.find((item) => item.stance === first.stance)?.name) : null;
       if (stance) chips.push(stance);
       const ability = this.abilityStatus(first).replace(/^ · /, '');
       if (ability) chips.push({ icon: null, glyph: '✦', label: ability, tone: 'info' });
@@ -4042,7 +4056,7 @@ export class MapScene extends Phaser.Scene {
       if (first.underConstruction) {
         const ratio = ratioOf(first.buildProgressTicks, first.buildTotalTicks);
         view0.bars.push({ icon: 'hammer', glyph: '⚒', label: `Obra ${Math.round(ratio * 100)}%`, ratio });
-      } else if (first.team === 'blue') {
+      } else if (first.team === this.side) {
         const queue = this.simulation.production.queueFor(first.id);
         if (queue.length > 0) {
           const current = queue[0];
@@ -4085,7 +4099,7 @@ export class MapScene extends Phaser.Scene {
 
   /** Marca em vermelho o preço que a equipe ainda não consegue pagar. */
   private refreshAffordability(): void {
-    const team = this.simulation.teams.blue;
+    const team = this.simulation.teams[this.side];
     const owned: Record<string, number> = { gold: team.coins, wood: team.wood, stone: team.stone };
     document.querySelectorAll<HTMLElement>('#action-bar .cost').forEach((badge) => {
       badge.classList.toggle('short', owned[badge.dataset.res ?? ''] < Number(badge.dataset.amount));
@@ -4113,12 +4127,12 @@ export class MapScene extends Phaser.Scene {
       'btn-build-barricade': { kind: 'barricade', description: 'Defesa fixa que bloqueia passagem.' },
       'btn-build-tower': { kind: 'tower', description: `Revela ${BALANCE.buildings.tower.vision} casas de visão e detecta batedores; não ataca.` },
     };
-    const unique = uniqueUnitOf(this.simulation.races.blue);
+    const unique = uniqueUnitOf(this.simulation.races[this.side]);
     if (unique) unitDetails['btn-produce-unique'] = { kind: unique, description: UNIQUE_UNIT_TEXT[unique] ?? '' };
     for (const [id, item] of Object.entries(unitDetails)) {
       const button = actionBar.querySelector<HTMLButtonElement>(`#${id}`);
       if (!button) continue;
-      const race = this.simulation.races.blue;
+      const race = this.simulation.races[this.side];
       const stats = { ...BALANCE.units[item.kind], ...unitCost(race, item.kind), hp: unitMaxHp(race, item.kind) };
       button.dataset.tooltipTitle = LABELS[item.kind];
       button.dataset.tooltipDescription = `${item.description} Vida ${stats.hp}; dano ${stats.damage}; alcance ${stats.range}; movimento ${stats.movement} casas/s; visão ${stats.vision}. Custa ${stats.coins} ouro; treino ${stats.productionSeconds}s.`;
@@ -4132,7 +4146,7 @@ export class MapScene extends Phaser.Scene {
     for (const [id, item] of Object.entries(buildingDetails)) {
       const button = actionBar.querySelector<HTMLButtonElement>(`#${id}`);
       if (!button) continue;
-      const stats = { ...BALANCE.buildings[item.kind], ...buildingCost(this.simulation.races.blue, item.kind) };
+      const stats = { ...BALANCE.buildings[item.kind], ...buildingCost(this.simulation.races[this.side], item.kind) };
       button.dataset.tooltipTitle = LABELS[item.kind];
       button.dataset.tooltipDescription = `${item.description} Custa ${resourceCost(stats.coins, stats.wood, stats.stone)}; construção ${stats.buildSeconds}s.`;
       button.append(costBadges(stats.coins, stats.wood, stats.stone));
@@ -4181,9 +4195,9 @@ export class MapScene extends Phaser.Scene {
   }
 
   private refreshTeamStatus(): void {
-    const team = this.simulation.teams.blue;
-    const cap = this.simulation.production.getCapacity('blue');
-    const units = this.simulation.entities.all().filter((entity) => entity.team === 'blue' && entity.category === 'unit').length;
+    const team = this.simulation.teams[this.side];
+    const cap = this.simulation.production.getCapacity(this.side);
+    const units = this.simulation.entities.all().filter((entity) => entity.team === this.side && entity.category === 'unit').length;
     const setValue = (selector: string, value: string) => {
       const element = document.querySelector(selector);
       if (element && element.textContent !== value) element.textContent = value;
@@ -4203,7 +4217,7 @@ export class MapScene extends Phaser.Scene {
     }
     document.querySelector<HTMLElement>('.population-pill')?.setAttribute('data-tooltip-description',
       `População: ${cap.totalUnits}/${cap.maxTotalUnits}. Civil: ${cap.civilianUnits}/${cap.civilianCapacity}. Militar: ${cap.militaryUnits}/${cap.militaryCapacity}. Casas ampliam vagas civis; quartéis ampliam vagas militares.`);
-    setValue('#team-status', `Azul · ${Math.floor(team.coins)} moedas · ${Math.floor(team.wood)} madeira · ${Math.floor(team.stone)} pedra · ${units}/${BALANCE.map.unitCapPerTeam} unidades`);
+    setValue('#team-status', `${SIDE_NAMES[this.side].title} · ${Math.floor(team.coins)} moedas · ${Math.floor(team.wood)} madeira · ${Math.floor(team.stone)} pedra · ${units}/${BALANCE.map.unitCapPerTeam} unidades`);
     const capStatus = document.querySelector('#capacity-status');
     if (capStatus) {
       const fullCapacity = `Civil: ${cap.civilianUnits}/${cap.civilianCapacity} · Militar: ${cap.militaryUnits}/${cap.militaryCapacity} · Total: ${cap.totalUnits}/${cap.maxTotalUnits}`;
@@ -4225,7 +4239,7 @@ export class MapScene extends Phaser.Scene {
     if (!cell) return;
     const panel = document.querySelector('#inspect');
     const occupant = this.simulation.entities.atCell(x, y);
-    const fogState = this.simulation.fog.stateAt('blue', x, y);
+    const fogState = this.simulation.fog.stateAt(this.side, x, y);
     if (panel) panel.textContent = `Célula ${x}, ${y} · ${cell.terrain} · fog ${fogState} · ${cell.blocked || occupant ? 'ocupada/bloqueada' : 'livre'}${occupant ? ` · ${occupant.id}` : ''}`;
     document.querySelector('#game')?.setAttribute('data-cell', `${x},${y}`);
   }
@@ -4309,15 +4323,15 @@ export class MapScene extends Phaser.Scene {
   private entityUnderFinger(x: number, y: number): GameEntity | undefined {
     const world = this.cameras.main.getWorldPoint(x, y);
     return this.simulation.entities.atCell(Math.floor(world.x / CELL_SIZE), Math.floor(world.y / CELL_SIZE))
-      ?? this.pickAt(world.x, world.y, (e) => e.team === 'blue' || this.visualFog.isEntityVisible(e));
+      ?? this.pickAt(world.x, world.y, (e) => e.team === this.side || this.visualFog.isEntityVisible(e));
   }
 
   /** A tap selects, unless units are selected and the tapped spot is something they can act on. */
   private touchTapButton(x: number, y: number): 0 | 2 {
-    const units = this.selection.selectedEntities.filter((e) => e.category === 'unit' && e.team === 'blue');
+    const units = this.selection.selectedEntities.filter((e) => e.category === 'unit' && e.team === this.side);
     if (units.length === 0) return 0;
     const target = this.entityUnderFinger(x, y);
-    if (!target || target.team !== 'blue') return 2;
+    if (!target || target.team !== this.side) return 2;
     if (target.category !== 'building') return 0;
     const has = (kind: UnitKind) => units.some((u) => u.kind === kind);
     const works = (has('builder') && (target.hp < target.maxHp || target.underConstruction))
@@ -4328,10 +4342,10 @@ export class MapScene extends Phaser.Scene {
 
   private selectSameKind(x: number, y: number): boolean {
     const target = this.entityUnderFinger(x, y);
-    if (!target || target.team !== 'blue' || target.category !== 'unit') return false;
+    if (!target || target.team !== this.side || target.category !== 'unit') return false;
     const view = this.cameras.main.worldView;
     this.selection.selectIds(this.simulation.entities.all()
-      .filter((e) => e.category === 'unit' && e.team === 'blue' && e.kind === target.kind
+      .filter((e) => e.category === 'unit' && e.team === this.side && e.kind === target.kind
         && view.contains((e.x + 0.5) * CELL_SIZE, (e.y + 0.5) * CELL_SIZE))
       .map((e) => e.id));
     this.soundSystem.play('click');
@@ -4389,7 +4403,7 @@ export class MapScene extends Phaser.Scene {
     // and detach selected units from formation constraints so they can move/attack freely
     if (this.selection.formation !== null) {
       this.selection.setFormation(null);
-      this.send({ type: 'release-formation', team: 'blue', unitIds: [...this.selection.selectedIds] });
+      this.send({ type: 'release-formation', team: this.side, unitIds: [...this.selection.selectedIds] });
       this.formationPreviewGraphics.clear();
       this.soundSystem.play('click');
       const fb = document.querySelector('#command-feedback');

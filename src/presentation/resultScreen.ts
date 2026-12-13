@@ -6,6 +6,7 @@ import type { MatchStatsSnapshot, TeamMatchStats } from '../core/game/MatchStats
 import type { Team } from '../map/MapGrid';
 import type { Race } from '../core/races/races';
 import { RACE_NAMES } from '../core/races/races';
+import { otherSide } from './playerSide';
 import { raceEmblem } from './raceEmblems';
 
 export interface Duel {
@@ -18,9 +19,10 @@ export interface Duel {
   enemy: number;
 }
 
-export function duels(stats: MatchStatsSnapshot): Duel[] {
+export function duels(stats: MatchStatsSnapshot, player: Team = 'blue'): Duel[] {
+  const foe = otherSide(player);
   const row = (id: Duel['id'], label: string, icon: string, glyph: string, field: keyof TeamMatchStats): Duel =>
-    ({ id, label, icon, glyph, you: Math.floor(stats.blue[field]), enemy: Math.floor(stats.red[field]) });
+    ({ id, label, icon, glyph, you: Math.floor(stats[player][field]), enemy: Math.floor(stats[foe][field]) });
   return [
     row('kills', 'Tropas abatidas', 'sword', '⚔', 'troopsKilled'),
     row('army', 'Tropas treinadas', 'shield', '♜', 'troopsProduced'),
@@ -41,12 +43,13 @@ const lead = (you: number, enemy: number): Side => (you > enemy ? 'you' : enemy 
 export interface Highlight { title: string; icon: string; glyph: string; side: Side }
 
 /** Who came out ahead in combat, in army and in gathering. */
-export function highlights(stats: MatchStatsSnapshot): Highlight[] {
+export function highlights(stats: MatchStatsSnapshot, player: Team = 'blue'): Highlight[] {
+  const foe = otherSide(player);
   const gathered = (team: Team) => stats[team].coinsCollected + stats[team].woodCollected + stats[team].stoneCollected;
   return [
-    { title: 'Combate', icon: 'sword', glyph: '⚔', side: lead(stats.blue.troopsKilled, stats.red.troopsKilled) },
-    { title: 'Exército', icon: 'shield', glyph: '♜', side: lead(stats.blue.troopsProduced, stats.red.troopsProduced) },
-    { title: 'Economia', icon: 'gold', glyph: '✦', side: lead(gathered('blue'), gathered('red')) },
+    { title: 'Combate', icon: 'sword', glyph: '⚔', side: lead(stats[player].troopsKilled, stats[foe].troopsKilled) },
+    { title: 'Exército', icon: 'shield', glyph: '♜', side: lead(stats[player].troopsProduced, stats[foe].troopsProduced) },
+    { title: 'Economia', icon: 'gold', glyph: '✦', side: lead(gathered(player), gathered(foe)) },
   ];
 }
 
@@ -73,7 +76,7 @@ function icon(parent: Element, art: string, glyph: string, className = 'result-i
   element.style.setProperty('--art', `var(--art-${art})`);
 }
 
-function castle(parent: Element, team: Team, race: Race | null, won: boolean): void {
+function castle(parent: Element, team: Team, race: Race | null, won: boolean, mine: boolean): void {
   const side = add(parent, 'div', `result-side ${won ? 'is-winner' : 'is-fallen'}`);
   side.dataset.team = team;
   const stage = add(side, 'div', 'result-stage');
@@ -82,7 +85,7 @@ function castle(parent: Element, team: Team, race: Race | null, won: boolean): v
   if (!won) for (let i = 0; i < 4; i += 1) add(stage, 'span', 'result-smoke').setAttribute('aria-hidden', 'true');
   const name = add(side, 'div', 'result-name');
   if (race) name.append(raceEmblem(race));
-  add(name, 'strong', '', team === 'blue' ? 'Você' : 'Inimigo');
+  add(name, 'strong', '', mine ? 'Você' : 'Inimigo');
   if (race) add(name, 'small', '', RACE_NAMES[race]);
 }
 
@@ -92,23 +95,26 @@ export interface ResultVisual {
   races: Record<Team, Race | null>;
   /** Match length already written as m:ss. */
   duration: string;
+  /** The side the person at this screen played. */
+  player?: Team;
 }
 
-export function renderResult(container: HTMLElement, { winner, stats, races, duration }: ResultVisual): void {
+export function renderResult(container: HTMLElement, { winner, stats, races, duration, player = 'blue' }: ResultVisual): void {
   container.replaceChildren();
-  container.closest('.result-card')?.setAttribute('data-outcome', winner === 'blue' ? 'victory' : 'defeat');
+  container.closest('.result-card')?.setAttribute('data-outcome', winner === player ? 'victory' : 'defeat');
 
   const field = add(container, 'div', 'result-field');
-  castle(field, 'blue', races.blue, winner === 'blue');
+  const foe = otherSide(player);
+  castle(field, player, races[player], winner === player, true);
   const middle = add(field, 'div', 'result-clock');
   add(middle, 'span', 'result-hourglass', '⌛').setAttribute('aria-hidden', 'true');
   const time = add(middle, 'strong', '', duration);
   time.id = 'result-duration';
   time.setAttribute('aria-label', `Duração: ${duration}`);
-  castle(field, 'red', races.red, winner === 'red');
+  castle(field, foe, races[foe], winner === foe, false);
 
   const medals = add(container, 'ul', 'result-medals');
-  for (const { title, icon: art, glyph, side } of highlights(stats)) {
+  for (const { title, icon: art, glyph, side } of highlights(stats, player)) {
     const medal = add(medals, 'li', 'result-medal');
     medal.dataset.side = side;
     icon(medal, art, glyph);
@@ -117,7 +123,7 @@ export function renderResult(container: HTMLElement, { winner, stats, races, dur
   }
 
   const list = add(container, 'ul', 'result-duels');
-  for (const duel of duels(stats)) {
+  for (const duel of duels(stats, player)) {
     const item = add(list, 'li', 'result-duel');
     item.dataset.duel = duel.id;
     item.title = duel.label;
