@@ -49,6 +49,15 @@ function add<K extends keyof HTMLElementTagNameMap>(parent: HTMLElement, tag: K,
   return element;
 }
 
+const TOUCH_HELP: [string, string][] = [
+  ['Objetivo', 'Destrua a base inimiga e proteja a sua.'],
+  ['Selecionar', 'Toque na unidade; o botão ⬚ seleciona várias arrastando.'],
+  ['Ordenar', 'Com tropas selecionadas, toque para mover, atacar ou coletar.'],
+  ['Câmera', 'Arraste para andar; pinça para zoom; toque no minimapa para ampliar.'],
+  ['Cancelar', 'O botão ✕ cancela o comando e limpa a seleção.'],
+  ['Pausa', 'O botão ⏸ do topo pausa a partida.'],
+];
+
 /** Title screen shown over the paused match. `onPlay` leads to the race choice. */
 export function openMainMenu(onPlay: () => void): () => void {
   const overlay = add(document.body, 'section', '');
@@ -129,7 +138,7 @@ export function openMainMenu(onPlay: () => void): () => void {
       }
     } else {
       const list = add(panel, 'dl', 'menu-list');
-      for (const [term, text] of page === 'help' ? HELP : CREDITS) {
+      for (const [term, text] of page !== 'help' ? CREDITS : window.matchMedia?.('(pointer: coarse)').matches ? TOUCH_HELP : HELP) {
         add(list, 'dt', '', term);
         add(list, 'dd', '', text);
       }

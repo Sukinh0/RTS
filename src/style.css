@@ -1727,7 +1727,11 @@ html:not(.has-hud-art) #help-dialog .help-art { background: #8a653f33; border-ra
   #rotate-notice strong { font-size: 24px; }
 }
 
-/* Phone held sideways: the map gets the screen, panels appear only with a selection. */
+
+#main-menu .menu-join { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+#main-menu .menu-code { padding: 8px 12px; border: 3px solid var(--timber-dark); border-radius: 8px; background: #fff8e6; color: var(--ink); font: 700 16px Georgia, serif; text-align: center; user-select: text; }
+
+/* Phone held sideways: the map owns the screen; everything else floats at its edges. */
 @media (pointer: coarse) and (max-height: 520px) {
   .top-hud { top: max(4px, env(safe-area-inset-top)); gap: 4px; min-height: 0; }
   .top-hud .resource-pill { min-height: 30px; padding-block: 2px; }
@@ -1735,26 +1739,75 @@ html:not(.has-hud-art) #help-dialog .help-art { background: #8a653f33; border-ra
   .top-hud .match-clock { min-height: 0; padding-block: 2px; }
   .top-hud .match-clock strong { font-size: 14px; }
   #hud .header-controls button { min-width: 40px; min-height: 36px; }
+  #hud #team-race { display: none; }
   #btn-toggle-sandbox { display: none !important; }
-  #bottom-command-hud { grid-template-columns: 84px 150px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); height: min(124px, 36vh); min-height: 0; max-height: none; gap: 4px; padding: 4px max(4px, env(safe-area-inset-right)) max(4px, env(safe-area-inset-bottom)) max(4px, env(safe-area-inset-left)); }
-  #bottom-command-hud .minimap-frame { grid-column: 1; grid-row: 1; }
-  #bottom-command-hud .selection-panel { grid-column: 2; grid-row: 1; overflow: auto; }
-  #bottom-command-hud .action-panel { grid-column: 3; grid-row: 1; min-height: 0; border-top: 0 !important; padding-top: 0 !important; }
-  #minimap-container { width: 80px; max-height: 100%; }
-  #bottom-command-hud #action-bar { flex-wrap: nowrap; align-items: stretch; overflow: auto; max-height: none; padding-top: 4px; }
-  #hud #action-bar .action-bar-header { display: none; }
-  #hud #action-bar button, #hud #action-bar .secondary-actions button { flex: 0 0 auto; width: 68px; height: 100%; min-height: 48px; }
-  #hud #action-bar .formation-buttons button { height: 48px; }
-  .act-art { flex-basis: 30px; }
-  #hud #selection-details { display: none; }
-  /* Nothing selected: only the minimap stays. */
-  #bottom-command-hud[data-state="empty"] { width: 92px; grid-template-columns: 84px; }
+
+  /* The dock is only as big as what it holds and lets the map show around it. */
+  #hud #bottom-command-hud { position: fixed; inset: auto auto max(6px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left)); display: flex; align-items: flex-end; gap: 6px; width: auto; max-width: calc(100vw - 12px); height: auto; min-height: 0; max-height: none; padding: 0; border: 0; background: none; box-shadow: none; }
+  #hud #bottom-command-hud .selection-panel { flex: 0 0 128px; box-sizing: border-box; height: 72px; overflow: hidden; padding: 4px 8px; }
+  #hud #selection-panel .dock-section-label, #hud #selection-details, #selection-portrait { display: none !important; }
+  #hud #bottom-command-hud .action-panel { flex: 0 1 auto; min-width: 0; height: auto; min-height: 0; margin: 0; padding: 0 !important; border: 0 !important; background: none; box-shadow: none; }
+  #hud #bottom-command-hud #action-bar { display: flex; flex-wrap: nowrap; align-items: stretch; gap: 6px; max-width: 100%; height: 72px; max-height: none; overflow: auto hidden; padding: 0; }
+  #hud #action-bar .action-bar-header, #hud #action-bar kbd { display: none; }
+  #hud #action-bar button, #hud #action-bar .secondary-actions button { flex: 0 0 auto; box-sizing: border-box; width: 68px; height: 72px; min-height: 0; padding: 3px; font-size: 11px; line-height: 1.15; }
+  #hud #action-bar .formation-buttons button { width: 58px; height: 72px; }
+  #hud .act-art { flex: 0 0 26px; }
+  #hud #bottom-command-hud[data-state="empty"] { display: flex; }
   #bottom-command-hud[data-state="empty"] .selection-panel, #bottom-command-hud[data-state="empty"] .action-panel { display: none; }
+  #hud #command-feedback { bottom: 88px; }
+
+  /* Minimap: a thumbnail in the corner, a large map after a tap. */
+  #hud #bottom-command-hud .minimap-frame { position: fixed; z-index: 35; top: max(4px, env(safe-area-inset-top)); left: max(6px, env(safe-area-inset-left)); width: auto; height: auto; padding: 0 !important; border: 0; background: none; box-shadow: none; }
+  #hud #minimap-container { width: 108px; height: 108px; max-width: none; max-height: none; padding: 3px; }
+  #hud #bottom-command-hud .minimap-frame.minimap-open { z-index: 106; top: 50%; left: 50%; transform: translate(-50%, -50%); }
+  #hud .minimap-open #minimap-container { width: 92vh; height: 92vh; }
+  #minimap-shade { position: fixed; inset: 0; z-index: 34; background: #07151acc; }
+  body:has(.minimap-open) #hud { z-index: 105; }
+  body:has(.minimap-open) #touch-bar { display: none; }
+  #touch-bar { top: auto; bottom: 88px; }
+
+  /* Title screen in two columns, so every button fits without scrolling. */
+  #main-menu[data-page="home"] .menu-stage { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 260px); grid-template-rows: auto auto; align-content: center; justify-content: center; column-gap: 28px; padding: 10px 24px; }
+  #main-menu[data-page="home"] .menu-stage > * { margin: 0; }
+  #main-menu[data-page="home"] .menu-title { grid-column: 1; align-self: end; }
+  #main-menu[data-page="home"] .menu-emblems { grid-column: 1; justify-content: center; margin-top: 12px; }
+  #main-menu[data-page="home"] .menu-actions { grid-column: 2; grid-row: 1 / span 2; align-self: center; width: 100%; }
+  #main-menu .menu-title h1 { padding: 0 20px; font-size: 44px; }
+  #main-menu .menu-title h2 { font-size: 15px; }
+  #main-menu .menu-title p { font-size: 12px; }
+  #main-menu .menu-button { min-height: 44px; }
+
+  /* The three races side by side, whole on one screen. */
+  #race-picker { padding: 6px; }
+  #race-picker .race-card { gap: 6px; padding: 8px; }
+  #race-picker .race-title { font-size: 18px; }
+  #race-picker .race-hint, #race-picker .race-villages, #race-picker .race-motto, #race-picker .race-portrait, #race-picker .race-choose { display: none; }
+  #race-picker .race-list { gap: 8px; }
+  #race-picker .race-option { gap: 4px; padding-bottom: 6px; }
+  #race-picker .race-banner { padding: 6px; }
+  #race-picker .race-emblem { width: 56px; height: 56px; }
+  #race-picker .race-name { font-size: 17px; }
+  #race-picker .race-icon { display: none; }
+  #race-picker .race-value { font-size: 20px; }
+  #race-picker .race-unit { margin: 0 6px; padding: 5px; }
+  #race-picker .race-none { min-height: 40px; }
+
+  #pause-menu p:last-of-type, #pause-menu small { display: none; }
 }
 @media (pointer: coarse) and (max-height: 520px) {
-  #selection-portrait { display: none !important; }
-  #hud #action-bar kbd { display: none; }
+  /* The stance buttons already say the stance, so the card keeps only name and health. */
+  #hud #selection-visual .sv-chips { display: none; }
+  #hud #bottom-command-hud .selection-panel, #hud .selection-panel .selection-text, #hud .selection-panel .selection-heading { justify-content: center; align-content: center; }
+  #hud .top-hud { position: fixed; left: calc(122px + env(safe-area-inset-left)); right: max(6px, env(safe-area-inset-right)); width: auto; max-width: none; transform: none; flex-wrap: nowrap; justify-content: center; }
 }
-
-#main-menu .menu-join { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
-#main-menu .menu-code { padding: 8px 12px; border: 3px solid var(--timber-dark); border-radius: 8px; background: #fff8e6; color: var(--ink); font: 700 16px Georgia, serif; text-align: center; user-select: text; }
+@media (pointer: coarse) and (max-height: 520px) and (max-width: 740px) {
+  #hud .top-hud .resource-pill { padding-inline: 6px; gap: 3px; min-width: 0; }
+  #hud .top-hud .resource-pill strong, #hud .top-hud .match-clock strong { font-size: 12px; }
+  #hud .top-hud .match-clock { padding-inline: 6px; min-width: 0; }
+  #hud .header-controls { padding-inline: 2px; gap: 0; }
+  #hud .header-controls button { min-width: 34px; }
+}
+@media (pointer: coarse) and (max-height: 520px) {
+  #race-picker .race-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #race-picker .race-stats { flex-wrap: wrap; }
+}
