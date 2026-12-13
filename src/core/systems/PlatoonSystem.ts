@@ -40,6 +40,7 @@ export class PlatoonSystem {
   enabled = false;
   /** Sides that use platoons. The game gives them to the player only; the computer joins later. */
   teams = new Set<Team>(['blue', 'red']);
+  private explicitTeams = false;
   private nextId = 1;
   private readonly platoons = new Map<number, Platoon>();
   private readonly platoonByUnit = new Map<string, number>();
@@ -60,6 +61,16 @@ export class PlatoonSystem {
     const open = this.receivingPlatoon(team);
     if (open) this.add(open, unit.id);
     else this.open(team, [unit.id]);
+  }
+
+  /** Turns platoons on for one side only (the computer's), leaving the other side on the old rules. */
+  useFor(team: Team): void {
+    this.enabled = true;
+    if (!this.explicitTeams) {
+      this.teams = new Set();
+      this.explicitTeams = true;
+    }
+    this.teams.add(team);
   }
 
   private on(team: Team): boolean {

@@ -659,6 +659,16 @@ export class FabioController implements TeamController {
     if (idle.length > 0) dispatchGroupAttackMove(this.simulation, this.team, idle, destination, idle.length > 1 ? 'block' : null);
   }
 
+  /**
+   * With platoons, a group below six cannot leave the base. Keeps the units an order out of it would
+   * reach: those already outside, or in a platoon of six or more. Everyone, when platoons are off.
+   */
+  private sortable(units: UnitEntity[]): UnitEntity[] {
+    if (!this.simulation.platoons.enabled) return units;
+    const target: Point = mapCenter(this.simulation);
+    return units.filter((u) => !this.simulation.platoons.blocksLeaving(this.team, u.id, target));
+  }
+
   private command(
     tick: number, base: BuildingEntity, fighters: UnitEntity[], enemies: GameEntity[],
     enemyFighters: UnitEntity[], threats: UnitEntity[],
@@ -684,6 +694,8 @@ export class FabioController implements TeamController {
 
     const villageBusy = this.runVillages(tick, fighters, enemyFighters, home);
     if (villageBusy.size > 0) fighters = fighters.filter((u) => !villageBusy.has(u.id));
+    // With platoons, a group below six cannot leave the base: only the units that can go count for an attack.
+    const sortie = (units: UnitEntity[]) => this.sortable(units);
 
     const raiders = fighters.filter((u) => this.raid.has(u.id));
     if (raiders.length > 0) {
@@ -700,14 +712,15 @@ export class FabioController implements TeamController {
         return;
       }
     }
+    const free = sortie(fighters);
     const attackArmy = Math.max(3, this.habits.attackArmy + this.tuning.attackArmyShift);
     // Chances he can take sooner than usual: a counterattack or exposed workers.
     const counter = this.tuning.counterArmy > 0 && this.defendedOnce && tick - this.lastThreatTick <= 60 * 30
-      && fighters.length >= this.tuning.counterArmy;
-    const raidChance = this.tuning.raidArmy > 0 && fighters.length >= this.tuning.raidArmy
+      && free.length >= this.tuning.counterArmy;
+    const raidChance = this.tuning.raidArmy > 0 && free.length >= this.tuning.raidArmy
       && enemies.some((e) => e.kind === 'worker'
-        && enemyFighters.filter((f) => distance(f, e) <= 12).length <= fighters.length - 2);
-    if (this.retreating && (fighters.length >= attackArmy || counter || raidChance)) this.retreating = false;
+        && enemyFighters.filter((f) => distance(f, e) <= 12).length <= free.length - 2);
+    if (this.retreating && (free.length >= attackArmy || counter || raidChance)) this.retreating = false;
 
     // A full army smaller than usual (a scout takes a slot) is still an army.
     const capacity = this.simulation.production.getCapacity(this.team);
@@ -717,21 +730,21 @@ export class FabioController implements TeamController {
     // Against towers and walls, or after a thrown-back wave, he waits for a big group and goes once.
     const heavy = this.fortification.level() > 0 || (this.fortification.enabled && this.failedAttacks > 0);
     const needed = heavy ? Math.max(usual, Math.min(room, this.fortification.groupWanted(MIN_ATTACK_GROUP, this.failedAttacks))) : usual;
-    const reserves = fighters.filter((u) => !this.raid.has(u.id) && u.id !== this.holderId);
+    const reserves = free.filter((u) => !this.raid.has(u.id) && u.id !== this.holderId);
     const ready = !this.retreating && (this.defendedOnce
       || tick >= (this.habits.patienceSeconds + this.tuning.patienceShift) * 30
-      || fighters.length >= attackArmy + 2);
+      || free.length >= attackArmy + 2);
     if (this.raid.size === 0) {
       // The middle guard stays only when a full group still leaves without it.
-      const hold = this.tuning.holdMiddle === 1 && fighters.length > MIN_ATTACK_GROUP;
-      const leaving = fighters.length - (hold ? 1 : 0);
+      const hold = this.tuning.holdMiddle === 1 && free.length > MIN_ATTACK_GROUP;
+      const leaving = free.length - (hold ? 1 : 0);
       // No marching into a clearly bigger army in sight, unless his own is large.
       const outmatched = leaving < 8 && enemyFighters.length > leaving * 1.25;
       if (leaving >= MIN_ATTACK_GROUP && !outmatched
-        && (counter || raidChance || (ready && fighters.length >= needed))) {
+        && (counter || raidChance || (ready && free.length >= needed))) {
         this.holderId = hold
-          ? this.holderId ?? (fighters.find((u) => u.kind === 'soldier') ?? fighters[0]).id : null;
-        for (const unit of fighters) if (unit.id !== this.holderId) this.raid.add(unit.id);
+          ? this.holderId ?? (free.find((u) => u.kind === 'soldier') ?? free[0]).id : null;
+        for (const unit of free) if (unit.id !== this.holderId) this.raid.add(unit.id);
         this.chooseRoute();
       }
     } else {
@@ -744,11 +757,11 @@ export class FabioController implements TeamController {
 
     // The final push: the enemy can no longer defend, so everyone goes.
     const enemyBase = enemies.find((e) => e.category === 'building' && e.kind === 'base');
-    const finalPush = this.raid.size > 0 && enemyBase !== undefined && fighters.length >= 8
+    const finalPush = this.raid.size > 0 && enemyBase !== undefined && free.length >= 8
       && enemyFighters.filter((e) => distance(e, enemyBase) <= HOME_RADIUS).length <= 1;
-    if (finalPush && fighters.filter((u) => !this.raid.has(u.id)).length >= MIN_REINFORCEMENT) {
+    if (finalPush && free.filter((u) => !this.raid.has(u.id)).length >= MIN_REINFORCEMENT) {
       this.holderId = null;
-      for (const unit of fighters) this.raid.add(unit.id);
+      for (const unit of free) this.raid.add(unit.id);
     }
 
     if (this.holderId) this.march([this.holderId], mapCenter(this.simulation));
@@ -815,7 +828,7 @@ export class FabioController implements TeamController {
       return busy;
     }
     if (this.raid.size > 0 || this.retreating || tick - this.lastThreatTick < VILLAGE_CALM_SECONDS * 30) return busy;
-    const free = fighters.filter((u) => u.id !== this.holderId && !this.simulation.garrisons.isHeadingTo(u.id));
+    const free = this.sortable(fighters.filter((u) => u.id !== this.holderId && !this.simulation.garrisons.isHeadingTo(u.id)));
     const target = pickVillage(villages, this.team, home, free.length);
     if (!target) return busy;
     this.villageTarget = target.id;

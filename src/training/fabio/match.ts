@@ -14,6 +14,8 @@ export interface FabioJob {
   maxSeconds: number;
   /** Play against the game's older AI instead of `opponent`: an outside yardstick. */
   externalAI?: boolean;
+  /** The Fabios play with platoons: a group of six or more to leave the base. The old AI never does. */
+  platoons?: boolean;
   /** Who is playing, for the league's records; not used by the match itself. */
   labels?: { challenger: string; opponent: string };
 }
@@ -41,7 +43,7 @@ export interface FabioOutcome {
 }
 
 /** One headless match between two Fabios, seen from the challenger. */
-export function playFabioMatch({ challenger, opponent, seed, side, maxSeconds, externalAI }: FabioJob): FabioOutcome {
+export function playFabioMatch({ challenger, opponent, seed, side, maxSeconds, externalAI, platoons }: FabioJob): FabioOutcome {
   const simulation = new Simulation(seed);
   const map = summarizeMap(simulation);
   // Small timing differences, tied to the colour, so seeds give different matches.
@@ -50,7 +52,7 @@ export function playFabioMatch({ challenger, opponent, seed, side, maxSeconds, e
     const startDelayTicks = Math.floor(timing.next() * 151);
     const intervalTicks = 24 + Math.floor(timing.next() * 13);
     if (externalAI && team !== side) simulation.enableAI(team, DEFAULT_STRATEGY);
-    else simulation.enableFabio(team, { tuning: team === side ? challenger : opponent, startDelayTicks, intervalTicks });
+    else simulation.enableFabio(team, { tuning: team === side ? challenger : opponent, startDelayTicks, intervalTicks, platoons });
   }
   const standing = new Set<string>();
   const lost = { blue: 0, red: 0 };
