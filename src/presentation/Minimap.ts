@@ -103,7 +103,12 @@ const MARK_INK = '#101626';
  * Provides strategic overview, respects fog of war, stealth and tower vision,
  * and handles click/drag camera navigation.
  */
+/** Minimum time between full terrain/fog repaints of the minimap background. */
+export const MINIMAP_BACKGROUND_INTERVAL_MS = 120;
+
 export class Minimap {
+  private bgPending = false;
+  private lastBgBuildMs = Number.NEGATIVE_INFINITY;
   readonly map: MapGrid;
   readonly entities: EntityStore;
   readonly fog: VisualFog;
@@ -447,7 +452,13 @@ export class Minimap {
     const pixels = this.pixelBuffer;
 
     // 1. Write terrain and fog into 32-bit pixel buffer only when dirty or vision changed
-    if (visionChanged || this.bgDirty || !this.bgCanvas) {
+    // Vision changes while marching are frequent; repainting 40k cells each time is
+    // costly on phones, so they are coalesced (at most one repaint per interval).
+    if (visionChanged) this.bgPending = true;
+    const bgDue = this.bgPending && nowMs - this.lastBgBuildMs >= MINIMAP_BACKGROUND_INTERVAL_MS;
+    if (bgDue || this.bgDirty || !this.bgCanvas) {
+      this.bgPending = false;
+      this.lastBgBuildMs = nowMs;
       let ptr = 0;
       for (let y = 0; y < height; y += 1) {
         for (let x = 0; x < width; x += 1) {

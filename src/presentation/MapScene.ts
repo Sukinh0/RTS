@@ -1,3 +1,4 @@
+import { applyFrameCap, FrameGovernor, frameCapPolicy } from './frameGovernor';
 import { isPauseOpen, openPauseMenu, pausedSpeed } from './pauseMenu';
 import Phaser from 'phaser';
 import { mapLayout } from '../config/map';
@@ -268,6 +269,8 @@ function chooseMapLayout(search: string): number {
 export class MapScene extends Phaser.Scene {
   // All DOM controls are scoped to this scene instance and removed on shutdown.
   private readonly domListeners = new AbortController();
+  private readonly capPolicy = frameCapPolicy(window.location.search, window.matchMedia?.('(pointer: coarse)').matches ?? false);
+  private readonly frameGovernor = new FrameGovernor(this.capPolicy);
   /** The side of the person at this screen, and the one against them. */
   private readonly side: Team = wantedSide(window.location.search);
   private readonly foe: Team = otherSide(this.side);
@@ -571,6 +574,7 @@ export class MapScene extends Phaser.Scene {
   }
 
   create(): void {
+    this.installInteractionWake();
     this.events.once('shutdown', () => this.domListeners.abort());
     if (this.roomCode) {
       this.openRoom(this.roomCode);
@@ -2044,6 +2048,8 @@ export class MapScene extends Phaser.Scene {
     const motionActive = this.motionTracks.size > 0;
     const view = this.cameras.main.worldView;
     const cameraChanged = view.x !== this.lastEntityView.x || view.y !== this.lastEntityView.y || view.width !== this.lastEntityView.width || view.height !== this.lastEntityView.height;
+    this.tuneFrameRate(motionActive || movementEvents.length > 0 || combatEvents.length > 0 || cameraChanged
+      || this.worldEffects.length > 0 || this.attackEffects.length > 0 || this.panVelocity.x !== 0 || this.panVelocity.y !== 0);
     if (ticks > 0 || motionActive || movementEvents.length > 0 || dirtyCells.length > 0 || combatEvents.length > 0 || cameraChanged) {
       this.drawEntities();
       this.drawSelectionVisuals();
@@ -2106,6 +2112,20 @@ export class MapScene extends Phaser.Scene {
       root?.setAttribute('data-camera-y', curCamY);
       const zoomLabel = document.querySelector('#zoom-value');
       if (zoomLabel) zoomLabel.textContent = `${Math.round(camera.zoom * 100)}%`;
+    }
+  }
+
+  /** Renders at full rate only while something moves or the player interacts. */
+  private tuneFrameRate(sceneActive: boolean): void {
+    const now = performance.now();
+    if (sceneActive) this.frameGovernor.poke(now);
+    applyFrameCap(this.game.loop as unknown as Parameters<typeof applyFrameCap>[0], this.frameGovernor.targetFps(now));
+  }
+
+  private installInteractionWake(): void {
+    const wake = () => this.frameGovernor.poke(performance.now());
+    for (const type of ['pointerdown', 'pointermove', 'pointerup', 'wheel', 'keydown', 'touchstart', 'touchmove']) {
+      window.addEventListener(type, wake, { passive: true, signal: this.domListeners.signal });
     }
   }
 

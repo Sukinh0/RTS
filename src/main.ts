@@ -4,6 +4,7 @@ import { VisualCalibrationScene } from './presentation/VisualCalibrationScene';
 import { applyUiArtVariables } from './presentation/uiArt';
 import { applyHudArt } from './presentation/hudArt';
 import { installPwa } from './pwa';
+import { frameCapPolicy } from './presentation/frameGovernor';
 import './style.css';
 
 declare const __TINY_SWORDS_INSTALLED__: boolean;
@@ -23,11 +24,17 @@ const initialScene = visualDebug
   ? VisualCalibrationScene
   : MapScene;
 
+const capPolicy = frameCapPolicy(window.location.search, window.matchMedia?.('(pointer: coarse)').matches ?? false);
+
 new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'game',
   width: unitVisualDebug ? 1440 : 960,
   height: unitVisualDebug ? 810 : visualDebug ? 900 : 600,
   scene: [initialScene],
+  // The limiter is always on; MapScene retunes it at runtime (see FrameGovernor).
+  fps: { limit: capPolicy.activeFps },
+  // Prefer the efficient GPU on dual-GPU laptops; the game is 2D and light.
+  render: { powerPreference: 'low-power' },
   scale: { mode: visualDebug ? Phaser.Scale.FIT : Phaser.Scale.RESIZE, parent: 'game', autoCenter: Phaser.Scale.CENTER_BOTH },
 });
