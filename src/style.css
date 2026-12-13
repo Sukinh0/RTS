@@ -1811,3 +1811,19 @@ html:not(.has-hud-art) #help-dialog .help-art { background: #8a653f33; border-ra
   #race-picker .race-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
   #race-picker .race-stats { flex-wrap: wrap; }
 }
+/* Phone: three small cards to choose from, then the full sheet of the selected one. */
+@media (pointer: coarse) and (max-height: 520px) {
+  #race-picker .race-card { max-height: 100%; overflow-y: auto; }
+  #race-picker .race-option .race-stats, #race-picker .race-option .race-unit, #race-picker .race-option .race-villages { display: none; }
+  #race-picker .race-option { padding-bottom: 0; -webkit-tap-highlight-color: transparent; }
+  #race-picker .race-option[aria-pressed="true"] { outline: 4px solid #ffe28a; outline-offset: -1px; }
+  #race-picker .race-list:has([aria-pressed="true"]) .race-option:not([aria-pressed="true"]) { opacity: 0.6; }
+  #race-picker .race-detail { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 4px 10px; min-height: 104px; box-sizing: border-box; padding: 8px 10px; border-radius: 8px; background: #eadbb8; color: #3d2a1c; text-align: center; }
+  #race-picker .race-detail:not([data-race]) { display: flex; justify-content: center; }
+  #race-picker .race-detail .race-motto { display: block; grid-column: 1 / -1; color: inherit; font-weight: 700; }
+  #race-picker .race-detail .race-unit { margin: 0; text-align: left; }
+  #race-picker .race-detail .race-villages { display: flex; grid-column: 1 / -1; justify-content: center; gap: 8px; margin: 0; padding: 0; }
+  #race-picker .race-confirm { flex: 1 1 auto; min-height: 44px; border: 2px solid #3d2a1c; border-radius: 8px; background: #a9432f; color: #fff4d6; font-size: 17px; font-weight: 700; }
+  #race-picker .race-confirm:disabled { opacity: 0.5; }
+  #race-picker .race-footer { flex-wrap: nowrap; }
+}
