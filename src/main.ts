@@ -3,6 +3,7 @@ import { MapScene } from './presentation/MapScene';
 import { VisualCalibrationScene } from './presentation/VisualCalibrationScene';
 import { applyUiArtVariables } from './presentation/uiArt';
 import { applyHudArt } from './presentation/hudArt';
+import { installPwa } from './pwa';
 import './style.css';
 
 declare const __TINY_SWORDS_INSTALLED__: boolean;
@@ -11,6 +12,8 @@ if (__TINY_SWORDS_INSTALLED__) {
   applyUiArtVariables(document.documentElement.style, import.meta.env.BASE_URL);
   void applyHudArt(document.documentElement, import.meta.env.BASE_URL);
 }
+
+installPwa();
 
 const params = new URLSearchParams(window.location.search);
 const fxDebug = params.has('fxdebug');
