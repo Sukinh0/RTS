@@ -4,6 +4,17 @@
 
 O benchmark visual com o pack instalado foi executado separadamente para 100 unidades no Chromium headless/SwiftShader: idle 16,8 FPS, movimento 14,4 FPS, formação 15,6 FPS, combate 17,5 FPS e churn 16,5 FPS. O baseline anterior registrava 31,6 / 26,0 / 22,9 / 31,1 FPS nos quatro cenários equivalentes. A simulação, o pathfinding e os testes de regras não foram alterados; esta diferença é uma pendência da camada de apresentação e deve ser reavaliada em GPU física. Os perfis locais `reports/performance/tiny-swords-*` não são versionados.
 
+## Celular quente: limite de quadros e custos por frame (2026-12-13)
+
+Relato: o jogo esquenta celulares e computadores. A simulação já roda a 30 passos/s e não depende do FPS; o calor vem de desenhar a 60 FPS com a tela inteira, mesmo parado.
+
+- `src/presentation/frameGovernor.ts`: limite de quadros adaptativo. Telas touch: 30 FPS com atividade (movimento, efeitos, câmera ou toque), 15 FPS parado. Desktop: 60/30. `?fps=N` força um valor fixo. Entrada do jogador volta ao ritmo ativo por 0,9 s. O limitador do Phaser (`fps.limit`) fica sempre ligado e é ajustado em tempo de execução.
+- `powerPreference: 'low-power'` no WebGL, para escolher a GPU econômica em notebooks com duas GPUs.
+- Minimapa: o fundo (40 mil células) é repintado no máximo a cada 120 ms, e não a cada mudança de visão.
+- Simulação, sem mudar regras (checksums idênticos nos cenários medidos): heap do A* em typed arrays sem alocação, ocupação por célula em `EntityStore`, ordem de turno de movimento em cache, assinatura numérica e `visibleEntities` memoizado em `VisualFog`.
+- Medição (100 unidades, formação, 60 passos, Node): p95 do passo 3,3 ms → 0,6 ms; máximo 5 → 2 ms. O ganho de calor vem do limite de quadros e não pode ser medido em SwiftShader: valide em celular real com `?perf=1`.
+- `scripts/performance.mjs` escolhe a célula livre mais próxima, pois o mapa agora varia por partida.
+
 ## Problema e auditoria
 
 O jogo simula a 30 passos por segundo em `Simulation` e desenha com Phaser 3 (WebGL quando disponível). Já existiam acumulador de tempo, separação entre lógica e apresentação, interpolação do movimento e decisões estratégicas da IA a cada 30 passos. O acumulador não tinha limite, portanto um frame atrasado podia executar uma quantidade ilimitada de passos. A apresentação redesenhava entidades quando a lógica avançava e o minimapa já mantinha um buffer de terreno.

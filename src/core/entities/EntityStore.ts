@@ -90,6 +90,7 @@ export class EntityStore {
   private readonly cells = new Map<number, Set<GameEntity>>();
   private readonly buckets = new Map<number, Set<GameEntity>>();
   private readonly bucketSize = 8;
+  private readonly occupancy: Uint16Array;
   private readonly insertionOrder = new WeakMap<GameEntity, number>();
   private nextOrder = 0;
   /** Changes only when membership changes; consumers can retain sorted views. */
@@ -100,6 +101,7 @@ export class EntityStore {
   onUnitCreated: (unit: UnitEntity) => void = () => {};
 
   constructor(readonly map: MapGrid) {
+    this.occupancy = new Uint16Array(map.width * map.height);
     for (const team of ['blue', 'red'] as const) {
       const start = map.definition.teamStarts[team];
       const base = BALANCE.buildings.base;
@@ -237,8 +239,14 @@ export class EntityStore {
 
   atCell(x: number, y: number): GameEntity | undefined {
     if (!this.map.contains(x, y)) return undefined;
+    const key = y * this.map.width + x;
+    const count = this.occupancy[key];
+    if (count === 0) return undefined;
+    const set = this.cells.get(key);
+    if (!set) return undefined;
+    if (count === 1) return set.values().next().value;
     let first: GameEntity | undefined;
-    for (const entity of this.cells.get(y * this.map.width + x) ?? []) {
+    for (const entity of set) {
       if (!first || this.insertionOrder.get(entity)! < this.insertionOrder.get(first)!) first = entity;
     }
     return first;
@@ -273,7 +281,9 @@ export class EntityStore {
 
   isFreeForUnit(x: number, y: number, movingUnitId: string): boolean {
     if (!this.map.isPassable(x, y)) return false;
-    for (const entity of this.cells.get(y * this.map.width + x) ?? []) {
+    const key = y * this.map.width + x;
+    if (this.occupancy[key] === 0) return true;
+    for (const entity of this.cells.get(key) ?? []) {
       if (entity.category === 'unit' && entity.id !== movingUnitId && entity.x === x && entity.y === y) {
         return false;
       }
@@ -326,6 +336,7 @@ export class EntityStore {
         let cell = this.cells.get(key);
         if (!cell) this.cells.set(key, cell = new Set());
         cell.add(entity);
+        this.occupancy[key]++;
       }
     }
   }
@@ -338,7 +349,7 @@ export class EntityStore {
       for (let x = entity.x; x < entity.x + width; x++) {
         const key = y * this.map.width + x;
         const cell = this.cells.get(key);
-        cell?.delete(entity);
+        if (cell?.delete(entity)) this.occupancy[key]--;
         if (cell?.size === 0) this.cells.delete(key);
       }
     }

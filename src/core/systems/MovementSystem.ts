@@ -56,6 +56,8 @@ export class MovementSystem {
   }>();
   private readonly blockedSince = new WeakMap<UnitEntity, number>();
   private sortedRevision = -1;
+  private turnOrder: UnitEntity[] = [];
+  private turnOrderKey = '';
   private sortedUnits: UnitEntity[] = [];
 
   constructor(private readonly entities: EntityStore) {}
@@ -98,7 +100,13 @@ export class MovementSystem {
         .sort((a, b) => a.id.localeCompare(b.id));
       this.sortedRevision = this.entities.revision;
     }
-    const units = interleave(this.sortedUnits.filter(u => u.team === firstTeam), this.sortedUnits.filter(u => u.team !== firstTeam));
+    // The interleaved order only changes with the roster or the turn, so it is cached.
+    const orderKey = `${this.sortedRevision}|${firstTeam}`;
+    if (this.turnOrderKey !== orderKey) {
+      this.turnOrder = interleave(this.sortedUnits.filter(u => u.team === firstTeam), this.sortedUnits.filter(u => u.team !== firstTeam));
+      this.turnOrderKey = orderKey;
+    }
+    const units = this.turnOrder;
     for (const entity of units) {
       if (!entity.moveTarget || currentTick < entity.moveReadyTick) continue;
 
