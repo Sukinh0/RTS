@@ -30,6 +30,8 @@ import { renderResult } from './resultScreen';
 import { mineTexture, scaffoldTexture, WORKS_SCALE } from './worksArt';
 import { drawSanctuary } from './sanctuaryArt';
 import { CLICK_SLOP, pickEntity } from './pointerPicking';
+import { TouchGestures, type TouchButton } from '../input/TouchGestures';
+import { mountTouchBar, type TouchBar } from './touchBar';
 import { TOWER_GARRISON } from '../core/systems/GarrisonSystem';
 import { recordMatch } from '../recording/MatchRecorder';
 import { createBrowserSink, recordingId } from '../recording/browserSink';
@@ -52,6 +54,7 @@ import { meadowNoise, paintMeadowCell, paintMineGround, plateauFrame } from './T
 import { ContourLayer } from './TerrainContour';
 
 const CELL_SIZE = WORLD_VISUAL_METRICS.cellSize;
+type PointerHandler = (pointer: Phaser.Input.Pointer) => void;
 const PAN_SPEED = 800;
 /** Time the camera takes to reach full pan speed or stop, in ms. */
 const PAN_SMOOTHING_MS = 90;
@@ -340,6 +343,7 @@ export class MapScene extends Phaser.Scene {
   private readonly underConstructionBuildingIds = new Set<string>();
   private readonly barricadeTopology = new BarricadeTopology();
   private keys: Record<string, Phaser.Input.Keyboard.Key> = {};
+  private touchBar: TouchBar | null = null;
   private readonly debug = new URLSearchParams(window.location.search).has('debug');
   private readonly fxDebug = new URLSearchParams(window.location.search).has('fxdebug');
   private resultShown = false;
@@ -572,7 +576,7 @@ export class MapScene extends Phaser.Scene {
       }
     }
 
-    this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+    const onDown = (pointer: Phaser.Input.Pointer): void => {
       this.soundSystem.unlock();
       if (this.simulation.result) return;
       const world = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
@@ -601,8 +605,8 @@ export class MapScene extends Phaser.Scene {
       }
 
       this.dragMode = pointer.button === 0 ? 'select' : 'pan';
-    });
-    this.input.on('pointermove', (pointer: Phaser.Input.Pointer) => {
+    };
+    const onMove = (pointer: Phaser.Input.Pointer): void => {
       const pointerWorld = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
       document.querySelector('#game')?.setAttribute('data-pointer-world', `${pointerWorld.x.toFixed(2)},${pointerWorld.y.toFixed(2)}`);
       if (this.simulation.result) return;
@@ -823,8 +827,8 @@ export class MapScene extends Phaser.Scene {
         this.drawSelectionBox(this.dragStart.worldX, this.dragStart.worldY, world.x, world.y);
       }
       this.lastPointer = { x: pointer.x, y: pointer.y };
-    });
-    this.input.on('pointerup', (pointer: Phaser.Input.Pointer) => {
+    };
+    const onUp = (pointer: Phaser.Input.Pointer): void => {
       if (this.simulation.result) return;
       if (this.safePointPlacementMode) {
         const feedback = document.querySelector('#command-feedback');
@@ -1254,7 +1258,8 @@ export class MapScene extends Phaser.Scene {
       this.dragMode = null;
       this.selectionBoxGraphics.clear();
       this.formationPreviewGraphics.clear();
-    });
+    };
+    this.bindPointers(onDown, onMove, onUp);
     this.input.on('wheel', (_pointer: Phaser.Input.Pointer, _objects: unknown, _dx: number, dy: number) => {
       if (this.simulation.result) return;
       const camera = this.cameras.main;
@@ -4214,6 +4219,115 @@ export class MapScene extends Phaser.Scene {
   }
 
   private lastEscapeTime = 0;
+
+  /** Mouse events go straight through; fingers become gestures that replay as mouse events. */
+  private bindPointers(onDown: PointerHandler, onMove: PointerHandler, onUp: PointerHandler): void {
+    const fake = (x: number, y: number, button: number, isDown: boolean) => ({
+      x, y, button, isDown, event: { shiftKey: this.touchBar?.additive ?? false, ctrlKey: false },
+    }) as unknown as Phaser.Input.Pointer;
+    const touch = new TouchGestures({
+      mode: () => {
+        if (this.placementMode?.kind === 'barricade') return 'line';
+        return this.hasPendingCommand() ? 'target' : 'normal';
+      },
+      press: (x, y, button: TouchButton) => onDown(fake(x, y, button, true)),
+      drag: (x, y, button) => onMove(fake(x, y, button, true)),
+      release: (x, y, button) => onUp(fake(x, y, button, false)),
+      hover: (x, y) => onMove(fake(x, y, 0, false)),
+      abort: () => this.abortPress(),
+      tapButton: (x, y) => this.touchTapButton(x, y),
+      selectSameKind: (x, y) => this.selectSameKind(x, y),
+      pinch: (scale, fromX, fromY, toX, toY) => this.pinchCamera(scale, fromX, fromY, toX, toY),
+    });
+    this.input.addPointer(1);
+    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
+      if (!p.wasTouch) return onDown(p);
+      this.soundSystem.unlock();
+      if (!this.simulation.result) touch.down(p.id, p.x, p.y);
+    });
+    this.input.on('pointermove', (p: Phaser.Input.Pointer) => (p.wasTouch ? touch.move(p.id, p.x, p.y) : onMove(p)));
+    const up = (p: Phaser.Input.Pointer) => (p.wasTouch ? touch.up(p.id, p.x, p.y) : onUp(p));
+    this.input.on('pointerup', up);
+    // A finger that lifts over the HUD still has to end its gesture.
+    this.input.on('pointerupoutside', (p: Phaser.Input.Pointer) => { if (p.wasTouch) touch.up(p.id, p.x, p.y); });
+    if (window.matchMedia('(pointer: coarse)').matches) {
+      this.touchBar = mountTouchBar(document.body, () => {
+        if (this.hasPendingCommand()) {
+          this.lastEscapeTime = 0;
+          this.handleEscape();
+          return;
+        }
+        this.selection.clear();
+        this.refreshSelection();
+      });
+    }
+    this.events.once('shutdown', () => {
+      touch.dispose();
+      this.touchBar?.dispose();
+      this.touchBar = null;
+    });
+  }
+
+  private hasPendingCommand(): boolean {
+    return Boolean(this.placementMode || this.attackMoveMode || this.rallyPlacementMode || this.safePointPlacementMode);
+  }
+
+  private abortPress(): void {
+    this.dragStart = null;
+    this.lastPointer = null;
+    this.dragMode = null;
+    this.barricadeDragStart = null;
+    this.barricadeLineCells = [];
+    this.barricadeLastEndCell = null;
+    this.barricadeLineValidation = null;
+    this.placementGhostGraphics.clear();
+    this.selectionBoxGraphics.clear();
+  }
+
+  private entityUnderFinger(x: number, y: number): GameEntity | undefined {
+    const world = this.cameras.main.getWorldPoint(x, y);
+    return this.simulation.entities.atCell(Math.floor(world.x / CELL_SIZE), Math.floor(world.y / CELL_SIZE))
+      ?? this.pickAt(world.x, world.y, (e) => e.team === 'blue' || this.visualFog.isEntityVisible(e));
+  }
+
+  /** A tap selects, unless units are selected and the tapped spot is something they can act on. */
+  private touchTapButton(x: number, y: number): 0 | 2 {
+    const units = this.selection.selectedEntities.filter((e) => e.category === 'unit' && e.team === 'blue');
+    if (units.length === 0) return 0;
+    const target = this.entityUnderFinger(x, y);
+    if (!target || target.team !== 'blue') return 2;
+    if (target.category !== 'building') return 0;
+    const has = (kind: UnitKind) => units.some((u) => u.kind === kind);
+    const works = (has('builder') && (target.hp < target.maxHp || target.underConstruction))
+      || (has('worker') && target.underConstruction)
+      || (has('archer') && target.kind === 'tower' && !target.underConstruction);
+    return works ? 2 : 0;
+  }
+
+  private selectSameKind(x: number, y: number): boolean {
+    const target = this.entityUnderFinger(x, y);
+    if (!target || target.team !== 'blue' || target.category !== 'unit') return false;
+    const view = this.cameras.main.worldView;
+    this.selection.selectIds(this.simulation.entities.all()
+      .filter((e) => e.category === 'unit' && e.team === 'blue' && e.kind === target.kind
+        && view.contains((e.x + 0.5) * CELL_SIZE, (e.y + 0.5) * CELL_SIZE))
+      .map((e) => e.id));
+    this.soundSystem.play('click');
+    this.refreshSelection();
+    return true;
+  }
+
+  private pinchCamera(scale: number, fromX: number, fromY: number, toX: number, toY: number): void {
+    if (this.simulation.result) return;
+    const camera = this.cameras.main;
+    const worldX = camera.scrollX + camera.width / 2 + (fromX - camera.width / 2) / camera.zoom;
+    const worldY = camera.scrollY + camera.height / 2 + (fromY - camera.height / 2) / camera.zoom;
+    const zoom = Phaser.Math.Clamp(camera.zoom * scale, this.getMapCoverZoom(), MAX_ZOOM);
+    camera.setZoom(zoom);
+    this.updateCameraBounds();
+    camera.scrollX = worldX - camera.width / 2 - (toX - camera.width / 2) / zoom;
+    camera.scrollY = worldY - camera.height / 2 - (toY - camera.height / 2) / zoom;
+  }
 
   handleEscape(): void {
     if (this.simulation.result) return;
