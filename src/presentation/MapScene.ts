@@ -33,6 +33,7 @@ import { mineTexture, scaffoldTexture, WORKS_SCALE } from './worksArt';
 import { drawSanctuary } from './sanctuaryArt';
 import { CLICK_SLOP, pickEntity } from './pointerPicking';
 import { TouchGestures, type TouchButton } from '../input/TouchGestures';
+import { mountMinimapZoom } from './mobileMinimap';
 import { mountTouchBar, type TouchBar } from './touchBar';
 import { TOWER_GARRISON } from '../core/systems/GarrisonSystem';
 import { recordMatch } from '../recording/MatchRecorder';
@@ -4390,7 +4391,11 @@ export class MapScene extends Phaser.Scene {
         this.refreshSelection();
       });
     }
+    const minimapSection = document.querySelector<HTMLElement>('#minimap-section');
+    const disposeMinimapZoom = window.matchMedia('(pointer: coarse)').matches && minimapSection
+      ? mountMinimapZoom(minimapSection) : null;
     this.events.once('shutdown', () => {
+      disposeMinimapZoom?.();
       touch.dispose();
       this.touchBar?.dispose();
       this.touchBar = null;
