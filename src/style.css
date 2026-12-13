@@ -1716,3 +1716,4 @@ html:not(.has-hud-art) #help-dialog .help-art { background: #8a653f33; border-ra
 #touch-bar button { width: 48px; height: 48px; border-radius: 10px; border: 2px solid #173c46; background: #22616ee6; color: #fff3c8; font-size: 22px; }
 #touch-bar button[aria-pressed="true"] { background: #c98f2e; }
 @media (pointer: fine) { #help-dialog [aria-labelledby="help-touch"] { display: none; } }
+#help-dialog { box-sizing: border-box; }
