@@ -78,7 +78,8 @@ export function openMainMenu(onPlay: () => void): () => void {
     overlay.dataset.page = page;
     if (page === 'home') {
       const title = add(stage, 'header', 'menu-title');
-      add(title, 'h1', '', 'RTS');
+      add(title, 'h1', '', 'Ermalém');
+      add(title, 'h2', '', 'Terras Abandonadas');
       add(title, 'p', '', 'Três povos. Uma verdade revelada. Uma nova disputa.');
       const emblems = add(stage, 'div', 'menu-emblems');
       emblems.setAttribute('aria-hidden', 'true');

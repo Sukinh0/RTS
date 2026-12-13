@@ -3,12 +3,11 @@ import Phaser from 'phaser';
 import { mapLayout } from '../config/map';
 import { BALANCE } from '../config/balance';
 import { Simulation } from '../core/game/Simulation';
-import { dispatchGroupMove, dispatchGroupAttackMove } from '../core/commands/dispatchGroupMove';
+import { applyOrder, type GroupOrder, type GroupResult } from '../core/commands/PlayerOrder';
 import { resolvePlayerDestination, type PlayerDestination } from '../core/commands/landNear';
-import { dispatchGroupAttack } from '../core/commands/dispatchGroupAttack';
 import { canBuildKind, pickBuilder } from '../core/commands/pickBuilder';
 import { canJoinPlatoon, PLATOON } from '../core/systems/PlatoonSystem';
-import type { CommandResult } from '../core/commands/MoveCommand';
+import type { CommandResult, GameCommand } from '../core/commands/MoveCommand';
 import type { BuildingEntity, BuildingKind, GameEntity, Stance, UnitEntity, UnitKind } from '../core/entities/EntityStore';
 import type { MovementEvent } from '../core/systems/MovementSystem';
 import { TICKS_PER_SECOND } from '../config/runtime';
@@ -30,6 +29,8 @@ import { renderResult } from './resultScreen';
 import { mineTexture, scaffoldTexture, WORKS_SCALE } from './worksArt';
 import { drawSanctuary } from './sanctuaryArt';
 import { CLICK_SLOP, pickEntity } from './pointerPicking';
+import { TouchGestures, type TouchButton } from '../input/TouchGestures';
+import { mountTouchBar, type TouchBar } from './touchBar';
 import { TOWER_GARRISON } from '../core/systems/GarrisonSystem';
 import { recordMatch } from '../recording/MatchRecorder';
 import { createBrowserSink, recordingId } from '../recording/browserSink';
@@ -52,6 +53,7 @@ import { meadowNoise, paintMeadowCell, paintMineGround, plateauFrame } from './T
 import { ContourLayer } from './TerrainContour';
 
 const CELL_SIZE = WORLD_VISUAL_METRICS.cellSize;
+type PointerHandler = (pointer: Phaser.Input.Pointer) => void;
 const PAN_SPEED = 800;
 /** Time the camera takes to reach full pan speed or stop, in ms. */
 const PAN_SMOOTHING_MS = 90;
@@ -340,6 +342,7 @@ export class MapScene extends Phaser.Scene {
   private readonly underConstructionBuildingIds = new Set<string>();
   private readonly barricadeTopology = new BarricadeTopology();
   private keys: Record<string, Phaser.Input.Keyboard.Key> = {};
+  private touchBar: TouchBar | null = null;
   private readonly debug = new URLSearchParams(window.location.search).has('debug');
   private readonly fxDebug = new URLSearchParams(window.location.search).has('fxdebug');
   private resultShown = false;
@@ -352,6 +355,13 @@ export class MapScene extends Phaser.Scene {
 
   constructor() {
     super('Map');
+  }
+
+  /** The one door every player order goes through: multiplayer will send it from here. */
+  private send(order: GameCommand): CommandResult;
+  private send(order: GroupOrder): GroupResult[];
+  private send(order: GameCommand | GroupOrder): CommandResult | GroupResult[] {
+    return applyOrder(this.simulation, order);
   }
 
   private pickAt(worldX: number, worldY: number, accepts: (entity: GameEntity) => boolean): GameEntity | undefined {
@@ -572,7 +582,7 @@ export class MapScene extends Phaser.Scene {
       }
     }
 
-    this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+    const onDown = (pointer: Phaser.Input.Pointer): void => {
       this.soundSystem.unlock();
       if (this.simulation.result) return;
       const world = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
@@ -601,8 +611,8 @@ export class MapScene extends Phaser.Scene {
       }
 
       this.dragMode = pointer.button === 0 ? 'select' : 'pan';
-    });
-    this.input.on('pointermove', (pointer: Phaser.Input.Pointer) => {
+    };
+    const onMove = (pointer: Phaser.Input.Pointer): void => {
       const pointerWorld = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
       document.querySelector('#game')?.setAttribute('data-pointer-world', `${pointerWorld.x.toFixed(2)},${pointerWorld.y.toFixed(2)}`);
       if (this.simulation.result) return;
@@ -823,8 +833,8 @@ export class MapScene extends Phaser.Scene {
         this.drawSelectionBox(this.dragStart.worldX, this.dragStart.worldY, world.x, world.y);
       }
       this.lastPointer = { x: pointer.x, y: pointer.y };
-    });
-    this.input.on('pointerup', (pointer: Phaser.Input.Pointer) => {
+    };
+    const onUp = (pointer: Phaser.Input.Pointer): void => {
       if (this.simulation.result) return;
       if (this.safePointPlacementMode) {
         const feedback = document.querySelector('#command-feedback');
@@ -833,7 +843,7 @@ export class MapScene extends Phaser.Scene {
           const landing = this.landClick([Math.floor(world.x / CELL_SIZE), Math.floor(world.y / CELL_SIZE)]);
           const point: Point | null = landing?.destination ?? null;
           const civilians = point ? this.selectedBlueCivilians() : [];
-          const accepted = civilians.filter((unit) => this.simulation.issueCommand(
+          const accepted = civilians.filter((unit) => this.send(
             { type: 'set-safe-point', team: 'blue', unitId: unit.id, point }).accepted).length;
           if (accepted > 0) this.soundSystem.play('order');
           if (feedback && landing) {
@@ -862,7 +872,7 @@ export class MapScene extends Phaser.Scene {
             const destination = landing.destination;
             const b = this.simulation.entities.get(this.rallyBuildingId);
             const bLabel = b && b.category === 'building' ? LABELS[b.kind] : 'Construção';
-            const res = this.simulation.issueCommand({
+            const res = this.send({
               type: 'set-rally-point',
               team: 'blue',
               buildingId: this.rallyBuildingId,
@@ -906,7 +916,10 @@ export class MapScene extends Phaser.Scene {
             return;
           }
           const destination = landing.destination;
-          const results = dispatchGroupAttackMove(this.simulation, 'blue', this.selection.selectedIds, destination, this.selection.formation, landing.requested);
+          const results = this.send({
+            type: 'group-move', team: 'blue', unitIds: [...this.selection.selectedIds], destination, attackMove: true,
+            formation: this.selection.formation, requested: landing.requested,
+          });
           this.noticeIfPlatoonBlocked(results);
           const accepted = results.filter((item) => item.result.accepted).length;
           if (accepted > 0) {
@@ -944,7 +957,7 @@ export class MapScene extends Phaser.Scene {
             if (!builder && this.placementMode.auto) this.warnNoBuilder('barricade');
             if (builder && this.barricadeLineCells.length > 0) {
               if (this.barricadeLineValidation?.valid) {
-                const result = this.simulation.issueCommand({
+                const result = this.send({
                   type: 'build-line',
                   team: 'blue',
                   builderId: builder.id,
@@ -995,7 +1008,7 @@ export class MapScene extends Phaser.Scene {
             this.warnNoBuilder(this.placementMode.kind);
           }
           if (builder) {
-            const result = this.simulation.issueCommand({
+            const result = this.send({
               type: 'build',
               team: 'blue',
               builderId: builder.id,
@@ -1070,8 +1083,9 @@ export class MapScene extends Phaser.Scene {
             this.selectionBoxGraphics.clear();
             return;
           }
-          const results = dispatchGroupAttack(this.simulation, 'blue', attackers, clickedEntity.id,
-            { queueOnCooldown: true });
+          const results = this.send({
+            type: 'group-attack', team: 'blue', unitIds: [...attackers], targetId: clickedEntity.id,
+          });
           this.noticeIfPlatoonBlocked(results);
           const accepted = results.filter((item) => item.result.accepted).length;
           if (accepted > 0) {
@@ -1106,7 +1120,7 @@ export class MapScene extends Phaser.Scene {
           && !(canRepair && clickedEntity.hp < clickedEntity.maxHp)) {
           const nearest = [...archers].sort((a, b) => Math.hypot(a.x - clickedEntity.x, a.y - clickedEntity.y)
             - Math.hypot(b.x - clickedEntity.x, b.y - clickedEntity.y))[0];
-          const result = this.simulation.issueCommand({
+          const result = this.send({
             type: 'garrison', team: 'blue', unitId: nearest.id, buildingId: clickedEntity.id,
           });
           if (result.accepted) this.soundSystem.play('order');
@@ -1131,7 +1145,7 @@ export class MapScene extends Phaser.Scene {
           if (candidates.length > 0) {
             let result: CommandResult = { accepted: false, reason: 'cooldown' };
             for (const unit of candidates) {
-              result = this.simulation.issueCommand({
+              result = this.send({
                 type: 'repair', team: 'blue', builderId: unit.id, buildingId: clickedEntity.id,
               });
               if (result.accepted) break;
@@ -1156,7 +1170,7 @@ export class MapScene extends Phaser.Scene {
             let acceptedCount = 0;
             let lastFailure: CommandResult = { accepted: true };
             for (const b of builders) {
-              const res = this.simulation.issueCommand({
+              const res = this.send({
                 type: 'repair', team: 'blue', builderId: b.id, buildingId: clickedEntity.id,
               });
               if (res.accepted) {
@@ -1193,7 +1207,7 @@ export class MapScene extends Phaser.Scene {
             this.selectionBoxGraphics.clear();
             return;
           }
-          const res = this.simulation.issueCommand({
+          const res = this.send({
             type: 'set-rally-point',
             team: 'blue',
             buildingId: selectedBuilding.id,
@@ -1231,10 +1245,13 @@ export class MapScene extends Phaser.Scene {
         }
         const target = landing.destination;
         const results = workType
-          ? this.selection.selectedIds.map((unitId) => ({ unitId, result: this.simulation.issueCommand({
+          ? this.selection.selectedIds.map((unitId) => ({ unitId, result: this.send({
             type: workType, team: 'blue', unitId, target: destination,
           }) }))
-          : dispatchGroupMove(this.simulation, 'blue', this.selection.selectedIds, target, false, this.selection.formation, landing.requested);
+          : this.send({
+            type: 'group-move', team: 'blue', unitIds: [...this.selection.selectedIds], destination: target,
+            formation: this.selection.formation, requested: landing.requested,
+          });
         this.noticeIfPlatoonBlocked(results);
         const accepted = results.filter((item) => item.result.accepted).length;
         if (accepted > 0) {
@@ -1254,7 +1271,9 @@ export class MapScene extends Phaser.Scene {
       this.dragMode = null;
       this.selectionBoxGraphics.clear();
       this.formationPreviewGraphics.clear();
-    });
+    };
+    this.bindPointers(onDown, onMove, onUp);
+    this.pauseWhenAway();
     this.input.on('wheel', (_pointer: Phaser.Input.Pointer, _objects: unknown, _dx: number, dy: number) => {
       if (this.simulation.result) return;
       const camera = this.cameras.main;
@@ -1550,7 +1569,7 @@ export class MapScene extends Phaser.Scene {
     const units = this.selection.selectedEntities.filter(
       (e): e is UnitEntity => e.category === 'unit' && e.team === 'blue');
     if (units.length === 0) return;
-    const accepted = units.filter((unit) => this.simulation.issueCommand(
+    const accepted = units.filter((unit) => this.send(
       { type: 'set-stance', team: 'blue', unitId: unit.id, stance }).accepted).length;
     if (accepted > 0) {
       this.soundSystem.play('click');
@@ -1607,7 +1626,7 @@ export class MapScene extends Phaser.Scene {
     let moved = 0;
     let withoutPoint = 0;
     for (const unit of civilians) {
-      const res = this.simulation.issueCommand({ type: 'retreat-to-safe-point', team: 'blue', unitId: unit.id });
+      const res = this.send({ type: 'retreat-to-safe-point', team: 'blue', unitId: unit.id });
       if (res.accepted) moved++;
       else if (res.reason === 'no-safe-point') withoutPoint++;
     }
@@ -2210,7 +2229,7 @@ export class MapScene extends Phaser.Scene {
       .sort((a, b) => Math.hypot(a.x - target.x, a.y - target.y) - Math.hypot(b.x - target.x, b.y - target.y));
     let failure: string | null = null;
     for (const hypnotist of hypnotists) {
-      const result = this.simulation.issueCommand({ type: 'hypnotize', team: 'blue', unitId: hypnotist.id, targetId: target.id });
+      const result = this.send({ type: 'hypnotize', team: 'blue', unitId: hypnotist.id, targetId: target.id });
       if (result.accepted) {
         this.soundSystem.play('order');
         return this.simulation.abilities.pursuitOf(hypnotist.id)
@@ -2408,7 +2427,7 @@ export class MapScene extends Phaser.Scene {
     const feedback = (text: string) => { const fb = document.querySelector('#command-feedback'); if (fb) fb.textContent = text; };
     document.querySelector('#btn-set-commander')?.addEventListener('click', () => {
       this.soundSystem.play('click');
-      const res = this.simulation.issueCommand({ type: 'set-commander', team: 'blue', unitId: units[0].id });
+      const res = this.send({ type: 'set-commander', team: 'blue', unitId: units[0].id });
       feedback(res.accepted ? 'Comandante definido: as próximas unidades entram no pelotão dele.' : `Não foi possível: ${rejection(res.reason)}.`);
       this.refreshSelection();
     }, { signal: this.domListeners.signal });
@@ -2416,7 +2435,7 @@ export class MapScene extends Phaser.Scene {
       this.soundSystem.play('click');
       const platoon = this.selectedPlatoon(units);
       if (!platoon) return;
-      const res = this.simulation.issueCommand({ type: 'retreat-platoon', team: 'blue', platoonId: platoon.id });
+      const res = this.send({ type: 'retreat-platoon', team: 'blue', platoonId: platoon.id });
       if (res.accepted) this.soundSystem.play('order');
       feedback(res.accepted ? `Pelotão ${platoon.id} recua para a base e volta a receber unidades novas.` : `Não foi possível recuar: ${rejection(res.reason)}.`);
       this.refreshSelection();
@@ -2426,7 +2445,7 @@ export class MapScene extends Phaser.Scene {
       const platoon = this.selectedPlatoon(units);
       if (!platoon) return;
       const mode = platoon.mode === 'defense' ? 'attack' : 'defense';
-      const res = this.simulation.issueCommand({ type: 'set-platoon-mode', team: 'blue', platoonId: platoon.id, mode });
+      const res = this.send({ type: 'set-platoon-mode', team: 'blue', platoonId: platoon.id, mode });
       feedback(res.accepted
         ? (mode === 'defense' ? `Pelotão ${platoon.id} em defesa: fica a até ${PLATOON.defenseRadius} casas da base.` : `Pelotão ${platoon.id} volta ao ataque.`)
         : `Não foi possível: ${rejection(res.reason)}.`);
@@ -2434,7 +2453,7 @@ export class MapScene extends Phaser.Scene {
     }, { signal: this.domListeners.signal });
     document.querySelector('#btn-form-platoon')?.addEventListener('click', () => {
       this.soundSystem.play('click');
-      const res = this.simulation.issueCommand({ type: 'form-platoon', team: 'blue', unitIds: units.map((u) => u.id) });
+      const res = this.send({ type: 'form-platoon', team: 'blue', unitIds: units.map((u) => u.id) });
       if (res.accepted) this.selection.selectIds(units.map((u) => u.id));
       feedback(res.accepted ? 'Pelotão formado. Clique num membro para selecioná-lo inteiro.' : `Não foi possível formar o pelotão: ${rejection(res.reason)}.`);
       this.refreshSelection();
@@ -2455,7 +2474,7 @@ export class MapScene extends Phaser.Scene {
     }, { signal: this.domListeners.signal });
     document.querySelector('#btn-clear-rally')?.addEventListener('click', () => {
       this.soundSystem.play('click');
-      const res = this.simulation.issueCommand({ type: 'set-rally-point', team: 'blue', buildingId: village.id, point: null });
+      const res = this.send({ type: 'set-rally-point', team: 'blue', buildingId: village.id, point: null });
       const fb = document.querySelector('#command-feedback');
       if (fb) fb.textContent = res.accepted ? 'Ponto de reunião removido: as tropas voltam a reunir na frente da base.' : 'Erro ao remover ponto de reunião.';
       this.refreshSelection();
@@ -2485,7 +2504,7 @@ export class MapScene extends Phaser.Scene {
       + `a obra começa ${RACE_CONFIG.villageUpgrades.deliverySeconds}s depois do pagamento.`;
     button.append(costBadges(RACE_CONFIG.villageUpgrades.cost, 0, 0));
     button.addEventListener('click', () => {
-      const result = this.simulation.issueCommand({ type: 'village-upgrade', team: 'blue', villageId });
+      const result = this.send({ type: 'village-upgrade', team: 'blue', villageId });
       if (result.accepted) this.soundSystem.play('order');
       const feedback = document.querySelector('#command-feedback');
       if (feedback) feedback.textContent = result.accepted
@@ -3777,9 +3796,7 @@ export class MapScene extends Phaser.Scene {
             document.querySelector('#btn-formation-none')?.addEventListener('click', () => {
               this.soundSystem.play('click');
               this.selection.setFormation(null);
-              for (const id of this.selection.selectedIds) {
-                this.simulation.formations.removeUnit(id);
-              }
+              this.send({ type: 'release-formation', team: 'blue', unitIds: [...this.selection.selectedIds] });
               this.formationPreviewGraphics.clear();
               const fb = document.querySelector('#command-feedback');
               if (fb) fb.textContent = 'Modo Livre selecionado (sem formação). Movimentação e ataque livres.';
@@ -3821,7 +3838,7 @@ export class MapScene extends Phaser.Scene {
               <div id="queue-info-label" class="queue-info"></div>
             `;
             document.querySelector('#btn-produce-worker')?.addEventListener('click', () => {
-              const res = this.simulation.issueCommand({ type: 'produce', team: 'blue', buildingId: house.id, unitKind: 'worker' });
+              const res = this.send({ type: 'produce', team: 'blue', buildingId: house.id, unitKind: 'worker' });
               if (res.accepted) this.soundSystem.play('order');
               const fb = document.querySelector('#command-feedback');
               if (fb) fb.textContent = res.accepted ? 'Operário adicionado à fila de produção.' : `Produção indisponível: ${rejection(res.reason)}.`;
@@ -3829,7 +3846,7 @@ export class MapScene extends Phaser.Scene {
               this.refreshTeamStatus();
             }, { signal: this.domListeners.signal });
             document.querySelector('#btn-produce-builder')?.addEventListener('click', () => {
-              const res = this.simulation.issueCommand({ type: 'produce', team: 'blue', buildingId: house.id, unitKind: 'builder' });
+              const res = this.send({ type: 'produce', team: 'blue', buildingId: house.id, unitKind: 'builder' });
               if (res.accepted) this.soundSystem.play('order');
               const fb = document.querySelector('#command-feedback');
               if (fb) fb.textContent = res.accepted ? 'Construtor adicionado à fila de produção.' : `Produção indisponível: ${rejection(res.reason)}.`;
@@ -3842,7 +3859,7 @@ export class MapScene extends Phaser.Scene {
             }, { signal: this.domListeners.signal });
             document.querySelector('#btn-clear-rally')?.addEventListener('click', () => {
               this.soundSystem.play('click');
-              const res = this.simulation.issueCommand({ type: 'set-rally-point', team: 'blue', buildingId: house.id, point: null });
+              const res = this.send({ type: 'set-rally-point', team: 'blue', buildingId: house.id, point: null });
               const fb = document.querySelector('#command-feedback');
               if (fb) fb.textContent = res.accepted ? 'Ponto de reunião removido.' : 'Erro ao remover ponto de reunião.';
               this.refreshSelection();
@@ -3871,7 +3888,7 @@ export class MapScene extends Phaser.Scene {
             `;
             const bindProduce = (id: string, kind: UnitKind) => {
               document.querySelector(id)?.addEventListener('click', () => {
-                const res = this.simulation.issueCommand({ type: 'produce', team: 'blue', buildingId: barracks.id, unitKind: kind });
+                const res = this.send({ type: 'produce', team: 'blue', buildingId: barracks.id, unitKind: kind });
                 if (res.accepted) this.soundSystem.play('order');
                 const fb = document.querySelector('#command-feedback');
                 if (fb) fb.textContent = res.accepted ? `${LABELS[kind]} adicionado à fila de produção.` : `Produção indisponível: ${rejection(res.reason)}.`;
@@ -3892,7 +3909,7 @@ export class MapScene extends Phaser.Scene {
             }, { signal: this.domListeners.signal });
             document.querySelector('#btn-clear-rally')?.addEventListener('click', () => {
               this.soundSystem.play('click');
-              const res = this.simulation.issueCommand({ type: 'set-rally-point', team: 'blue', buildingId: barracks.id, point: null });
+              const res = this.send({ type: 'set-rally-point', team: 'blue', buildingId: barracks.id, point: null });
               const fb = document.querySelector('#command-feedback');
               if (fb) fb.textContent = res.accepted ? 'Ponto de reunião removido.' : 'Erro ao remover ponto de reunião.';
               this.refreshSelection();
@@ -3911,7 +3928,7 @@ export class MapScene extends Phaser.Scene {
             `;
             const bindChoice = (id: string, choice: 'ally' | 'colonize') => {
               document.querySelector(id)?.addEventListener('click', () => {
-                const res = this.simulation.issueCommand({ type: 'village-choice', team: 'blue', villageId: village.id, choice });
+                const res = this.send({ type: 'village-choice', team: 'blue', villageId: village.id, choice });
                 if (res.accepted) this.soundSystem.play('order');
                 const fb = document.querySelector('#command-feedback');
                 if (fb) fb.textContent = res.accepted
@@ -3943,7 +3960,7 @@ export class MapScene extends Phaser.Scene {
               <button id="btn-ungarrison" type="button">${actionLabel('blue-archer', '➶', 'Retirar arqueiro')}</button>
             `;
             document.querySelector('#btn-ungarrison')?.addEventListener('click', () => {
-              const res = this.simulation.issueCommand({ type: 'ungarrison', team: 'blue', buildingId: tower.id });
+              const res = this.send({ type: 'ungarrison', team: 'blue', buildingId: tower.id });
               if (res.accepted) this.soundSystem.play('order');
               const fb = document.querySelector('#command-feedback');
               if (fb) fb.textContent = res.accepted ? 'Arqueiro saiu da torre.' : `Não foi possível retirar: ${rejection(res.reason)}.`;
@@ -4215,6 +4232,125 @@ export class MapScene extends Phaser.Scene {
 
   private lastEscapeTime = 0;
 
+  /** Mouse events go straight through; fingers become gestures that replay as mouse events. */
+  private bindPointers(onDown: PointerHandler, onMove: PointerHandler, onUp: PointerHandler): void {
+    const fake = (x: number, y: number, button: number, isDown: boolean) => ({
+      x, y, button, isDown, event: { shiftKey: this.touchBar?.additive ?? false, ctrlKey: false },
+    }) as unknown as Phaser.Input.Pointer;
+    const touch = new TouchGestures({
+      mode: () => {
+        if (this.placementMode?.kind === 'barricade') return 'line';
+        return this.hasPendingCommand() ? 'target' : 'normal';
+      },
+      press: (x, y, button: TouchButton) => onDown(fake(x, y, button, true)),
+      drag: (x, y, button) => onMove(fake(x, y, button, true)),
+      release: (x, y, button) => onUp(fake(x, y, button, false)),
+      hover: (x, y) => onMove(fake(x, y, 0, false)),
+      abort: () => this.abortPress(),
+      tapButton: (x, y) => this.touchTapButton(x, y),
+      selectSameKind: (x, y) => this.selectSameKind(x, y),
+      pinch: (scale, fromX, fromY, toX, toY) => this.pinchCamera(scale, fromX, fromY, toX, toY),
+    });
+    this.input.addPointer(1);
+    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
+      if (!p.wasTouch) return onDown(p);
+      this.soundSystem.unlock();
+      if (!this.simulation.result) touch.down(p.id, p.x, p.y);
+    });
+    this.input.on('pointermove', (p: Phaser.Input.Pointer) => (p.wasTouch ? touch.move(p.id, p.x, p.y) : onMove(p)));
+    const up = (p: Phaser.Input.Pointer) => (p.wasTouch ? touch.up(p.id, p.x, p.y) : onUp(p));
+    this.input.on('pointerup', up);
+    // A finger that lifts over the HUD still has to end its gesture.
+    this.input.on('pointerupoutside', (p: Phaser.Input.Pointer) => { if (p.wasTouch) touch.up(p.id, p.x, p.y); });
+    if (window.matchMedia('(pointer: coarse)').matches) {
+      this.touchBar = mountTouchBar(document.body, () => {
+        if (this.hasPendingCommand()) {
+          this.lastEscapeTime = 0;
+          this.handleEscape();
+          return;
+        }
+        this.selection.clear();
+        this.refreshSelection();
+      });
+    }
+    this.events.once('shutdown', () => {
+      touch.dispose();
+      this.touchBar?.dispose();
+      this.touchBar = null;
+    });
+  }
+
+  /** On phones the match stops while the app is in the background or held upright. */
+  private pauseWhenAway(): void {
+    if (!window.matchMedia('(pointer: coarse)').matches) return;
+    const upright = window.matchMedia('(orientation: portrait) and (max-width: 600px)');
+    const pauseIfAway = () => { if (document.hidden || upright.matches) this.pauseGame(); };
+    const { signal } = this.domListeners;
+    document.addEventListener('visibilitychange', pauseIfAway, { signal });
+    upright.addEventListener('change', pauseIfAway, { signal });
+  }
+
+  private hasPendingCommand(): boolean {
+    return Boolean(this.placementMode || this.attackMoveMode || this.rallyPlacementMode || this.safePointPlacementMode);
+  }
+
+  private abortPress(): void {
+    this.dragStart = null;
+    this.lastPointer = null;
+    this.dragMode = null;
+    this.barricadeDragStart = null;
+    this.barricadeLineCells = [];
+    this.barricadeLastEndCell = null;
+    this.barricadeLineValidation = null;
+    this.placementGhostGraphics.clear();
+    this.selectionBoxGraphics.clear();
+  }
+
+  private entityUnderFinger(x: number, y: number): GameEntity | undefined {
+    const world = this.cameras.main.getWorldPoint(x, y);
+    return this.simulation.entities.atCell(Math.floor(world.x / CELL_SIZE), Math.floor(world.y / CELL_SIZE))
+      ?? this.pickAt(world.x, world.y, (e) => e.team === 'blue' || this.visualFog.isEntityVisible(e));
+  }
+
+  /** A tap selects, unless units are selected and the tapped spot is something they can act on. */
+  private touchTapButton(x: number, y: number): 0 | 2 {
+    const units = this.selection.selectedEntities.filter((e) => e.category === 'unit' && e.team === 'blue');
+    if (units.length === 0) return 0;
+    const target = this.entityUnderFinger(x, y);
+    if (!target || target.team !== 'blue') return 2;
+    if (target.category !== 'building') return 0;
+    const has = (kind: UnitKind) => units.some((u) => u.kind === kind);
+    const works = (has('builder') && (target.hp < target.maxHp || target.underConstruction))
+      || (has('worker') && target.underConstruction)
+      || (has('archer') && target.kind === 'tower' && !target.underConstruction);
+    return works ? 2 : 0;
+  }
+
+  private selectSameKind(x: number, y: number): boolean {
+    const target = this.entityUnderFinger(x, y);
+    if (!target || target.team !== 'blue' || target.category !== 'unit') return false;
+    const view = this.cameras.main.worldView;
+    this.selection.selectIds(this.simulation.entities.all()
+      .filter((e) => e.category === 'unit' && e.team === 'blue' && e.kind === target.kind
+        && view.contains((e.x + 0.5) * CELL_SIZE, (e.y + 0.5) * CELL_SIZE))
+      .map((e) => e.id));
+    this.soundSystem.play('click');
+    this.refreshSelection();
+    return true;
+  }
+
+  private pinchCamera(scale: number, fromX: number, fromY: number, toX: number, toY: number): void {
+    if (this.simulation.result) return;
+    const camera = this.cameras.main;
+    const worldX = camera.scrollX + camera.width / 2 + (fromX - camera.width / 2) / camera.zoom;
+    const worldY = camera.scrollY + camera.height / 2 + (fromY - camera.height / 2) / camera.zoom;
+    const zoom = Phaser.Math.Clamp(camera.zoom * scale, this.getMapCoverZoom(), MAX_ZOOM);
+    camera.setZoom(zoom);
+    this.updateCameraBounds();
+    camera.scrollX = worldX - camera.width / 2 - (toX - camera.width / 2) / zoom;
+    camera.scrollY = worldY - camera.height / 2 - (toY - camera.height / 2) / zoom;
+  }
+
   handleEscape(): void {
     if (this.simulation.result) return;
     const now = performance.now();
@@ -4253,9 +4389,7 @@ export class MapScene extends Phaser.Scene {
     // and detach selected units from formation constraints so they can move/attack freely
     if (this.selection.formation !== null) {
       this.selection.setFormation(null);
-      for (const id of this.selection.selectedIds) {
-        this.simulation.formations.removeUnit(id);
-      }
+      this.send({ type: 'release-formation', team: 'blue', unitIds: [...this.selection.selectedIds] });
       this.formationPreviewGraphics.clear();
       this.soundSystem.play('click');
       const fb = document.querySelector('#command-feedback');

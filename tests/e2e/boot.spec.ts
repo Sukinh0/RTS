@@ -25,7 +25,7 @@ test('HUD clock follows simulation time and stops at the result', async ({ page 
 
 test('browser loads and navigates the map', async ({ page }) => {
   await page.goto('/?seed=123');
-  await expect(page).toHaveTitle('RTS V1');
+  await expect(page).toHaveTitle('Ermalém: Terras Abandonadas');
   await expect(page.locator('#game')).toHaveAttribute('data-ready', 'true');
   await expect(page.locator('#game canvas')).toBeVisible();
   await expect.poll(async () => Number(await page.locator('#game').getAttribute('data-ticks'))).toBeGreaterThan(0);

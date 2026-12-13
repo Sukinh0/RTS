@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="pt-BR">
-  <head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>RTS V1</title></head>
+  <head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" /><title>Ermalém: Terras Abandonadas</title><meta name="theme-color" content="#173c43" /><link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" /></head>
   <body>
-    <main id="game" aria-label="Mapa RTS V1"></main>
+    <main id="game" aria-label="Mapa de Ermalém: Terras Abandonadas"></main>
     <aside id="hud" aria-label="Painel do jogo">
       <div class="top-hud" aria-label="Informações da partida">
         <section id="resource-bar" aria-label="Recursos da colônia">
@@ -147,6 +147,17 @@
             </ul>
             <p class="help-formations">Formações: <b>Linha</b>, <b>Cunha</b>, <b>Bloco</b> e <b>Duas Fileiras</b>.</p>
           </section>
+          <section aria-labelledby="help-touch">
+            <h3 id="help-touch">Toque</h3>
+            <ul class="help-keys">
+              <li><kbd>Toque</kbd><span>Selecionar; com tropas, mover, atacar ou coletar</span></li>
+              <li><kbd>Arrastar</kbd><span>Mover o mapa</span></li>
+              <li><kbd>Pinça</kbd><span>Zoom</span></li>
+              <li><kbd>Segurar</kbd><span>E arrastar: seleção em área</span></li>
+              <li><kbd>2 toques</kbd><span>Todas do mesmo tipo na tela</span></li>
+              <li><kbd>＋ ✕</kbd><span>Somar à seleção; cancelar ou limpar</span></li>
+            </ul>
+          </section>
         </div>
         <div class="help-foot">
           <button id="btn-reopen-first-steps" type="button">Rever primeiros passos</button>
@@ -162,6 +173,7 @@
     <section id="game-result" role="dialog" aria-modal="true" aria-labelledby="result-title" hidden>
       <div class="result-card"><h1 id="result-title"></h1><p id="result-summary"></p><div id="result-visual"></div><details class="result-details"><summary>Ver todos os números</summary><div class="result-table-wrap"><table id="result-stats"><thead><tr><th scope="col">Indicador</th><th scope="col">Você</th><th scope="col">Inimigo</th></tr></thead><tbody></tbody></table></div><p class="result-note">Produção e coleta contam apenas o que foi concluído durante a partida; o saldo inicial aparece em “restante”.</p></details><p class="result-note">Arte: Tiny Swords, de Pixel Frog.</p><button id="restart-game" type="button">Jogar novamente</button></div>
     </section>
+    <div id="rotate-notice"><strong>Gire o aparelho</strong><span>Ermalém é jogado em paisagem.</span></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

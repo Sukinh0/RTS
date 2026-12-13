@@ -1,4 +1,4 @@
-TREINO DA IA DO RTS
+TREINO DA IA DE ERMALÉM: TERRAS ABANDONADAS
 
 1. TREINAR.bat
    Dois cliques, escolha quantas horas e deixe rodando. O relatorio abre sozinho

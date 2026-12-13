@@ -1,4 +1,4 @@
-name: Publish RTS to GitHub Pages
+name: Publish Ermalém to GitHub Pages
 
 on:
   push:
