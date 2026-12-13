@@ -3,6 +3,7 @@
  * (see docs/FABIO.md). It is a persona for testing and training, not a learner.
  * It uses the same commands as a player and sees what the player's screen shows.
  */
+import { euclid } from '../../map/euclid';
 import { BALANCE } from '../../config/balance';
 import type { Point, Team } from '../../map/MapGrid';
 import { dispatchGroupAttack } from '../commands/dispatchGroupAttack';
@@ -115,7 +116,7 @@ const TOWER_ALERT = 16;
 const ARCHER_FOR_TOWER_ARMY = 3;
 export const ECONOMY_FIRST = 6;
 
-const distance = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
+const distance = (a: { x: number; y: number }, b: { x: number; y: number }) => euclid(a.x - b.x, a.y - b.y);
 const isFighter = (entity: GameEntity): entity is UnitEntity => entity.category === 'unit' && entity.damage > 0
   && entity.kind !== 'worker';
 
@@ -350,8 +351,8 @@ export class FabioController implements TeamController {
   private work(worker: UnitEntity, role: Resource): void {
     const sites = role === 'mine' ? this.memory.discoveredMines
       : role === 'wood' ? this.memory.discoveredForests : this.memory.discoveredStones;
-    const nearest = sites.filter(([x, y]) => !this.enemyTowers.covers({ x, y })).sort((a, b) => Math.hypot(a[0] - worker.x, a[1] - worker.y)
-      - Math.hypot(b[0] - worker.x, b[1] - worker.y));
+    const nearest = sites.filter(([x, y]) => !this.enemyTowers.covers({ x, y })).sort((a, b) => euclid(a[0] - worker.x, a[1] - worker.y)
+      - euclid(b[0] - worker.x, b[1] - worker.y));
     // A full or unreachable site is skipped for the next closest one.
     for (const target of nearest.slice(0, 40)) {
       if (this.simulation.issueCommand({
@@ -653,7 +654,7 @@ export class FabioController implements TeamController {
     const idle = ids.filter((id) => {
       const unit = this.simulation.entities.get(id);
       return unit?.category === 'unit' && !unit.moveTarget && !this.simulation.engagements.statusFor(id)
-        && Math.hypot(unit.x - destination[0], unit.y - destination[1]) > 6;
+        && euclid(unit.x - destination[0], unit.y - destination[1]) > 6;
     });
     // Shieldbearers lead and archers stay behind.
     if (idle.length > 0) dispatchGroupAttackMove(this.simulation, this.team, idle, destination, idle.length > 1 ? 'block' : null);
@@ -881,7 +882,7 @@ export class FabioController implements TeamController {
       return;
     }
     if (this.via) {
-      const there = raiders.filter((u) => Math.hypot(u.x - this.via![0], u.y - this.via![1]) <= 18).length;
+      const there = raiders.filter((u) => euclid(u.x - this.via![0], u.y - this.via![1]) <= 18).length;
       if (there * 2 < raiders.length) {
         this.march(ids, this.via);
         return;

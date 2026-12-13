@@ -15,14 +15,16 @@ export interface Hello {
 
 export type RoomMessage = (Hello | LockstepMessage) & { from: string };
 
-/** How messages travel. Two tabs today; a server room later. Delivery is reliable and in order. */
+/** How messages travel, through the room server. Delivery is reliable and in order. */
 export interface Channel {
   post(message: RoomMessage): void;
   listen(receive: (message: RoomMessage) => void): void;
+  /** Says when the channel stops working, and why. */
+  lost?(report: (reason: 'side-taken' | 'offline') => void): void;
   close(): void;
 }
 
-export type RoomStatus = 'choosing' | 'waiting' | 'playing' | 'stalled' | 'side-taken' | 'other-map' | 'desync';
+export type RoomStatus = 'choosing' | 'waiting' | 'playing' | 'stalled' | 'side-taken' | 'other-map' | 'offline' | 'desync';
 
 export interface RoomOptions extends LockstepOptions {
   channel: Channel;
@@ -49,7 +51,7 @@ export class Room {
   private lastStepAt = 0;
   private budgetMs = 0;
   private ticksRun = 0;
-  private failure: 'side-taken' | 'other-map' | 'desync' | null = null;
+  private failure: 'side-taken' | 'other-map' | 'offline' | 'desync' | null = null;
 
   constructor(simulation: Simulation, private readonly options: RoomOptions) {
     this.id = options.id ?? Math.random().toString(36).slice(2, 10);
@@ -57,6 +59,7 @@ export class Room {
       (message) => this.options.channel.post({ ...message, from: this.id }),
       { ...options, onDesync: (tick) => { this.failure = 'desync'; options.onDesync?.(tick); } });
     options.channel.listen((message) => this.receive(message));
+    options.channel.lost?.((reason) => { this.failure ??= reason; });
   }
 
   /** This side has chosen its race and can start. */

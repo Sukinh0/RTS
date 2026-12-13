@@ -1,3 +1,4 @@
+import { euclid } from '../../map/euclid';
 import { FixedStepClock } from './FixedStepClock';
 import { PerformanceMonitor } from './PerformanceMonitor';
 import { SeededRng } from './SeededRng';
@@ -170,11 +171,11 @@ export class Simulation extends SeededMatch {
       for (let dx = -reach; dx <= reach; dx += 1) {
         const x = target.x + dx;
         const y = target.y + dy;
-        if (Math.hypot(dx, dy) <= range && this.map.contains(x, y)
+        if (euclid(dx, dy) <= range && this.map.contains(x, y)
           && this.entities.isFreeForUnit(x, y, unit.id)) cells.push([x, y]);
       }
     }
-    cells.sort((a, b) => Math.hypot(a[0] - unit.x, a[1] - unit.y) - Math.hypot(b[0] - unit.x, b[1] - unit.y));
+    cells.sort((a, b) => euclid(a[0] - unit.x, a[1] - unit.y) - euclid(b[0] - unit.x, b[1] - unit.y));
     return cells.some((destination) => this.movement.issue(
       { type: 'move', team: unit.team as Team, unitId: unit.id, destination }, tick).accepted);
   }

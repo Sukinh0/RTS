@@ -1,3 +1,4 @@
+import { euclid } from '../../map/euclid';
 import type { Team } from '../../map/MapGrid';
 import type { EntityStore, UnitEntity, UnitKind } from '../entities/EntityStore';
 import type { CommandResult, FormPlatoonCommand, RetreatPlatoonCommand, SetCommanderCommand, SetPlatoonModeCommand } from '../commands/MoveCommand';
@@ -129,7 +130,7 @@ export class PlatoonSystem {
   inBaseArea(team: Team, x: number, y: number): boolean {
     const base = this.entities.get(`${team}-base`);
     if (!base || base.category !== 'building') return false;
-    return Math.hypot(x - (base.x + (base.width - 1) / 2), y - (base.y + (base.height - 1) / 2))
+    return euclid(x - (base.x + (base.width - 1) / 2), y - (base.y + (base.height - 1) / 2))
       <= PLATOON.baseAreaRadius;
   }
 
@@ -158,7 +159,7 @@ export class PlatoonSystem {
   inDefenseArea(team: Team, x: number, y: number): boolean {
     const base = this.entities.get(`${team}-base`);
     if (!base || base.category !== 'building') return false;
-    return Math.hypot(x - (base.x + (base.width - 1) / 2), y - (base.y + (base.height - 1) / 2)) <= PLATOON.defenseRadius;
+    return euclid(x - (base.x + (base.width - 1) / 2), y - (base.y + (base.height - 1) / 2)) <= PLATOON.defenseRadius;
   }
 
   /** A unit of a platoon on defence may not be sent, nor go by itself, to a cell outside the defended ground. */

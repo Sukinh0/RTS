@@ -1,3 +1,4 @@
+import { euclid } from '../../map/euclid';
 import type { Team } from '../../map/MapGrid';
 import type { Simulation } from '../game/Simulation';
 import type { CommandResult } from './MoveCommand';
@@ -29,7 +30,7 @@ export function findReachableAttackCell(
         if (simulation.combat.distance({ ...unit, x, y }, target) <= unit.range) {
           candidates.push({
             cell: [x, y],
-            distToUnit: Math.hypot(unit.x - x, unit.y - y),
+            distToUnit: euclid(unit.x - x, unit.y - y),
           });
         }
       }
@@ -46,7 +47,7 @@ export function findReachableAttackCell(
         if (simulation.combat.distance({ ...unit, x: dx, y: dy }, target) <= unit.range) {
           candidates.push({
             cell: [dx, dy],
-            distToUnit: Math.hypot(unit.x - dx, unit.y - dy),
+            distToUnit: euclid(unit.x - dx, unit.y - dy),
           });
         }
       }

@@ -1,3 +1,4 @@
+import { euclid } from '../../map/euclid';
 import { BALANCE } from '../../config/balance';
 import type { Point } from '../../map/MapGrid';
 import { findReachableAttackCell } from '../commands/dispatchGroupAttack';
@@ -167,7 +168,7 @@ export class StanceSystem {
   }
 
   private withinLeash(anchor: Point, x: number, y: number): boolean {
-    return Math.hypot(x - anchor[0], y - anchor[1]) <= BALANCE.stances.alertLeash;
+    return euclid(x - anchor[0], y - anchor[1]) <= BALANCE.stances.alertLeash;
   }
 
   /** A taunter first, then whoever can be met without a step, then the nearest inside the leash. */
@@ -189,7 +190,7 @@ export class StanceSystem {
       .filter((enemy): enemy is UnitEntity => enemy.category === 'unit' && enemy.team !== unit.team && enemy.hp > 0
         && combat.distance(unit, enemy) <= notice && fog.isEntityVisible(unit.team, enemy)
         && (this.isInPlace(unit, enemy)
-          || (mayLeave && Math.hypot(enemy.x - anchor[0], enemy.y - anchor[1]) <= leash
+          || (mayLeave && euclid(enemy.x - anchor[0], enemy.y - anchor[1]) <= leash
             && !this.simulation.platoons.defenseBlocks(unit.id, enemy.x, enemy.y))))
       .sort((a, b) => rank(a) - rank(b) || combat.distance(unit, a) - combat.distance(unit, b)
         || a.hp - b.hp || a.id.localeCompare(b.id))[0] ?? null;

@@ -1,4 +1,5 @@
 /** How the scripted opponent mans its own towers and deals with manned enemy ones. */
+import { euclid } from '../../map/euclid';
 import type { Point } from '../../map/MapGrid';
 import type { BuildingEntity, GameEntity, UnitEntity } from '../entities/EntityStore';
 import { towerDistance } from '../systems/CombatSystem';
@@ -15,7 +16,7 @@ const GATHERING_RADIUS = 16;
 const DANGER_RADIUS = TOWER_GARRISON.range + 1;
 const GUARD_RADIUS = 8;
 
-const apart = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
+const apart = (a: { x: number; y: number }, b: { x: number; y: number }) => euclid(a.x - b.x, a.y - b.y);
 
 /** Manned enemy towers seen so far. One stays known after it leaves sight, as a player would remember it. */
 export class EnemyTowers {
@@ -99,7 +100,7 @@ export class UnseenFire {
 
 /** Where a unit backs off to: a few cells towards home. */
 export function stepBack(unit: { x: number; y: number }, home: Point, cells = 8): Point {
-  const length = Math.hypot(home[0] - unit.x, home[1] - unit.y);
+  const length = euclid(home[0] - unit.x, home[1] - unit.y);
   if (length <= cells) return home;
   return [Math.round(unit.x + (home[0] - unit.x) / length * cells), Math.round(unit.y + (home[1] - unit.y) / length * cells)];
 }

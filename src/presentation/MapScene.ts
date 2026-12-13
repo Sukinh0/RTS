@@ -6,7 +6,7 @@ import { Simulation } from '../core/game/Simulation';
 import { otherSide, SIDE_NAMES, wantedSide } from './playerSide';
 import { applyOrder, type FirstAcceptedOrder, type GroupOrder, type GroupResult, type PlayerOrder } from '../core/commands/PlayerOrder';
 import { Room } from '../core/net/room';
-import { ROOM_TEXT, roomSeed, steadyTimer, tabChannel, wantedRoom } from './versus';
+import { ROOM_TEXT, roomAddress, roomSeed, serverChannel, steadyTimer, wantedRoom } from './versus';
 import { resolvePlayerDestination, type PlayerDestination } from '../core/commands/landNear';
 import { canBuildKind, pickBuilder } from '../core/commands/pickBuilder';
 import { canJoinPlatoon, PLATOON } from '../core/systems/PlatoonSystem';
@@ -244,6 +244,9 @@ import { mountFirstSteps, resetDismissed, shouldShow, wasDismissed, type FirstSt
 import { COMBAT_FX, DAMAGE_NUMBER, numberLayout, numberMotion, particles, seedFor, shade, teamShardColor, type CombatBurstKind } from './combatFx';
 
 declare const __RTS_RECORD__: boolean;
+declare const __RTS_BUILD__: string;
+/** Longer than between two tabs: an order has to cross the internet before it runs (about 200 ms). */
+const ONLINE_DELAY_TICKS = 6;
 
 /** Map rendering and camera input; logical terrain remains in MapGrid. */
 /** Effects and visibility checks know two sides; a neutral village counts as an enemy to both. */
@@ -474,16 +477,18 @@ export class MapScene extends Phaser.Scene {
     const showMenu = () => {
       close = openMainMenu(askRace);
     };
-    showMenu();
+    // Whoever opened a room has already chosen to play.
+    if (this.room) askRace(); else showMenu();
     this.events.once('shutdown', () => close());
   }
 
   /** Joins the room: from here on the match only advances together with the other player's. */
   private openRoom(code: string): void {
     const room = new Room(this.simulation, {
-      channel: tabChannel(code),
+      channel: serverChannel(document.baseURI, code, this.side),
+      delay: ONLINE_DELAY_TICKS,
       side: this.side,
-      map: `${this.simulation.seed}:${mapLayout.mode}:${mapLayout.water ?? ''}`,
+      map: `${__RTS_BUILD__}:${this.simulation.seed}:${mapLayout.mode}:${mapLayout.water ?? ''}`,
       onStart: (race) => {
         this.simulation.setRace(this.foe, race);
         registerRaceVariants(this, race);
@@ -495,14 +500,34 @@ export class MapScene extends Phaser.Scene {
     badge.id = 'versus-status';
     badge.setAttribute('role', 'status');
     badge.style.cssText = 'position:fixed;left:50%;top:70px;transform:translateX(-50%);z-index:50;pointer-events:none;'
-      + 'padding:4px 12px;border-radius:4px;background:#000c;color:#fff;font:13px sans-serif';
+      + 'padding:4px 12px;border-radius:4px;background:#000c;color:#fff;font:13px sans-serif;text-align:center';
+    const text = document.createElement('div');
+    badge.append(text);
+    // Whoever created the room sends the invitation; above the race choice, so it can go out at once.
+    let invite: HTMLButtonElement | null = null;
+    if (this.side === 'blue') {
+      const link = roomAddress(window.location.href, code, 'red');
+      invite = document.createElement('button');
+      invite.type = 'button';
+      invite.id = 'btn-room-invite';
+      invite.textContent = `Copiar convite da sala ${code}`;
+      invite.style.cssText = 'margin-top:4px;padding:4px 10px;pointer-events:auto;cursor:pointer';
+      invite.addEventListener('click', () => {
+        const copied = navigator.clipboard?.writeText(link) ?? Promise.reject(new Error('no clipboard'));
+        // Without permission to copy, the address is shown to be copied by hand.
+        void copied.then(() => { invite!.textContent = 'Convite copiado!'; }, () => window.prompt('Envie este endereço:', link));
+      });
+      badge.append(invite);
+      badge.style.zIndex = '130';
+    }
     document.body.append(badge);
     const stop = steadyTimer(() => {
       const now = performance.now();
       room.pump(now);
       const status = room.status(now);
       badge.dataset.status = status;
-      badge.textContent = ROOM_TEXT[status];
+      text.textContent = ROOM_TEXT[status];
+      if (invite) invite.hidden = status !== 'choosing' && status !== 'waiting';
       badge.hidden = status === 'playing' || Boolean(this.simulation.result);
     });
     // Neither side can stop the other's clock, and test tools would break the match.

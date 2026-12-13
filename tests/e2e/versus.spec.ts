@@ -63,3 +63,20 @@ test('two tabs play one match and an order given in one moves the unit in the ot
   expect(races).toEqual({ blue: 'raffitz', red: 'tengui' });
   expect(errors).toEqual([]);
 });
+
+test('a room is created from the menu and the invitation takes the friend to the red side', async ({ page }) => {
+  // The menu only shows to a person: hide from the page that a test is driving it.
+  await page.addInitScript(() => Object.defineProperty(navigator, 'webdriver', { get: () => false }));
+  await page.goto('/');
+  await page.locator('#btn-menu-friend').click();
+  await page.locator('#btn-room-create').click();
+  await page.waitForURL(/\?sala=[a-z2-9]{6}$/);
+  await expect(page.locator('#race-picker')).toBeVisible();
+  await expect(page.locator('#btn-room-invite')).toBeVisible();
+  const code = new URL(page.url()).searchParams.get('sala')!;
+  await page.goto('/');
+  await page.locator('#btn-menu-friend').click();
+  await page.locator('#room-code').fill(code.toUpperCase());
+  await page.locator('#btn-room-join').click();
+  await page.waitForURL(`**/?sala=${code}&lado=vermelho`);
+});

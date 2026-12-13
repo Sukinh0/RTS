@@ -1,3 +1,4 @@
+import { euclid } from '../../map/euclid';
 import { BALANCE } from '../../config/balance';
 import type { Point, Team } from '../../map/MapGrid';
 import type { CommandResult, GarrisonCommand, UngarrisonCommand } from '../commands/MoveCommand';
@@ -85,7 +86,7 @@ export class GarrisonSystem {
   private walkTo(unit: UnitEntity, tower: BuildingEntity, currentTick: number): boolean {
     const cells = cellsAround(tower)
       .filter(([x, y]) => this.entities.isFreeForUnit(x, y, unit.id))
-      .sort((a, b) => Math.hypot(a[0] - unit.x, a[1] - unit.y) - Math.hypot(b[0] - unit.x, b[1] - unit.y));
+      .sort((a, b) => euclid(a[0] - unit.x, a[1] - unit.y) - euclid(b[0] - unit.x, b[1] - unit.y));
     return cells.some((destination) =>
       this.movement.issue({ type: 'move', team: unit.team, unitId: unit.id, destination }, currentTick).accepted);
   }

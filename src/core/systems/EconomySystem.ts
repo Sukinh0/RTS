@@ -1,3 +1,4 @@
+import { euclid } from '../../map/euclid';
 import { BALANCE } from '../../config/balance';
 import { TICKS_PER_SECOND } from '../../config/runtime';
 import type { Point, Team } from '../../map/MapGrid';
@@ -253,14 +254,14 @@ export class EconomySystem {
   private nearBaseFirst(worker: UnitEntity, [sourceX, sourceY]: Point, radius: number): Point[] {
     const base = this.entities.get(`${worker.team}-base`);
     const fromBase = ([x, y]: Point) => (base && base.category === 'building'
-      ? Math.hypot(x - Math.max(base.x, Math.min(x, base.x + base.width - 1)),
+      ? euclid(x - Math.max(base.x, Math.min(x, base.x + base.width - 1)),
         y - Math.max(base.y, Math.min(y, base.y + base.height - 1)))
       : 0);
     const cells: { cell: Point; base: number; spot: number }[] = [];
     for (let y = sourceY - radius; y <= sourceY + radius; y += 1) {
       for (let x = sourceX - radius; x <= sourceX + radius; x += 1) {
         if (!this.entities.map.contains(x, y)) continue;
-        cells.push({ cell: [x, y], base: fromBase([x, y]), spot: Math.hypot(x - sourceX, y - sourceY) });
+        cells.push({ cell: [x, y], base: fromBase([x, y]), spot: euclid(x - sourceX, y - sourceY) });
       }
     }
     return cells.sort((a, b) => a.base - b.base || a.spot - b.spot).map(({ cell }) => cell);

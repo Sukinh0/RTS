@@ -1,3 +1,4 @@
+import { euclid } from './euclid';
 import { BALANCE } from '../config/balance';
 import { SeededRng } from '../core/game/SeededRng';
 import { MapGrid, type MapDefinition, type Point, type Team } from './MapGrid';
@@ -83,7 +84,7 @@ export function spawnDepthOf(index: number): SpawnDepth {
 export function rectGap(a: Rect, b: Rect): number {
   const dx = Math.max(0, b.x - (a.x + a.width - 1), a.x - (b.x + b.width - 1));
   const dy = Math.max(0, b.y - (a.y + a.height - 1), a.y - (b.y + b.height - 1));
-  return Math.hypot(dx, dy);
+  return euclid(dx, dy);
 }
 
 const baseRect = ([x, y]: Point): Rect => ({ x, y, width: BASE.width, height: BASE.height });
