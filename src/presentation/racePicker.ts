@@ -79,10 +79,16 @@ export function openRacePicker(onPick: (race: Race | null) => void, onBack?: () 
     button.type = 'button';
     button.id = `btn-race-${race ?? 'none'}`;
     button.addEventListener('click', () => {
-      overlay.remove();
-      onPick(race);
+      // On a phone the first tap on a race only selects it; the confirm button starts the match.
+      if (twoSteps && race) select(race, button);
+      else pick(race);
     });
     return button;
+  };
+  const twoSteps = window.matchMedia?.('(pointer: coarse) and (max-height: 520px)').matches ?? false;
+  const pick = (race: Race | null) => {
+    overlay.remove();
+    onPick(race);
   };
   // Spans only: a button may not hold block elements.
   for (const race of RACES) {
@@ -120,6 +126,11 @@ export function openRacePicker(onPick: (race: Race | null) => void, onBack?: () 
     }
     add(button, 'span', 'race-choose', `Jogar de ${RACE_NAMES[race]}`);
   }
+  const detail = twoSteps ? add(card, 'div', 'race-detail') : null;
+  if (detail) {
+    detail.setAttribute('aria-live', 'polite');
+    detail.textContent = 'Toque numa raça para ver os detalhes.';
+  }
   const footer = add(card, 'div', 'race-footer');
   if (onBack) {
     const back = add(footer, 'button', 'race-none', '← Menu');
@@ -131,6 +142,25 @@ export function openRacePicker(onPick: (race: Race | null) => void, onBack?: () 
     });
   }
   option(footer, null, 'race-none').textContent = 'Jogar sem raça (o jogo como era antes)';
+  let selected: Race | null = null;
+  const confirm = twoSteps ? add(footer, 'button', 'race-confirm', 'Escolha uma raça') : null;
+  if (confirm) {
+    confirm.type = 'button';
+    confirm.id = 'btn-race-confirm';
+    confirm.disabled = true;
+    confirm.addEventListener('click', () => { if (selected) pick(selected); });
+  }
+  function select(race: Race, button: HTMLButtonElement) {
+    selected = race;
+    for (const other of Array.from(list.children)) other.setAttribute('aria-pressed', String(other === button));
+    if (!detail || !confirm) return;
+    detail.dataset.race = race;
+    // The full sheet of the selected race, copied from its card.
+    detail.replaceChildren(...['.race-motto', '.race-stats', '.race-unit', '.race-villages']
+      .map((part) => button.querySelector(part)!.cloneNode(true)));
+    confirm.disabled = false;
+    confirm.textContent = `Jogar como ${RACE_NAMES[race]}`;
+  }
   overlay.append(card);
   document.body.append(overlay);
   return () => overlay.remove();
