@@ -9,6 +9,11 @@ export class SeededRng {
     this.state = seed >>> 0;
   }
 
+  /** The current state, to check that two copies of a match still agree. */
+  snapshot(): number {
+    return this.state;
+  }
+
   next(): number {
     this.state = (this.state + 0x6d2b79f5) >>> 0;
     let value = this.state;
