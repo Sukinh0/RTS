@@ -20,10 +20,14 @@ test('bases são sorteadas pela semente, a câmera começa na sua e o inimigo fi
   const [blue, red] = first;
   expect(blue[0]).toBeLessThan(40);
   expect(red[0]).toBeGreaterThanOrEqual(160);
-  const center = (await page.locator('#minimap').getAttribute('data-camera-center'))!.split(',').map(Number);
+  // O minimapa publica a câmera só quando redesenha: o primeiro valor pode ser anterior à centralização.
   // A câmera pode encostar na borda do mapa, por isso a folga na horizontal.
-  expect(Math.abs(center[0] - blue[0])).toBeLessThan(90);
-  expect(Math.abs(center[1] - blue[1])).toBeLessThan(60);
+  const offset = async (axis: 0 | 1) => {
+    const center = (await page.locator('#minimap').getAttribute('data-camera-center'))!.split(',').map(Number);
+    return Math.abs(center[axis] - blue[axis]);
+  };
+  await expect.poll(() => offset(0)).toBeLessThan(90);
+  await expect.poll(() => offset(1)).toBeLessThan(60);
   await expect(page.locator('#minimap')).toHaveAttribute('data-visible-enemies', '0');
   await page.screenshot({ path: 'test-results/bases-sorteadas.png' });
   expect(await open(21)).toEqual(first);
