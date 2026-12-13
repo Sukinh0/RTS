@@ -64,7 +64,12 @@ export class VisualFog {
   private readonly dirtyTerrain: Point[] = [];
   private readonly visible: Uint8Array;
   private positions: ReadonlyMap<string, VisualPoint> = new Map();
-  private lastVisionSignature = '';
+  // Numeric vision signature, compared in place: no per-frame string building.
+  private sigPrev: number[] = [];
+  private sigNext: number[] = [];
+  private lastEntities: readonly GameEntity[] | null = null;
+  private visibleCache: GameEntity[] | null = null;
+  private visibleCacheSource: readonly GameEntity[] | null = null;
   /** Lakes and mountains the units cannot enter, with the ground cells around them. */
   private blockedRegions: BlockedRegion[] = [];
   private regionsRevision = -1;
@@ -77,23 +82,28 @@ export class VisualFog {
 
   update(positions: ReadonlyMap<string, VisualPoint>, force = false): boolean {
     this.positions = positions;
+    this.visibleCache = null;
 
-    let sig = `${this.revealAll ? 1 : 0}|`;
-    for (const entity of this.entities.all()) {
+    const all = this.entities.all();
+    const sig = this.sigNext;
+    sig.length = 0;
+    sig.push(this.revealAll ? 1 : 0);
+    for (const entity of all) {
       if (entity.category === 'unit') {
         if (entity.team === this.team) {
           const pos = this.positions.get(entity.id) ?? entity;
-          sig += `u:${entity.id}:${Math.round(pos.x)},${Math.round(pos.y)}:${entity.vision}|`;
+          sig.push(Math.round(pos.x), Math.round(pos.y), entity.vision);
         }
       } else {
-        sig += `b:${entity.id}:${entity.hp}:${entity.underConstruction ? 0 : 1}|`;
+        sig.push(entity.hp, entity.underConstruction ? 0 : 1);
       }
     }
-
-    if (!force && sig === this.lastVisionSignature) {
-      return false;
-    }
-    this.lastVisionSignature = sig;
+    let same = !force && all === this.lastEntities && sig.length === this.sigPrev.length;
+    if (same) for (let i = 0; i < sig.length; i++) if (sig[i] !== this.sigPrev[i]) { same = false; break; }
+    if (same) return false;
+    this.sigNext = this.sigPrev;
+    this.sigPrev = sig;
+    this.lastEntities = all;
 
     this.visible.fill(0);
     const buildingsByCell = new Map<number, BuildingEntity>();
@@ -122,9 +132,9 @@ export class VisualFog {
           changed = true;
         }
         if (!next) continue;
-        const cell = this.map.cellAt(x, y)!;
-        if (this.terrain[index] !== cell.terrain) {
-          this.terrain[index] = cell.terrain;
+        const terrain = this.map.terrainAtIndex(index);
+        if (this.terrain[index] !== terrain) {
+          this.terrain[index] = terrain;
           this.dirtyTerrain.push([x, y]);
         }
         const building = buildingsByCell.get(index);
@@ -207,7 +217,11 @@ export class VisualFog {
   }
 
   visibleEntities(): GameEntity[] {
-    return this.entities.all().filter((entity) => this.isEntityVisible(entity));
+    // Memoized per frame: update() invalidates it, and a changed roster does too.
+    const all = this.entities.all();
+    if (this.visibleCache && this.visibleCacheSource === all) return this.visibleCache;
+    this.visibleCacheSource = all;
+    return this.visibleCache = all.filter((entity) => this.isEntityVisible(entity));
   }
 
   isEntityVisible(entity: GameEntity): boolean {

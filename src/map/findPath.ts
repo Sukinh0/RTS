@@ -1,57 +1,71 @@
 import { MapGrid, type Point } from './MapGrid';
 
-interface Node {
-  index: number;
-  g: number;
-  f: number;
-  order: number;
-}
-
+/** Binary min-heap over parallel typed arrays: no per-node allocation, same ordering
+ * as before (lower f, then higher g, then lower insertion order). */
 class MinHeap {
-  private readonly items: Node[] = [];
+  private capacity = 1024;
+  private idx = new Int32Array(this.capacity);
+  private gs = new Float64Array(this.capacity);
+  private fs = new Float64Array(this.capacity);
+  private ords = new Int32Array(this.capacity);
+  private count = 0;
+  /** Fields of the node returned by the last pop(). */
+  popIndex = 0;
+  popG = 0;
 
-  get size(): number { return this.items.length; }
-  clear(): void { this.items.length = 0; }
+  get size(): number { return this.count; }
+  clear(): void { this.count = 0; }
 
-  push(node: Node): void {
-    this.items.push(node);
-    let child = this.items.length - 1;
-    while (child > 0) {
-      const parent = Math.floor((child - 1) / 2);
-      if (!this.less(this.items[child], this.items[parent])) break;
-      [this.items[child], this.items[parent]] = [this.items[parent], this.items[child]];
-      child = parent;
-    }
+  private grow(): void {
+    this.capacity *= 2;
+    const i = new Int32Array(this.capacity); i.set(this.idx); this.idx = i;
+    const g = new Float64Array(this.capacity); g.set(this.gs); this.gs = g;
+    const f = new Float64Array(this.capacity); f.set(this.fs); this.fs = f;
+    const o = new Int32Array(this.capacity); o.set(this.ords); this.ords = o;
   }
 
-  pop(): Node | undefined {
-    const first = this.items[0];
-    const last = this.items.pop();
-    if (!first || !last || this.items.length === 0) return first;
-    this.items[0] = last;
+  private before(fa: number, ga: number, oa: number, fb: number, gb: number, ob: number): boolean {
+    return fa < fb || (fa === fb && (ga > gb || (ga === gb && oa < ob)));
+  }
+
+  push(index: number, g: number, f: number, order: number): void {
+    if (this.count === this.capacity) this.grow();
+    const { idx, gs, fs, ords } = this;
+    let child = this.count++;
+    while (child > 0) {
+      const parent = (child - 1) >> 1;
+      if (!this.before(f, g, order, fs[parent], gs[parent], ords[parent])) break;
+      idx[child] = idx[parent]; gs[child] = gs[parent]; fs[child] = fs[parent]; ords[child] = ords[parent];
+      child = parent;
+    }
+    idx[child] = index; gs[child] = g; fs[child] = f; ords[child] = order;
+  }
+
+  /** Removes the best node into popIndex/popG. Caller must check size first. */
+  pop(): void {
+    const { idx, gs, fs, ords } = this;
+    this.popIndex = idx[0];
+    this.popG = gs[0];
+    const n = --this.count;
+    if (n === 0) return;
+    const li = idx[n], lg = gs[n], lf = fs[n], lo = ords[n];
     let parent = 0;
     while (true) {
       const left = parent * 2 + 1;
+      if (left >= n) break;
       const right = left + 1;
-      let smallest = parent;
-      if (left < this.items.length && this.less(this.items[left], this.items[smallest])) smallest = left;
-      if (right < this.items.length && this.less(this.items[right], this.items[smallest])) smallest = right;
-      if (smallest === parent) break;
-      [this.items[parent], this.items[smallest]] = [this.items[smallest], this.items[parent]];
-      parent = smallest;
+      let best = left;
+      if (right < n && this.before(fs[right], gs[right], ords[right], fs[left], gs[left], ords[left])) best = right;
+      if (!this.before(fs[best], gs[best], ords[best], lf, lg, lo)) break;
+      idx[parent] = idx[best]; gs[parent] = gs[best]; fs[parent] = fs[best]; ords[parent] = ords[best];
+      parent = best;
     }
-    return first;
-  }
-
-  private less(a: Node, b: Node): boolean {
-    return a.f < b.f || (a.f === b.f && (a.g > b.g || (a.g === b.g && a.order < b.order)));
+    idx[parent] = li; gs[parent] = lg; fs[parent] = lf; ords[parent] = lo;
   }
 }
 
-const DIRECTIONS: readonly Point[] = [
-  [0, -1], [1, 0], [0, 1], [-1, 0],
-  [1, -1], [1, 1], [-1, 1], [-1, -1],
-];
+const DIR_X = new Int8Array([0, 1, 0, -1, 1, 1, -1, -1]);
+const DIR_Y = new Int8Array([-1, 0, 1, 0, -1, 1, 1, -1]);
 
 function heuristic(x: number, y: number, goalX: number, goalY: number): number {
   const dx = Math.abs(goalX - x);
@@ -106,20 +120,22 @@ export function terrainHeuristic(map: MapGrid, goal: Point): (x: number, y: numb
     const root = goal[1] * map.width + goal[0];
     distances[root] = 0;
     let order = 0;
-    heap.push({ index: root, g: 0, f: 0, order: order++ });
+    heap.push(root, 0, 0, order++);
     while (heap.size) {
-      const node = heap.pop()!;
-      if (node.g !== distances[node.index]) continue;
-      const x = node.index % map.width, y = Math.floor(node.index / map.width);
-      for (const [dx, dy] of DIRECTIONS) {
+      heap.pop();
+      const nodeIndex = heap.popIndex, nodeG = heap.popG;
+      if (nodeG !== distances[nodeIndex]) continue;
+      const x = nodeIndex % map.width, y = Math.floor(nodeIndex / map.width);
+      for (let d = 0; d < 8; d++) {
+        const dx = DIR_X[d], dy = DIR_Y[d];
         const nx = x + dx, ny = y + dy;
         if (!map.isPassable(nx, ny)) continue;
         if (dx && dy && (!map.isPassable(x + dx, y) || !map.isPassable(x, y + dy))) continue;
         const index = ny * map.width + nx;
-        const cost = node.g + (dx && dy ? 14 : 10);
+        const cost = nodeG + (dx && dy ? 14 : 10);
         if (cost >= distances[index]) continue;
         distances[index] = cost;
-        heap.push({ index, g: cost, f: cost, order: order++ });
+        heap.push(index, cost, cost, order++);
       }
     }
     if (cache.fields.size === 8) cache.fields.delete(cache.fields.keys().next().value!);
@@ -180,39 +196,41 @@ function search(map: MapGrid, start: Point, goal: Point, canEnter: (x: number, y
   previous[startIndex] = -1;
   seen[startIndex] = generation;
   let order = 0;
-  heap.push({ index: startIndex, g: 0, f: heuristic(startX, startY, goalX, goalY), order: order++ });
+  heap.push(startIndex, 0, heuristic(startX, startY, goalX, goalY), order++);
 
   const maxExpansions = 25000;
   let expansions = 0;
 
   while (heap.size > 0) {
     if (++expansions > maxExpansions) break;
-    const node = heap.pop()!;
-    if (closed[node.index] === generation || node.g !== scores[node.index]) continue;
-    if (node.index === goalIndex) {
+    heap.pop();
+    const nodeIndex = heap.popIndex, nodeG = heap.popG;
+    if (closed[nodeIndex] === generation || nodeG !== scores[nodeIndex]) continue;
+    if (nodeIndex === goalIndex) {
       const path: Point[] = [];
       for (let index = goalIndex; index !== -1; index = previous[index]) {
         path.push([index % width, Math.floor(index / width)]);
       }
       return path.reverse();
     }
-    closed[node.index] = generation;
-    const x = node.index % width;
-    const y = Math.floor(node.index / width);
-    for (const [forwardX, dy] of DIRECTIONS) {
-      const dx = forwardX * horizontal;
+    closed[nodeIndex] = generation;
+    const x = nodeIndex % width;
+    const y = (nodeIndex / width) | 0;
+    for (let d = 0; d < 8; d++) {
+      const dx = DIR_X[d] * horizontal;
+      const dy = DIR_Y[d];
       const nextX = x + dx;
       const nextY = y + dy;
       if (!map.contains(nextX, nextY) || !canEnter(nextX, nextY)) continue;
       if (dx !== 0 && dy !== 0 && (!canEnter(x + dx, y) || !canEnter(x, y + dy))) continue;
       const nextIndex = nextY * width + nextX;
       if (closed[nextIndex] === generation) continue;
-      const g = node.g + (dx !== 0 && dy !== 0 ? 14 : 10);
+      const g = nodeG + (dx !== 0 && dy !== 0 ? 14 : 10);
       if (seen[nextIndex] === generation && g >= scores[nextIndex]) continue;
       seen[nextIndex] = generation;
       scores[nextIndex] = g;
-      previous[nextIndex] = node.index;
-      heap.push({ index: nextIndex, g, f: g + (estimate ? estimate(nextX, nextY) : heuristic(nextX, nextY, goalX, goalY)), order: order++ });
+      previous[nextIndex] = nodeIndex;
+      heap.push(nextIndex, g, g + (estimate ? estimate(nextX, nextY) : heuristic(nextX, nextY, goalX, goalY)), order++);
     }
   }
   return null;

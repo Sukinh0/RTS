@@ -40,7 +40,12 @@ function fixture(count, scenario) {
     const j = Math.floor(i/2);
     const x = (team === 'blue' ? 30 : scenario === 'combat' ? 31 : 140) + (j%10)*2;
     const y = 30 + Math.floor(j/10)*2;
-    units.push(sim.entities.spawnUnit(team, i%3 === 0 ? 'archer' : 'soldier', x, y));
+    // The map layout is generated per match, so take the nearest free passable cell.
+    let spot = null;
+    for (let r = 0; r < 40 && !spot; r++) for (let dy = -r; dy <= r && !spot; dy++) for (let dx = -r; dx <= r; dx++) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) === r && sim.entities.isFreeForUnit(x+dx, y+dy, '')) { spot = [x+dx, y+dy]; break; }
+    }
+    units.push(sim.entities.spawnUnit(team, i%3 === 0 ? 'archer' : 'soldier', spot[0], spot[1]));
   }
   if (scenario === 'bottleneck') {
     for (let y=0;y<sim.map.height;y++) if (y !== 100 && y !== 101) sim.map.setTerrain(80,y,'mountain');
