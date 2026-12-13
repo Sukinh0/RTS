@@ -25,7 +25,7 @@ import { MarchEngagementSystem, findBlockingEnemyStructure } from '../systems/Ma
 import { FormationController } from '../formations/FormationController';
 import { DEFAULT_STRATEGY, type AIStrategy } from '../ai/AIStrategy';
 import { AIController, type TeamController } from '../ai/AIController';
-import { FabioController, type FabioTuning } from '../ai/FabioController';
+import { FabioController, type CompositionFloors, type FabioTuning } from '../ai/FabioController';
 import type { Team } from '../../map/MapGrid';
 import { applyRaceToUnit, RACE_CONFIG, buildingCost, buildingSight, economyMultiplier, raceOf, unitCost, uniqueUnitOf, type Race, type TeamRaces } from '../races/races';
 import { MatchStats, type MatchStatsSnapshot } from './MatchStats';
@@ -280,11 +280,11 @@ export class Simulation extends SeededMatch {
   /** The scripted opponent that plays like Fabio. */
   enableFabio(
     team: Team = 'red',
-    { tuning, intervalTicks, startDelayTicks, platoons }:
-    { tuning?: Readonly<FabioTuning>; intervalTicks?: number; startDelayTicks?: number; platoons?: boolean } = {},
+    { tuning, intervalTicks, startDelayTicks, platoons, floors }:
+    { tuning?: Readonly<FabioTuning>; intervalTicks?: number; startDelayTicks?: number; platoons?: boolean; floors?: CompositionFloors } = {},
   ): FabioController {
     if (platoons) this.platoons.useFor(team);
-    const controller = new FabioController(this, team, tuning, intervalTicks, startDelayTicks);
+    const controller = new FabioController(this, team, tuning, intervalTicks, startDelayTicks, floors);
     this.aiControllers.set(team, controller);
     if (this.diagnostics.enabled) this.diagnostics.watch(controller, 'update', 'ai');
     return controller;

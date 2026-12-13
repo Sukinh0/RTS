@@ -13,6 +13,8 @@ export interface TelemetryRow {
   winner: string | null; seconds: number; quality: number;
   mapKind: MapKind; waterRatio: number; narrowest: number; villages: number; baseDistance: number;
   collected: number; workersLost: number; troopsLost: number; buildingsLost: number;
+  /** Troops of the challenger that appeared in the match, by kind. */
+  made: Record<string, number>;
 }
 export type TelemetrySink = (rows: TelemetryRow[]) => void;
 
@@ -40,7 +42,7 @@ export function recordMatches(
       winner: outcome.result === 'win' ? job.labels.challenger : outcome.result === 'loss' ? job.labels.opponent : null,
       seconds: outcome.seconds, quality: outcome.quality, mapKind: t.map.kind, waterRatio: t.map.waterRatio,
       narrowest: t.map.narrowest, villages: t.map.villages, baseDistance: t.map.baseDistance,
-      collected: t.collected, workersLost: t.workersLost, troopsLost: t.troopsLost, buildingsLost: t.buildingsLost,
+      collected: t.collected, workersLost: t.workersLost, troopsLost: t.troopsLost, buildingsLost: t.buildingsLost, made: t.made,
     });
   });
   return rows;
