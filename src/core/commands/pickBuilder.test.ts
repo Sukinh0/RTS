@@ -34,6 +34,15 @@ describe('picking who builds from the village centre', () => {
     expect(pickBuilder(s, 'blue', 'tower', [112, 70])?.id).toBe(busy.id);
   });
 
+  it('prefers a unit that can act now over a closer one still on cooldown', () => {
+    const s = ground();
+    const tired = spawn(s, 'builder', 110);
+    tired.cooldownUntilTick = s.clock.ticks + 50;
+    const ready = spawn(s, 'builder', 95);
+    expect(pickBuilder(s, 'blue', 'tower', [112, 70])?.id).toBe(ready.id);
+    expect(pickBuilder(s, 'blue', 'tower', [112, 70])?.id).not.toBe(tired.id);
+  });
+
   it('never picks a worker for a tower or barricade, but does for a house', () => {
     const s = ground();
     const worker = spawn(s, 'worker', 110);

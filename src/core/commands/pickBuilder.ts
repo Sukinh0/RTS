@@ -13,7 +13,8 @@ export function canBuildKind(unit: UnitEntity, kind: BuildableKind): boolean {
 
 /**
  * The unit that should raise a building ordered from the village centre: the closest one that is
- * free, or else the closest one that is only walking or gathering. A unit already building is left
+ * free, or else the closest one that is only walking or gathering. A unit that has just acted and
+ * would refuse the order (cooldown) comes last. A unit already building is left
  * alone, so a new order never pulls a builder off a site. Returns null when nobody can do the job.
  */
 export function pickBuilder(
@@ -26,5 +27,9 @@ export function pickBuilder(
   const idle = (unit: UnitEntity) => simulation.economy.taskFor(unit.id) === null && !unit.moveTarget;
   const closest = (list: UnitEntity[]) => list.reduce<UnitEntity | null>(
     (best, unit) => (best === null || distance(unit) < distance(best) ? unit : best), null);
-  return closest(candidates.filter(idle)) ?? closest(candidates);
+  const ready = (unit: UnitEntity) => simulation.clock.ticks >= unit.cooldownUntilTick;
+  return closest(candidates.filter((unit) => idle(unit) && ready(unit)))
+    ?? closest(candidates.filter(ready))
+    ?? closest(candidates.filter(idle))
+    ?? closest(candidates);
 }
