@@ -1,0 +1,65 @@
+import { expect, test, type Page } from '@playwright/test';
+import type { Simulation } from '../../src/core/game/Simulation';
+
+const ticks = (page: Page) => page.evaluate(() => (window as Window & { __simulation?: Simulation }).__simulation!.clock.ticks);
+
+async function screenCell(page: Page, x: number, y: number): Promise<{ x: number; y: number }> {
+  const root = page.locator('#game');
+  const canvas = root.locator('canvas');
+  await expect(root).toHaveAttribute('data-zoom', /\d/);
+  const box = await canvas.boundingBox();
+  if (!box) throw new Error('Canvas is not visible');
+  // Phaser camera.scrollX/Y do not equal the world coordinates at the screen
+  // top-left when zoomed. Ask Phaser for the world point under canvas center,
+  // then map the target using zoom and canvas dimensions. No evaluate() needed.
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(root).toHaveAttribute('data-pointer-world', /,/);
+  const [worldX, worldY] = (await root.getAttribute('data-pointer-world'))!.split(',').map(Number);
+  const zoom = Number(await root.getAttribute('data-zoom'));
+  const backingWidth = Number(await canvas.getAttribute('width'));
+  const backingHeight = Number(await canvas.getAttribute('height'));
+  if (!zoom || !backingWidth || !backingHeight) throw new Error('Invalid Phaser canvas geometry');
+  return {
+    x: box.x + box.width / 2 + ((x + 0.5) * 12 - worldX) * zoom * box.width / backingWidth,
+    y: box.y + box.height / 2 + ((y + 0.5) * 12 - worldY) * zoom * box.height / backingHeight,
+  };
+}
+
+test('two tabs play one match and an order given in one moves the unit in the other', async ({ context }) => {
+  const errors: string[] = [];
+  const [blue, red] = [await context.newPage(), await context.newPage()];
+  for (const page of [blue, red]) page.on('pageerror', (error) => errors.push(error.message));
+  await blue.goto('/?sala=teste&mapa=fixo&raca=raffitz');
+  await expect(blue.locator('#versus-status')).toContainText('Esperando o outro jogador');
+  await red.goto('/?sala=teste&mapa=fixo&lado=vermelho&raca=tengui');
+
+  // The tab behind keeps playing too.
+  await expect.poll(() => ticks(blue), { timeout: 15_000 }).toBeGreaterThan(60);
+  await expect.poll(() => ticks(red), { timeout: 15_000 }).toBeGreaterThan(60);
+
+  // Red selects its worker and sends it away with the mouse; blue's copy of the match gets the order.
+  await red.bringToFront();
+  const worker = (page: Page) => page.evaluate(() => {
+    const unit = (window as Window & { __simulation?: Simulation }).__simulation!.entities.get('red-worker-1')!;
+    return { x: unit.x, y: unit.y };
+  });
+  const start = await worker(red);
+  const at = await screenCell(red, start.x, start.y);
+  await red.mouse.click(at.x, at.y);
+  await expect(red.locator('#game')).toHaveAttribute('data-selected-ids', 'red-worker-1');
+  const goal = await screenCell(red, start.x - 6, start.y);
+  await red.mouse.click(goal.x, goal.y, { button: 'right' });
+  await expect.poll(async () => (await worker(blue)).x, { timeout: 15_000 }).toBeLessThan(start.x);
+
+  for (const page of [blue, red]) {
+    await expect(page.locator('#versus-status')).toBeHidden();
+    await expect(page.locator('#btn-pause')).toBeHidden();
+  }
+  // Hashes are compared every second: still in step after a few of them.
+  const from = await ticks(blue);
+  await expect.poll(() => ticks(blue), { timeout: 20_000 }).toBeGreaterThan(from + 150);
+  await expect(blue.locator('#versus-status')).toBeHidden();
+  const races = await blue.evaluate(() => (window as Window & { __simulation?: Simulation }).__simulation!.races);
+  expect(races).toEqual({ blue: 'raffitz', red: 'tengui' });
+  expect(errors).toEqual([]);
+});

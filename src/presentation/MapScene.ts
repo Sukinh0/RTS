@@ -4,7 +4,9 @@ import { mapLayout } from '../config/map';
 import { BALANCE } from '../config/balance';
 import { Simulation } from '../core/game/Simulation';
 import { otherSide, SIDE_NAMES, wantedSide } from './playerSide';
-import { applyOrder, type GroupOrder, type GroupResult } from '../core/commands/PlayerOrder';
+import { applyOrder, type FirstAcceptedOrder, type GroupOrder, type GroupResult, type PlayerOrder } from '../core/commands/PlayerOrder';
+import { Room } from '../core/net/room';
+import { ROOM_TEXT, roomSeed, steadyTimer, tabChannel, wantedRoom } from './versus';
 import { resolvePlayerDestination, type PlayerDestination } from '../core/commands/landNear';
 import { canBuildKind, pickBuilder } from '../core/commands/pickBuilder';
 import { canJoinPlatoon, PLATOON } from '../core/systems/PlatoonSystem';
@@ -253,7 +255,8 @@ function chooseMapLayout(search: string): number {
   mapLayout.mode = (asked ?? fallback) === 'fixo' ? 'fixed' : 'random';
   // ?agua=3C opens one water version for playtests; without it the seed draws one.
   mapLayout.water = new URLSearchParams(search).get('agua') ?? undefined;
-  return resolveMatchSeed(search);
+  const room = wantedRoom(search);
+  return resolveMatchSeed(search, room ? () => roomSeed(room) / 1_000_000 : undefined);
 }
 
 export class MapScene extends Phaser.Scene {
@@ -263,6 +266,9 @@ export class MapScene extends Phaser.Scene {
   private readonly side: Team = wantedSide(window.location.search);
   private readonly foe: Team = otherSide(this.side);
   private readonly sideWord = SIDE_NAMES[this.side].one;
+  /** The code of a two-player room; null plays against the computer. */
+  private readonly roomCode = wantedRoom(window.location.search);
+  private room: Room | null = null;
   private readonly trainedAI = wantsTrainedAI(window.location.search);
   private readonly fabio = wantsFabio(window.location.search);
   private readonly trainedFabio = wantsTrainedFabio(window.location.search);
@@ -270,7 +276,7 @@ export class MapScene extends Phaser.Scene {
   private readonly simulation = (() => {
     const simulation = new Simulation(chooseMapLayout(window.location.search));
     // The default opponent; the others are set up later.
-    if (!this.trainedAI && !this.fabio && !this.trainedFabio && !this.leagueProfile
+    if (!this.roomCode && !this.trainedAI && !this.fabio && !this.trainedFabio && !this.leagueProfile
       && !new URLSearchParams(window.location.search).has('noai')) simulation.enableAI(this.foe);
     return simulation;
   })();
@@ -369,10 +375,15 @@ export class MapScene extends Phaser.Scene {
   }
 
   /** The one door every player order goes through: multiplayer will send it from here. */
-  private send(order: GameCommand): CommandResult;
+  private send(order: GameCommand | FirstAcceptedOrder): CommandResult;
   private send(order: GroupOrder): GroupResult[];
-  private send(order: GameCommand | GroupOrder): CommandResult | GroupResult[] {
-    return applyOrder(this.simulation, order);
+  private send(order: PlayerOrder): CommandResult | GroupResult[] {
+    if (!this.room) return applyOrder(this.simulation, order);
+    // Queued to run on both machines; a refusal is reported when it runs.
+    this.room.queue(order);
+    return 'unitIds' in order
+      ? order.unitIds.map((unitId) => ({ unitId, result: { accepted: true } }))
+      : { accepted: true };
   }
 
   private pickAt(worldX: number, worldY: number, accepts: (entity: GameEntity) => boolean): GameEntity | undefined {
@@ -444,12 +455,14 @@ export class MapScene extends Phaser.Scene {
       // The game hides still units in forests; training and headless matches keep the old rules.
       this.simulation.forestCover.enabled = true;
       this.simulation.platoons.enabled = true;
-      this.simulation.platoons.teams = new Set([this.side]);
+      // In a room both players command platoons; the computer does not.
+      this.simulation.platoons.teams = new Set(this.room ? ['blue', 'red'] : [this.side]);
       this.visualFog.setSightRule((building, radius) => buildingSight(raceOf(this.simulation.races, building.team), radius));
       this.simulation.gameSpeed = 1;
       document.querySelector('#game')?.setAttribute('data-player-race', race ?? 'none');
       const label = document.querySelector('#team-race');
       if (label) label.textContent = race ? RACE_NAMES[race] : '';
+      this.room?.ready(race);
     };
     if (!shouldAskRace(window.location.search, navigator.webdriver)) {
       pick(wantedRace(window.location.search) ?? null);
@@ -463,6 +476,53 @@ export class MapScene extends Phaser.Scene {
     };
     showMenu();
     this.events.once('shutdown', () => close());
+  }
+
+  /** Joins the room: from here on the match only advances together with the other player's. */
+  private openRoom(code: string): void {
+    const room = new Room(this.simulation, {
+      channel: tabChannel(code),
+      side: this.side,
+      map: `${this.simulation.seed}:${mapLayout.mode}:${mapLayout.water ?? ''}`,
+      onStart: (race) => {
+        this.simulation.setRace(this.foe, race);
+        registerRaceVariants(this, race);
+      },
+      onApplied: (order, result) => this.reportRefusal(order, result),
+    });
+    this.room = room;
+    const badge = document.createElement('div');
+    badge.id = 'versus-status';
+    badge.setAttribute('role', 'status');
+    badge.style.cssText = 'position:fixed;left:50%;top:70px;transform:translateX(-50%);z-index:50;pointer-events:none;'
+      + 'padding:4px 12px;border-radius:4px;background:#000c;color:#fff;font:13px sans-serif';
+    document.body.append(badge);
+    const stop = steadyTimer(() => {
+      const now = performance.now();
+      room.pump(now);
+      const status = room.status(now);
+      badge.dataset.status = status;
+      badge.textContent = ROOM_TEXT[status];
+      badge.hidden = status === 'playing' || Boolean(this.simulation.result);
+    });
+    // Neither side can stop the other's clock, and test tools would break the match.
+    document.querySelector('#btn-pause')?.setAttribute('hidden', '');
+    document.querySelector('#btn-toggle-sandbox')?.setAttribute('hidden', '');
+    this.events.once('shutdown', () => {
+      stop();
+      room.close();
+      badge.remove();
+    });
+  }
+
+  /** In a room an order runs a moment after it is given, and only then is it known to be refused. */
+  private reportRefusal(order: PlayerOrder, result: CommandResult | GroupResult[]): void {
+    const results = Array.isArray(result) ? result : [{ unitId: 'unitId' in order ? order.unitId : '', result }];
+    this.noticeIfPlatoonBlocked(results);
+    const first = results[0]?.result;
+    if (order.type === 'release-formation' || !first || results.some((item) => item.result.accepted)) return;
+    const feedback = document.querySelector('#command-feedback');
+    if (feedback && !first.accepted) feedback.textContent = `Ordem recusada: ${rejection(first.reason)}.`;
   }
 
   private showOpponentBadge(text: string): void {
@@ -484,12 +544,16 @@ export class MapScene extends Phaser.Scene {
 
   create(): void {
     this.events.once('shutdown', () => this.domListeners.abort());
-    if (this.trainedAI) this.enableTrainedAI();
-    if (this.fabio) this.enableFabio();
-    if (this.trainedFabio) this.enableTrainedFabio();
-    if (this.leagueProfile) this.enableLeagueOpponent(this.leagueProfile);
+    if (this.roomCode) {
+      this.openRoom(this.roomCode);
+    } else {
+      if (this.trainedAI) this.enableTrainedAI();
+      if (this.fabio) this.enableFabio();
+      if (this.trainedFabio) this.enableTrainedFabio();
+      if (this.leagueProfile) this.enableLeagueOpponent(this.leagueProfile);
+    }
     this.chooseRace();
-    if (__RTS_RECORD__) this.startRecording();
+    if (__RTS_RECORD__ && !this.roomCode) this.startRecording();
     if (new URLSearchParams(window.location.search).has('perf')) this.events.once('create', () => this.installDiagnostics());
     const worldWidth = this.map.width * CELL_SIZE;
     const worldHeight = this.map.height * CELL_SIZE;
@@ -1154,13 +1218,10 @@ export class MapScene extends Phaser.Scene {
             .sort((a, b) => Math.hypot(a.x - clickedEntity.x, a.y - clickedEntity.y)
               - Math.hypot(b.x - clickedEntity.x, b.y - clickedEntity.y));
           if (candidates.length > 0) {
-            let result: CommandResult = { accepted: false, reason: 'cooldown' };
-            for (const unit of candidates) {
-              result = this.send({
-                type: 'repair', team: this.side, builderId: unit.id, buildingId: clickedEntity.id,
-              });
-              if (result.accepted) break;
-            }
+            const result = this.send({
+              type: 'first-accepted', team: this.side,
+              orders: candidates.map((unit) => ({ type: 'repair', team: this.side, builderId: unit.id, buildingId: clickedEntity.id })),
+            });
             if (result.accepted) this.soundSystem.play('order');
             const feedback = document.querySelector('#command-feedback');
             if (feedback) feedback.textContent = result.accepted
@@ -1411,6 +1472,7 @@ export class MapScene extends Phaser.Scene {
   }
 
   private setupSandboxControls(): void {
+    if (this.roomCode) return;
     const isSandboxQuery = new URLSearchParams(window.location.search).has('sandbox')
       || new URLSearchParams(window.location.search).has('test')
       || window.location.port === '5174';
@@ -1734,7 +1796,7 @@ export class MapScene extends Phaser.Scene {
       if (this.lastPerformanceFrame) this.simulation.diagnostics.record('frameInterval', now - this.lastPerformanceFrame);
       this.lastPerformanceFrame = now;
     }
-    const ticks = this.simulation.advance(delta, 5);
+    const ticks = this.room ? this.room.takeTicks() : this.simulation.advance(delta, 5);
     if (ticks > 0) {
       const timer = document.querySelector('#match-timer');
       if (timer) timer.textContent = formatMatchTime(this.simulation.clock.ticks);
@@ -2241,6 +2303,15 @@ export class MapScene extends Phaser.Scene {
     const hypnotists = this.selection.selectedEntities
       .filter((e): e is UnitEntity => e.category === 'unit' && e.team === this.side && e.kind === 'hypnotist')
       .sort((a, b) => Math.hypot(a.x - target.x, a.y - target.y) - Math.hypot(b.x - target.x, b.y - target.y));
+    if (this.room && hypnotists.length > 0) {
+      // The outcome is only known when the order runs: offer it to every hypnotist, nearest first.
+      this.send({
+        type: 'first-accepted', team: this.side,
+        orders: hypnotists.map((unit) => ({ type: 'hypnotize', team: this.side, unitId: unit.id, targetId: target.id })),
+      });
+      this.soundSystem.play('order');
+      return `Ordem de hipnose enviada contra ${LABELS[target.kind]}.`;
+    }
     let failure: string | null = null;
     for (const hypnotist of hypnotists) {
       const result = this.send({ type: 'hypnotize', team: this.side, unitId: hypnotist.id, targetId: target.id });
@@ -4435,6 +4506,7 @@ export class MapScene extends Phaser.Scene {
 
   pauseGame(): void {
     if (this.pauseClose || this.simulation.result || document.querySelector('#main-menu, #race-picker')) return;
+    if (this.room) return;
     const { paused, restore } = pausedSpeed(this.simulation.gameSpeed);
     this.speedBeforePause = restore;
     this.simulation.gameSpeed = paused;

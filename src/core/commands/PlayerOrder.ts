@@ -30,20 +30,36 @@ export interface ReleaseFormationOrder {
   unitIds: string[];
 }
 
+/** Tries the commands one by one until one is accepted: "whoever of these can, does it". */
+export interface FirstAcceptedOrder {
+  type: 'first-accepted';
+  team: Team;
+  orders: GameCommand[];
+}
+
 export type GroupOrder = GroupMoveOrder | GroupAttackOrder | ReleaseFormationOrder;
 
 /**
  * Everything a player can ask of the match, as plain data: what a multiplayer game sends over
  * the wire and what a replay is made of.
  */
-export type PlayerOrder = GameCommand | GroupOrder;
+export type PlayerOrder = GameCommand | GroupOrder | FirstAcceptedOrder;
 
 export type GroupResult = GroupMoveResult | GroupAttackResult;
 
-export function applyOrder(simulation: Simulation, order: GameCommand): CommandResult;
+export function applyOrder(simulation: Simulation, order: GameCommand | FirstAcceptedOrder): CommandResult;
 export function applyOrder(simulation: Simulation, order: GroupOrder): GroupResult[];
 export function applyOrder(simulation: Simulation, order: PlayerOrder): CommandResult | GroupResult[];
 export function applyOrder(simulation: Simulation, order: PlayerOrder): CommandResult | GroupResult[] {
+  if (order.type === 'first-accepted') {
+    let result: CommandResult = { accepted: false, reason: 'cooldown' };
+    for (const command of order.orders) {
+      if (command.team !== order.team) continue;
+      result = simulation.issueCommand(command);
+      if (result.accepted) break;
+    }
+    return result;
+  }
   if (order.type !== 'group-move' && order.type !== 'group-attack' && order.type !== 'release-formation') {
     return simulation.issueCommand(order);
   }
