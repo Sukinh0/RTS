@@ -172,4 +172,32 @@ describe('Fabio opponent', () => {
     expect(biggest).toBeGreaterThanOrEqual(6);
     expect(rejected.filter((reason) => reason.endsWith('platoon-too-small'))).toEqual([]);
   }, 120_000);
+
+  it('keeps the floor of every troop it is given, and none when it has none', () => {
+    const made = (floors: Record<string, number>) => {
+      const simulation = new Simulation(100);
+      simulation.enableFabio('blue', { floors });
+      simulation.enableAI('red', DEFAULT_STRATEGY);
+      simulation.teams.blue.coins += 4000;
+      simulation.teams.blue.wood += 2000;
+      const seen = new Map<string, string>();
+      for (let second = 0; second < 700 && !simulation.result; second += 1) {
+        simulation.advance(1000);
+        simulation.movement.drainEvents();
+        simulation.movement.drainFailures();
+        simulation.map.drainDirtyCells();
+        simulation.combat.drainEvents();
+        for (const entity of simulation.entities.all()) {
+          if (entity.team === 'blue' && entity.category === 'unit') seen.set(entity.id, entity.kind);
+        }
+      }
+      const count = (kind: string) => [...seen.values()].filter((k) => k === kind).length;
+      return { shield: count('shieldbearer'), archer: count('archer'), knight: count('knight') };
+    };
+    const withFloors = made({ shieldbearer: 3, archer: 4, knight: 2 });
+    expect(withFloors.shield).toBeGreaterThanOrEqual(3);
+    expect(withFloors.archer).toBeGreaterThanOrEqual(4);
+    expect(withFloors.knight).toBeGreaterThanOrEqual(2);
+    expect(made({}).knight).toBe(0);
+  }, 120_000);
 });

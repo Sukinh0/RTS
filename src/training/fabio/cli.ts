@@ -3,7 +3,8 @@ import { availableParallelism } from 'node:os';
 import { join, resolve } from 'node:path';
 import { BALANCE } from '../../config/balance';
 import { createPool, save, saveOptional } from '../train';
-import { FABIO_ORIGINAL, type FabioTuning } from '../../core/ai/FabioController';
+import { FABIO_ORIGINAL, type CompositionFloors, type FabioTuning } from '../../core/ai/FabioController';
+import type { UnitKind } from '../../core/entities/EntityStore';
 import { createFabioState, runFabioGeneration, type FabioConfig, type FabioState } from './evolution';
 import { FABIO_GENES } from './genome';
 import type { FabioJob, FabioOutcome } from './match';
@@ -11,6 +12,24 @@ import type { TelemetryRow } from './telemetry';
 import { renderFabioReport } from './report';
 
 interface SavedTraining { balanceVersion: string; genes: string[]; config: FabioConfig; state: FabioState }
+
+const FLOOR_NAMES: Record<string, UnitKind> = {
+  escudeiro: 'shieldbearer', arqueiro: 'archer', cavaleiro: 'knight', batedor: 'scout', soldado: 'soldier',
+};
+
+/** `escudeiro:3,arqueiro:4,cavaleiro:2` becomes the minimums every Fabio keeps; empty or `nao` means none. */
+export function parseFloors(text: string | undefined): CompositionFloors {
+  const floors: CompositionFloors = {};
+  if (!text || text === 'nao') return floors;
+  for (const part of text.split(',')) {
+    const [name, count] = part.split(':');
+    const kind = FLOOR_NAMES[name.trim().toLowerCase()];
+    const n = Number(count);
+    if (!kind || !Number.isInteger(n) || n < 0 || n > 12) throw new RangeError(`--piso não entendido: ${part}`);
+    floors[kind] = n;
+  }
+  return floors;
+}
 
 /**
  * Reads where a training starts from: a `liga.json` (the current leader of the league)
@@ -31,7 +50,7 @@ export async function readStart(path: string): Promise<{ tuning: FabioTuning; la
  */
 export async function runFabioCli(args: string[], workerScript: string, name = 'Fabio'): Promise<void> {
   const options = new Map(args.map((arg) => {
-    const match = /^--(hours|generations|out|workers|population|seeds|promotion-seeds|benchmark-seeds|max-seconds|seed|game-copy|inicio|red-weight|pelotoes)=(.+)$/.exec(arg);
+    const match = /^--(hours|generations|out|workers|population|seeds|promotion-seeds|benchmark-seeds|max-seconds|seed|game-copy|inicio|red-weight|pelotoes|piso)=(.+)$/.exec(arg);
     if (!match) throw new Error(`Unknown argument: ${arg}`);
     return [match[1], match[2]];
   }));
@@ -72,6 +91,7 @@ export async function runFabioCli(args: string[], workerScript: string, name = '
         maxSeconds: Math.floor(positive('max-seconds', 1500)),
         redWeight,
         platoons: options.get('pelotoes') === 'sim',
+        floors: parseFloors(options.get('piso')),
       },
       state: createFabioState(Math.floor(Number(options.get('seed') ?? Date.now() % 4_294_967_296)), start?.tuning),
     };
@@ -82,13 +102,18 @@ export async function runFabioCli(args: string[], workerScript: string, name = '
   const elapsed = () => (Date.now() - started) / 1000;
   let lastPrint = 0;
   const platoons = saved.config.platoons === true;
+  const floors = saved.config.floors ?? {};
+  const hasFloors = Object.values(floors).some((n) => (n ?? 0) > 0);
   const pool = createPool<FabioJob, FabioOutcome>(workerScript, workers, (done, total) => {
     if (done === total || Date.now() - lastPrint > 5000) {
       lastPrint = Date.now();
       process.stdout.write(`\r  partidas deste lote: ${done}/${total}   `);
     }
   });
-  const run = platoons ? (jobs: FabioJob[]) => pool.run(jobs.map((job) => ({ ...job, platoons: true }))) : pool.run;
+  const run = platoons || hasFloors
+    ? (jobs: FabioJob[]) => pool.run(jobs.map((job) => ({ ...job, platoons: platoons || undefined, floors: hasFloors ? floors : undefined })))
+    : pool.run;
+  if (hasFloors) console.log(`Piso de tropas em toda partida: ${Object.entries(floors).map(([kind, n]) => `${n} ${kind}`).join(', ')}.`);
   if (platoons) console.log('Regras novas: pelotões (grupo de 6 para sair da base) para os Fabios.');
   console.log(`${workers} partidas em paralelo. Tempo previsto: ${hours} h. Pode fechar quando quiser: o progresso é salvo a cada geração.`);
   console.log(`Relatório: ${join(out, 'relatorio.html')}\n`);

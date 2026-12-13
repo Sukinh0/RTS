@@ -2,7 +2,7 @@
  * Self-play for Fabio: cross-entropy evolution against the current champion,
  * the original Fabio and past champions. The original also is the fixed yardstick.
  */
-import { FABIO_ORIGINAL, type FabioTuning } from '../../core/ai/FabioController';
+import { FABIO_ORIGINAL, type CompositionFloors, type FabioTuning } from '../../core/ai/FabioController';
 import { SeededRng } from '../../core/game/SeededRng';
 import { BENCHMARK_SEED, curriculumSeeds } from './curriculum';
 import { decodeFabio, encodeFabio, FABIO_GENES } from './genome';
@@ -23,6 +23,8 @@ export interface FabioConfig {
   redWeight?: number;
   /** The matches use platoons (a group of six to leave the base), which the game has for the player. */
   platoons?: boolean;
+  /** Minimum troops the Fabios keep in every match, whatever the genes say (e.g. 3 shieldbearers). */
+  floors?: CompositionFloors;
 }
 
 export interface FabioTally {

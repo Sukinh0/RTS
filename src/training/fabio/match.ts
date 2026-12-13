@@ -1,5 +1,5 @@
 import { DEFAULT_STRATEGY } from '../../core/ai/AIStrategy';
-import type { FabioTuning } from '../../core/ai/FabioController';
+import type { CompositionFloors, FabioTuning } from '../../core/ai/FabioController';
 import { SeededRng } from '../../core/game/SeededRng';
 import { Simulation } from '../../core/game/Simulation';
 import type { Team } from '../../map/MapGrid';
@@ -16,6 +16,8 @@ export interface FabioJob {
   externalAI?: boolean;
   /** The Fabios play with platoons: a group of six or more to leave the base. The old AI never does. */
   platoons?: boolean;
+  /** Minimums of each troop the Fabios keep, whatever the genes say. */
+  floors?: CompositionFloors;
   /** Who is playing, for the league's records; not used by the match itself. */
   labels?: { challenger: string; opponent: string };
 }
@@ -29,6 +31,8 @@ export interface MatchTelemetry {
   workersLost: number;
   troopsLost: number;
   buildingsLost: number;
+  /** Troops the challenger had on the field at some point, by kind. */
+  made: Record<string, number>;
 }
 
 export interface FabioOutcome {
@@ -43,7 +47,7 @@ export interface FabioOutcome {
 }
 
 /** One headless match between two Fabios, seen from the challenger. */
-export function playFabioMatch({ challenger, opponent, seed, side, maxSeconds, externalAI, platoons }: FabioJob): FabioOutcome {
+export function playFabioMatch({ challenger, opponent, seed, side, maxSeconds, externalAI, platoons, floors }: FabioJob): FabioOutcome {
   const simulation = new Simulation(seed);
   const map = summarizeMap(simulation);
   // Small timing differences, tied to the colour, so seeds give different matches.
@@ -52,9 +56,11 @@ export function playFabioMatch({ challenger, opponent, seed, side, maxSeconds, e
     const startDelayTicks = Math.floor(timing.next() * 151);
     const intervalTicks = 24 + Math.floor(timing.next() * 13);
     if (externalAI && team !== side) simulation.enableAI(team, DEFAULT_STRATEGY);
-    else simulation.enableFabio(team, { tuning: team === side ? challenger : opponent, startDelayTicks, intervalTicks, platoons });
+    else simulation.enableFabio(team, { tuning: team === side ? challenger : opponent, startDelayTicks, intervalTicks, platoons, floors });
   }
   const standing = new Set<string>();
+  const madeIds = new Set<string>();
+  const made: Record<string, number> = {};
   const lost = { blue: 0, red: 0 };
   const teamOf = new Map<string, Team>();
   let seconds = 0;
@@ -66,6 +72,10 @@ export function playFabioMatch({ challenger, opponent, seed, side, maxSeconds, e
     simulation.combat.drainEvents();
     const alive = new Set<string>();
     for (const entity of simulation.entities.all()) {
+      if (entity.category === 'unit' && entity.team === side && !madeIds.has(entity.id)) {
+        madeIds.add(entity.id);
+        made[entity.kind] = (made[entity.kind] ?? 0) + 1;
+      }
       if (entity.category !== 'building' || entity.kind === 'barricade' || entity.team === 'neutral') continue;
       alive.add(entity.id);
       standing.add(entity.id);
@@ -114,6 +124,6 @@ export function playFabioMatch({ challenger, opponent, seed, side, maxSeconds, e
   const matchQuality = qualityOf(parts);
   return {
     result, side, seconds, quality: matchQuality, points: points(result, matchQuality), parts,
-    telemetry: { seed, map, collected: own.collected, workersLost: own.workersLost, troopsLost: own.troopsLost, buildingsLost: own.buildingsLost },
+    telemetry: { seed, map, collected: own.collected, workersLost: own.workersLost, troopsLost: own.troopsLost, buildingsLost: own.buildingsLost, made },
   };
 }

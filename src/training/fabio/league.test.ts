@@ -94,7 +94,7 @@ describe('profile league', () => {
   it('records the map of every labelled match, per kind and in the telemetry sink', async () => {
     const withMap = async (jobs: FabioJob[]) => (await workersWin(jobs)).map((o, i) => ({
       ...o, telemetry: {
-        seed: jobs[i].seed, collected: 10, workersLost: 1, troopsLost: 2, buildingsLost: 0,
+        seed: jobs[i].seed, collected: 10, workersLost: 1, troopsLost: 2, buildingsLost: 0, made: { soldier: 5 },
         map: { waterRatio: 0.3, mountainRatio: 0.05, narrowest: 0.5, villages: 4, baseDistance: 150, kind: 'agua' as const },
       },
     }));

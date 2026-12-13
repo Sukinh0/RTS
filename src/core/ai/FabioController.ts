@@ -43,6 +43,15 @@ export function habitsFor(seed: number, team: Team): FabioHabits {
 }
 
 /** What training may change. FABIO_ORIGINAL plays exactly as the questionnaire described. */
+/**
+ * Fixed minimums of a troop to keep, outside what the genes decide: so every troop gets played
+ * and the evolution learns to use them instead of dropping them. Counts the living and the queued.
+ */
+export type CompositionFloors = Partial<Record<UnitKind, number>>;
+
+/** The order the floors are filled in: the front line first, then the ranged, then the mobile. */
+const FLOOR_ORDER: UnitKind[] = ['shieldbearer', 'archer', 'knight'];
+
 export interface FabioTuning {
   /** Added to the army size and to the patience drawn from his habits. */
   attackArmyShift: number;
@@ -161,6 +170,7 @@ export class FabioController implements TeamController {
     readonly simulation: Simulation, readonly team: Team,
     readonly tuning: Readonly<FabioTuning> = FABIO_ORIGINAL,
     readonly decisionIntervalTicks = 30, private readonly startDelayTicks = 0,
+    readonly floors: Readonly<CompositionFloors> = {},
   ) {
     this.memory = new AIMemory(team);
     this.habits = habitsFor(simulation.seed, team);
@@ -501,6 +511,9 @@ export class FabioController implements TeamController {
     if (trained < opening.length) return opening[trained];
     if (this.towerWantsArcher(units, buildings)) return 'archer';
     const alive = (kind: UnitKind) => units.filter((u) => u.kind === kind).length + this.queued(buildings, kind);
+    for (const kind of FLOOR_ORDER) {
+      if (alive(kind) < (this.floors[kind] ?? 0)) return kind;
+    }
     // Towers and walls in sight: his own wall-and-tower fights were won with shieldbearers in front.
     const shields = Math.max(this.habits.shieldbearers + this.tuning.shieldShift,
       this.fortification.shieldsWanted(units.filter((u) => u.kind !== 'scout' && u.kind !== 'worker' && u.kind !== 'builder').length));

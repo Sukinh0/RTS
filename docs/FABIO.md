@@ -158,3 +158,9 @@ Gene novo `knightRatio` (0 a 1, passo 0,1; padrão 0). Depois da abertura, de te
 O sistema de pelotões (`docs/PELOTOES.md`) agora pode ser ligado só para o Fabio: `simulation.enableFabio(time, { platoons: true })` liga a regra para aquele lado e deixa a IA antiga de fora. As unidades dele formam pelotões sozinhas, e ele só manda para fora da base (ataque, reforço, tomar vila) quem está fora dela ou num pelotão de 6 ou mais, então nenhuma ordem dele é barrada pela trava. Sem pelotões nada muda.
 
 No treino: `--pelotoes=sim` (padrão no `--ia02`; `--pelotoes=nao` desliga). Medida rápida com o Fabio original em 6 sementes: contra a IA antiga 1/3/2 com e sem pelotões, e contra o Fabio 0/0/6 e 1/0/5. Ou seja, a trava quase não pesa, porque ele já esperava grupos de 5 ou mais. No jogo, a IA vermelha ainda **não** usa pelotões (só o jogador); isso fica para depois de treinada com a regra.
+
+### Piso de tropas
+
+Para que escudeiro, arqueiro e cavaleiro apareçam em toda partida e a evolução aprenda a usá-los (em vez de largá-los), o Fabio pode ter um **piso** fixo: depois da abertura ele mantém pelo menos N de cada (vivos mais na fila), na ordem escudeiro, arqueiro, cavaleiro. Os genes continuam decidindo o resto. `enableFabio(time, { floors: { shieldbearer: 3, archer: 4, knight: 2 } })`; no treino, `--piso=escudeiro:3,arqueiro:4,cavaleiro:2` (padrão no `--ia02`; `--piso=nao` desliga). Vale para os dois lados da partida. A telemetria ganhou `made`: quantas tropas de cada tipo o treinado fez em cada partida.
+
+Teste curto (4 candidatas, partidas de 900 s): em média por partida 10 soldados, 4 escudeiros, 8 arqueiros e 3 cavaleiros. Com o piso o ataque pode demorar mais; é preciso ver nos empates das próximas rodadas. `TREINAR_IA04.bat` roda o treino com piso, partindo da campeã de `resultados-ia-03`, em `resultados-ia-04`.
