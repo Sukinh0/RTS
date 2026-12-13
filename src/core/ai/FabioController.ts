@@ -66,6 +66,8 @@ export interface FabioTuning {
   barricadeSpacing: number;
   shieldShift: number;
   archerRatio: number;
+  /** Knights per soldier. 0 trains none, which is how every tuning from before the knight plays. */
+  knightRatio: number;
   /** Towers beyond `towers`, pushed forward towards the middle. */
   outposts: number;
   /** 1 also screens the sides of every tower, not only the front. */
@@ -81,7 +83,7 @@ export interface FabioTuning {
 export const FABIO_ORIGINAL: Readonly<FabioTuning> = {
   attackArmyShift: 0, patienceShift: 0, counterArmy: 0, raidArmy: 0, attackRoute: 0, holdMiddle: 1,
   waveSize: 4, retreatMargin: 2, workersMid: 6, workersLate: 8, towers: 2, maxBarracks: 3,
-  barricadeScreen: 3, barricadeSpacing: 2, shieldShift: 0, archerRatio: 0.5,
+  barricadeScreen: 3, barricadeSpacing: 2, shieldShift: 0, archerRatio: 0.5, knightRatio: 0,
   outposts: 0, wallRing: 0, builders: 1, villageGuard: 0, buildHands: 1,
 };
 
@@ -503,7 +505,11 @@ export class FabioController implements TeamController {
       this.fortification.shieldsWanted(units.filter((u) => u.kind !== 'scout' && u.kind !== 'worker' && u.kind !== 'builder').length));
     if (alive('shieldbearer') < shields) return 'shieldbearer';
     if (alive('scout') === 0 && alive('soldier') >= 3) return 'scout';
-    return alive('archer') < alive('soldier') * this.tuning.archerRatio ? 'archer' : 'soldier';
+    if (alive('archer') < alive('soldier') * this.tuning.archerRatio) return 'archer';
+    // The knight catches archers and loses to shieldbearers: it comes after the front line it needs.
+    if (this.tuning.knightRatio > 0 && alive('shieldbearer') > 0
+      && alive('knight') < alive('soldier') * this.tuning.knightRatio) return 'knight';
+    return 'soldier';
   }
 
   // ---- Construction and repair -----------------------------------------

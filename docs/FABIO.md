@@ -148,3 +148,7 @@ Como a IA antiga hoje é só a régua do treino, e não o adversário que querem
 Resultados vão para `resultados-ia-02` (estado, `campea.json`, `historico.csv`, `relatorio.html`, telemetria); a liga antiga não é tocada. `--inicio=<arquivo>` aceita um `liga.json` ou um `campea.json`. A campeã é copiada para `public/ia-02.json`; ainda não é carregada pelo jogo.
 
 Ainda não entram: raças (o controlador não usa unidade única, habilidades, colonizar/aliar nem melhorias de vila), o Muralha (deixado de lado) e o estilo de jogo gravado do Fabio.
+
+### Cavaleiro na IA
+
+Gene novo `knightRatio` (0 a 1, passo 0,1; padrão 0). Depois da abertura, de ter pelo menos um escudeiro e de cumprir a proporção de arqueiros, o Fabio faz um cavaleiro sempre que há menos de `knightRatio` cavaleiros por soldado. Com 0 o jogo é o de antes. Mudar a lista de genes invalida estados de treino salvos: treinos antigos (`estado.json`) precisam de pasta nova (`--out`) e podem partir da campeã antiga com `--inicio=<campea.json>`.
