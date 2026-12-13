@@ -10,6 +10,8 @@ export type TouchButton = 0 | 1 | 2;
 
 export interface TouchHost {
   mode(): TouchMode;
+  /** True while the box button is on: one finger draws the box without holding first. */
+  boxArmed(): boolean;
   press(x: number, y: number, button: TouchButton): void;
   drag(x: number, y: number, button: TouchButton): void;
   release(x: number, y: number, button: TouchButton): void;
@@ -55,6 +57,9 @@ export class TouchGestures {
     } else if (mode === 'target') {
       this.state = 'target';
       this.host.hover(x, y);
+    } else if (this.host.boxArmed()) {
+      this.state = 'box';
+      this.host.press(x, y, 0);
     } else {
       this.state = 'waiting';
       this.holdTimer = setTimeout(() => {

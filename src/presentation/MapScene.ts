@@ -1120,7 +1120,8 @@ export class MapScene extends Phaser.Scene {
             Math.floor(world.x / CELL_SIZE), Math.floor(world.y / CELL_SIZE), shift,
           );
         } else {
-          const picked = this.pickAt(world.x, world.y, (entity) => entity.team === this.side);
+          const picked = this.pickAt(world.x, world.y, (entity) => entity.team === this.side)
+            ?? (pointer.wasTouch ? this.ownUnitNear(world.x, world.y) : undefined);
           this.selection.selectAt(picked?.x ?? Math.floor(world.x / CELL_SIZE),
             picked?.y ?? Math.floor(world.y / CELL_SIZE), shift, pointer.event.ctrlKey);
           if (this.debug) this.inspect(pointer);
@@ -4320,16 +4321,20 @@ export class MapScene extends Phaser.Scene {
   /** Mouse events go straight through; fingers become gestures that replay as mouse events. */
   private bindPointers(onDown: PointerHandler, onMove: PointerHandler, onUp: PointerHandler): void {
     const fake = (x: number, y: number, button: number, isDown: boolean) => ({
-      x, y, button, isDown, event: { shiftKey: this.touchBar?.additive ?? false, ctrlKey: false },
+      x, y, button, isDown, wasTouch: true, event: { shiftKey: this.touchBar?.additive ?? false, ctrlKey: false },
     }) as unknown as Phaser.Input.Pointer;
     const touch = new TouchGestures({
       mode: () => {
         if (this.placementMode?.kind === 'barricade') return 'line';
         return this.hasPendingCommand() ? 'target' : 'normal';
       },
+      boxArmed: () => this.touchBar?.box ?? false,
       press: (x, y, button: TouchButton) => onDown(fake(x, y, button, true)),
       drag: (x, y, button) => onMove(fake(x, y, button, true)),
-      release: (x, y, button) => onUp(fake(x, y, button, false)),
+      release: (x, y, button) => {
+        onUp(fake(x, y, button, false));
+        if (button === 0) this.touchBar?.endBox();
+      },
       hover: (x, y) => onMove(fake(x, y, 0, false)),
       abort: () => this.abortPress(),
       tapButton: (x, y) => this.touchTapButton(x, y),
@@ -4394,13 +4399,50 @@ export class MapScene extends Phaser.Scene {
   private entityUnderFinger(x: number, y: number): GameEntity | undefined {
     const world = this.cameras.main.getWorldPoint(x, y);
     return this.simulation.entities.atCell(Math.floor(world.x / CELL_SIZE), Math.floor(world.y / CELL_SIZE))
-      ?? this.pickAt(world.x, world.y, (e) => e.team === this.side || this.visualFog.isEntityVisible(e));
+      ?? this.pickAt(world.x, world.y, (e) => e.team === this.side || this.visualFog.isEntityVisible(e))
+      ?? this.ownUnitNear(world.x, world.y);
+  }
+
+  /** A fingertip is wider than a unit, so a near miss still counts. */
+  private ownUnitNear(worldX: number, worldY: number): GameEntity | undefined {
+    const reach = 22 / this.cameras.main.zoom;
+    let best: GameEntity | undefined;
+    let bestDistance = reach;
+    for (const unit of this.simulation.entities.all()) {
+      if (unit.category !== 'unit' || unit.team !== this.side) continue;
+      const at = this.displayPositions.get(unit.id) ?? unit;
+      const distance = Math.hypot(worldX - (at.x + 0.5) * CELL_SIZE, worldY - (at.y + 0.5) * CELL_SIZE);
+      if (distance <= bestDistance) {
+        best = unit;
+        bestDistance = distance;
+      }
+    }
+    return best;
+  }
+
+  /**
+   * Workers on a mine or in a forest are drawn over it. With workers selected, a tap on
+   * a resource is an order, unless a unit really stands on that very cell.
+   */
+  private isWorkTap(x: number, y: number, units: readonly GameEntity[]): boolean {
+    if (!units.some((u) => u.kind === 'worker')) return false;
+    const world = this.cameras.main.getWorldPoint(x, y);
+    const cx = Math.floor(world.x / CELL_SIZE);
+    const cy = Math.floor(world.y / CELL_SIZE);
+    const there = this.simulation.entities.atCell(cx, cy);
+    // A worker already working on that very cell does not block the order either.
+    const blocked = there && !(there.category === 'unit' && there.kind === 'worker' && there.team === this.side);
+    if (this.visualFog.stateAt(cx, cy) === 'unknown' || blocked) return false;
+    const terrain = this.visualFog.cellAt(cx, cy)?.terrain;
+    return terrain === 'mine' || terrain === 'forest' || terrain === 'stone';
   }
 
   /** A tap selects, unless units are selected and the tapped spot is something they can act on. */
   private touchTapButton(x: number, y: number): 0 | 2 {
     const units = this.selection.selectedEntities.filter((e) => e.category === 'unit' && e.team === this.side);
-    if (units.length === 0) return 0;
+    // While adding to the selection a tap never orders, so a miss cannot send the troops away.
+    if (units.length === 0 || this.touchBar?.additive) return 0;
+    if (this.isWorkTap(x, y, units)) return 2;
     const target = this.entityUnderFinger(x, y);
     if (!target || target.team !== this.side) return 2;
     if (target.category !== 'building') return 0;
