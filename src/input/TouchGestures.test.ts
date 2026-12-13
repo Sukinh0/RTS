@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TOUCH, TouchGestures, type TouchHost, type TouchMode } from './TouchGestures';
 
-function setup(mode: TouchMode = 'normal', sameKind = true) {
+function setup(mode: TouchMode = 'normal', sameKind = true, armed = false) {
   const log: string[] = [];
   let clock = 0;
   const host: TouchHost = {
     mode: () => mode,
+    boxArmed: () => armed,
     press: (x, y, b) => log.push(`press${b}@${x},${y}`),
     drag: (x, y, b) => log.push(`drag${b}@${x},${y}`),
     release: (x, y, b) => log.push(`release${b}@${x},${y}`),
@@ -44,6 +45,14 @@ describe('TouchGestures', () => {
     touch.move(1, 50, 50);
     touch.up(1, 50, 50);
     expect(log).toEqual(['press0@0,0', 'drag0@50,50', 'release0@50,50']);
+  });
+
+  it('draws a box straight away while the box button is on', () => {
+    const { touch, log } = setup('normal', true, true);
+    touch.down(1, 0, 0);
+    touch.move(1, 60, 60);
+    touch.up(1, 60, 60);
+    expect(log).toEqual(['press0@0,0', 'drag0@60,60', 'release0@60,60']);
   });
 
   it('selects the same kind on a double tap', () => {

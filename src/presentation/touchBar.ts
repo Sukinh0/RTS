@@ -1,6 +1,9 @@
 export interface TouchBar {
   /** While on, taps and boxes add to the selection, like Shift. */
   readonly additive: boolean;
+  /** While on, one finger drags a selection box. Turns off after one box. */
+  readonly box: boolean;
+  endBox(): void;
   dispose(): void;
 }
 
@@ -17,17 +20,34 @@ export function mountTouchBar(parent: HTMLElement, onCancel: () => void): TouchB
   cancel.type = 'button';
   cancel.textContent = '✕';
   cancel.setAttribute('aria-label', 'Cancelar ou limpar a seleção');
+  const area = document.createElement('button');
+  area.type = 'button';
+  area.textContent = '⬚';
+  area.setAttribute('aria-label', 'Selecionar várias arrastando');
+  area.setAttribute('aria-pressed', 'false');
   let additive = false;
+  let box = false;
+  const setBox = (on: boolean) => {
+    box = on;
+    area.setAttribute('aria-pressed', String(on));
+  };
+  area.addEventListener('click', () => setBox(!box));
   add.addEventListener('click', () => {
     additive = !additive;
     add.setAttribute('aria-pressed', String(additive));
   });
   cancel.addEventListener('click', () => {
     additive = false;
+    setBox(false);
     add.setAttribute('aria-pressed', 'false');
     onCancel();
   });
-  bar.append(add, cancel);
+  bar.append(area, add, cancel);
   parent.append(bar);
-  return { get additive() { return additive; }, dispose: () => bar.remove() };
+  return {
+    get additive() { return additive; },
+    get box() { return box; },
+    endBox: () => setBox(false),
+    dispose: () => bar.remove(),
+  };
 }
