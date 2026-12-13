@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="pt-BR">
-  <head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>Ermalém: Terras Abandonadas</title></head>
+  <head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" /><title>Ermalém: Terras Abandonadas</title><meta name="theme-color" content="#173c43" /><link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" /></head>
   <body>
     <main id="game" aria-label="Mapa de Ermalém: Terras Abandonadas"></main>
     <aside id="hud" aria-label="Painel do jogo">
@@ -173,6 +173,7 @@
     <section id="game-result" role="dialog" aria-modal="true" aria-labelledby="result-title" hidden>
       <div class="result-card"><h1 id="result-title"></h1><p id="result-summary"></p><div id="result-visual"></div><details class="result-details"><summary>Ver todos os números</summary><div class="result-table-wrap"><table id="result-stats"><thead><tr><th scope="col">Indicador</th><th scope="col">Você</th><th scope="col">Inimigo</th></tr></thead><tbody></tbody></table></div><p class="result-note">Produção e coleta contam apenas o que foi concluído durante a partida; o saldo inicial aparece em “restante”.</p></details><p class="result-note">Arte: Tiny Swords, de Pixel Frog.</p><button id="restart-game" type="button">Jogar novamente</button></div>
     </section>
+    <div id="rotate-notice"><strong>Gire o aparelho</strong><span>Ermalém é jogado em paisagem.</span></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

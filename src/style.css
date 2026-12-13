@@ -1718,3 +1718,40 @@ html:not(.has-hud-art) #help-dialog .help-art { background: #8a653f33; border-ra
 #touch-bar button[aria-pressed="true"] { background: #c98f2e; }
 @media (pointer: fine) { #help-dialog [aria-labelledby="help-touch"] { display: none; } }
 #help-dialog { box-sizing: border-box; }
+
+/* PWA */
+#update-notice { position: fixed; z-index: 120; left: 50%; bottom: 12px; transform: translateX(-50%); padding: 12px 18px; border: 2px solid #3d271b; border-radius: 8px; background: #eadcba; color: #43301f; font: 700 14px "Segoe UI", sans-serif; }
+#rotate-notice { display: none; }
+@media (pointer: coarse) and (orientation: portrait) and (max-width: 600px) {
+  #rotate-notice { position: fixed; inset: 0; z-index: 130; display: grid; place-content: center; gap: 8px; text-align: center; background: #173c43; color: #ffe8ad; font: 16px "Segoe UI", sans-serif; }
+  #rotate-notice strong { font-size: 24px; }
+}
+
+/* Phone held sideways: the map gets the screen, panels appear only with a selection. */
+@media (pointer: coarse) and (max-height: 520px) {
+  .top-hud { top: max(4px, env(safe-area-inset-top)); gap: 4px; min-height: 0; }
+  .top-hud .resource-pill { min-height: 30px; padding-block: 2px; }
+  .top-hud .resource-pill strong { font-size: 14px; }
+  .top-hud .match-clock { min-height: 0; padding-block: 2px; }
+  .top-hud .match-clock strong { font-size: 14px; }
+  #hud .header-controls button { min-width: 40px; min-height: 36px; }
+  #btn-toggle-sandbox { display: none !important; }
+  #bottom-command-hud { grid-template-columns: 84px 150px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); height: min(124px, 36vh); min-height: 0; max-height: none; gap: 4px; padding: 4px max(4px, env(safe-area-inset-right)) max(4px, env(safe-area-inset-bottom)) max(4px, env(safe-area-inset-left)); }
+  #bottom-command-hud .minimap-frame { grid-column: 1; grid-row: 1; }
+  #bottom-command-hud .selection-panel { grid-column: 2; grid-row: 1; overflow: auto; }
+  #bottom-command-hud .action-panel { grid-column: 3; grid-row: 1; min-height: 0; border-top: 0 !important; padding-top: 0 !important; }
+  #minimap-container { width: 80px; max-height: 100%; }
+  #bottom-command-hud #action-bar { flex-wrap: nowrap; align-items: stretch; overflow: auto; max-height: none; padding-top: 4px; }
+  #hud #action-bar .action-bar-header { display: none; }
+  #hud #action-bar button, #hud #action-bar .secondary-actions button { flex: 0 0 auto; width: 68px; height: 100%; min-height: 48px; }
+  #hud #action-bar .formation-buttons button { height: 48px; }
+  .act-art { flex-basis: 30px; }
+  #hud #selection-details { display: none; }
+  /* Nothing selected: only the minimap stays. */
+  #bottom-command-hud[data-state="empty"] { width: 92px; grid-template-columns: 84px; }
+  #bottom-command-hud[data-state="empty"] .selection-panel, #bottom-command-hud[data-state="empty"] .action-panel { display: none; }
+}
+@media (pointer: coarse) and (max-height: 520px) {
+  #selection-portrait { display: none !important; }
+  #hud #action-bar kbd { display: none; }
+}

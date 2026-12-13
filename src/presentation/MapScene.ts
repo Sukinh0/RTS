@@ -1273,6 +1273,7 @@ export class MapScene extends Phaser.Scene {
       this.formationPreviewGraphics.clear();
     };
     this.bindPointers(onDown, onMove, onUp);
+    this.pauseWhenAway();
     this.input.on('wheel', (_pointer: Phaser.Input.Pointer, _objects: unknown, _dx: number, dy: number) => {
       if (this.simulation.result) return;
       const camera = this.cameras.main;
@@ -4277,6 +4278,16 @@ export class MapScene extends Phaser.Scene {
       this.touchBar?.dispose();
       this.touchBar = null;
     });
+  }
+
+  /** On phones the match stops while the app is in the background or held upright. */
+  private pauseWhenAway(): void {
+    if (!window.matchMedia('(pointer: coarse)').matches) return;
+    const upright = window.matchMedia('(orientation: portrait) and (max-width: 600px)');
+    const pauseIfAway = () => { if (document.hidden || upright.matches) this.pauseGame(); };
+    const { signal } = this.domListeners;
+    document.addEventListener('visibilitychange', pauseIfAway, { signal });
+    upright.addEventListener('change', pauseIfAway, { signal });
   }
 
   private hasPendingCommand(): boolean {
