@@ -143,9 +143,9 @@ describe('Fase 3 — Sistema de Capacidade por Construções', () => {
 
     // Queue 6 military units of mixed composition
     expect(simulation.issueCommand({ type: 'produce', team: 'blue', buildingId: barracks.id, unitKind: 'soldier' })).toEqual({ accepted: true });
-    expect(simulation.issueCommand({ type: 'produce', team: 'blue', buildingId: barracks.id, unitKind: 'archer' })).toEqual({ accepted: true });
     expect(simulation.issueCommand({ type: 'produce', team: 'blue', buildingId: barracks.id, unitKind: 'shieldbearer' })).toEqual({ accepted: true });
-    expect(simulation.issueCommand({ type: 'produce', team: 'blue', buildingId: barracks.id, unitKind: 'scout' })).toEqual({ accepted: true });
+    expect(simulation.issueCommand({ type: 'produce', team: 'blue', buildingId: barracks.id, unitKind: 'soldier' })).toEqual({ accepted: true });
+    expect(simulation.issueCommand({ type: 'produce', team: 'blue', buildingId: barracks.id, unitKind: 'shieldbearer' })).toEqual({ accepted: true });
     expect(simulation.issueCommand({ type: 'produce', team: 'blue', buildingId: barracks.id, unitKind: 'soldier' })).toEqual({ accepted: true });
     expect(simulation.issueCommand({ type: 'produce', team: 'blue', buildingId: barracks.id, unitKind: 'soldier' })).toEqual({ accepted: true });
 
@@ -229,7 +229,7 @@ describe('Fase 3 — Sistema de Capacidade por Construções', () => {
       type: 'produce',
       team: 'blue',
       buildingId: barracks2.id,
-      unitKind: 'archer',
+      unitKind: 'soldier',
     });
     expect(res).toEqual({ accepted: true });
   });

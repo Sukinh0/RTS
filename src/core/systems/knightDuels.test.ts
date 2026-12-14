@@ -83,9 +83,9 @@ describe('knight in the game systems', () => {
     expect(put('blue', 'knight', 0, 0).stance).toBe('alert');
   });
 
-  it('is trained at the barracks', () => {
+  it('is trained at the stable', () => {
     const simulation = new Simulation(1);
-    const barracks = simulation.entities.createBuilding('blue', 'barracks', 60, 60);
+    const barracks = simulation.entities.createBuilding('blue', 'stable', 60, 60);
     simulation.teams.blue.coins = 1000;
     const result = simulation.issueCommand({ type: 'produce', team: 'blue', buildingId: barracks.id, unitKind: 'knight' });
     expect(result).toEqual({ accepted: true });

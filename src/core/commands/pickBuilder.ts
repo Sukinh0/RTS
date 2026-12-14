@@ -3,12 +3,12 @@ import type { Team } from '../../map/MapGrid';
 import type { BuildingKind, UnitEntity } from '../entities/EntityStore';
 import type { Simulation } from '../game/Simulation';
 
-type BuildableKind = Extract<BuildingKind, 'house' | 'barracks' | 'barricade' | 'tower'>;
+type BuildableKind = Extract<BuildingKind, 'house' | 'barracks' | 'archery' | 'stable' | 'barricade' | 'tower'>;
 
 /** Barricades and towers are builder-only; houses and barracks also go to workers. */
 export function canBuildKind(unit: UnitEntity, kind: BuildableKind): boolean {
   if (unit.kind === 'builder') return true;
-  return unit.kind === 'worker' && (kind === 'house' || kind === 'barracks');
+  return unit.kind === 'worker' && (kind === 'house' || kind === 'barracks' || kind === 'archery' || kind === 'stable');
 }
 
 /**

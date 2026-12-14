@@ -218,6 +218,40 @@
         "stone": 1
       }
     },
+    "archery": {
+      "width": 3,
+      "height": 3,
+      "hp": 80,
+      "vision": 20,
+      "coins": 200,
+      "wood": 120,
+      "stone": 0,
+      "buildSeconds": 12,
+      "civilianCapacity": 0,
+      "militaryCapacity": 6,
+      "repairRateHpPerSecond": 4,
+      "repairCostPerSecond": {
+        "wood": 2,
+        "stone": 1
+      }
+    },
+    "stable": {
+      "width": 3,
+      "height": 3,
+      "hp": 80,
+      "vision": 20,
+      "coins": 200,
+      "wood": 120,
+      "stone": 0,
+      "buildSeconds": 12,
+      "civilianCapacity": 0,
+      "militaryCapacity": 6,
+      "repairRateHpPerSecond": 4,
+      "repairCostPerSecond": {
+        "wood": 2,
+        "stone": 1
+      }
+    },
     "barricade": {
       "note": "BALANCEAMENTO PROVISÓRIO",
       "width": 1,

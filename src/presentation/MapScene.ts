@@ -13,6 +13,7 @@ import { canBuildKind, pickBuilder } from '../core/commands/pickBuilder';
 import { canJoinPlatoon, PLATOON } from '../core/systems/PlatoonSystem';
 import type { CommandResult, GameCommand } from '../core/commands/MoveCommand';
 import type { BuildingEntity, BuildingKind, GameEntity, Stance, UnitEntity, UnitKind } from '../core/entities/EntityStore';
+import { buildingTrains, isTrainingKind } from '../core/entities/training';
 import type { MovementEvent } from '../core/systems/MovementSystem';
 import { TICKS_PER_SECOND } from '../config/runtime';
 import { SelectionModel } from '../input/SelectionModel';
@@ -93,7 +94,7 @@ function hasDifferentTerrainNeighbor(getTerrain: (x: number, y: number) => Terra
 }
 const LABELS: Record<string, string> = {
   base: 'Base', worker: 'Operário', builder: 'Construtor', soldier: 'Soldado', shieldbearer: 'Escudeiro',
-  scout: 'Batedor', archer: 'Arqueiro', knight: 'Cavaleiro', ambusher: 'Emboscador', hypnotist: 'Hipnotizador', strategist: 'Estrategista', house: 'Casa', barracks: 'Quartel', barricade: 'Barricada',
+  scout: 'Batedor', archer: 'Arqueiro', knight: 'Cavaleiro', ambusher: 'Emboscador', hypnotist: 'Hipnotizador', strategist: 'Estrategista', house: 'Casa', barracks: 'Quartel', archery: 'Campo de Tiro', stable: 'Estábulo', barricade: 'Barricada',
   tower: 'Torre de Vigilância', village: 'Vila', goldmine: 'Mina da vila',
 };
 const REJECTION_REASONS: Record<string, string> = {
@@ -335,7 +336,7 @@ export class MapScene extends Phaser.Scene {
   private contour: ContourLayer | null = null;
   private placementGhostGraphics!: Phaser.GameObjects.Graphics;
   private formationPreviewGraphics!: Phaser.GameObjects.Graphics;
-  private placementMode: { kind: 'house' | 'barracks' | 'barricade' | 'tower'; width: number; height: number; auto?: boolean } | null = null;
+  private placementMode: { kind: 'house' | 'barracks' | 'archery' | 'stable' | 'barricade' | 'tower'; width: number; height: number; auto?: boolean } | null = null;
   private barricadeDragStart: Point | null = null;
   private barricadeLineCells: Point[] = [];
   private barricadeLastEndCell: Point | null = null;
@@ -1362,7 +1363,7 @@ export class MapScene extends Phaser.Scene {
         }
 
         const selectedBuilding = this.selection.selectedEntities.find(
-          (e): e is BuildingEntity => e.category === 'building' && e.team === this.side && (e.kind === 'house' || e.kind === 'barracks'),
+          (e): e is BuildingEntity => e.category === 'building' && e.team === this.side && (e.kind === 'house' || isTrainingKind(e.kind)),
         );
         if (selectedBuilding && selectedUnits.length === 0) {
           const landing = this.landClick(destination);
@@ -2496,7 +2497,7 @@ export class MapScene extends Phaser.Scene {
 
   /** Where the troops an allied village makes gather after they appear. */
   /** Who raises a building: the selected builder, or, for an order from the village centre, the closest free one. */
-  private builderForPlacement(kind: 'house' | 'barracks' | 'barricade' | 'tower', at: readonly [number, number]): UnitEntity | null {
+  private builderForPlacement(kind: 'house' | 'barracks' | 'archery' | 'stable' | 'barricade' | 'tower', at: readonly [number, number]): UnitEntity | null {
     if (this.placementMode?.auto) return pickBuilder(this.simulation, this.side, kind, at);
     return this.selection.selectedEntities.find(
       (e): e is UnitEntity => e.category === 'unit' && e.team === this.side && canBuildKind(e, kind)
@@ -2505,7 +2506,7 @@ export class MapScene extends Phaser.Scene {
   }
 
   /** Tells the player, on screen, that the order needs a builder they do not have. */
-  private warnNoBuilder(kind: 'house' | 'barracks' | 'barricade' | 'tower'): void {
+  private warnNoBuilder(kind: 'house' | 'barracks' | 'archery' | 'stable' | 'barricade' | 'tower'): void {
     const needsBuilder = kind === 'barricade' || kind === 'tower';
     const text = needsBuilder
       ? `Você precisa de um construtor livre para erguer: ${LABELS[kind]}.`
@@ -2552,11 +2553,13 @@ export class MapScene extends Phaser.Scene {
       <div class="action-bar-header">Construir · o construtor livre mais próximo vai</div>
       <button id="btn-central-house" type="button">${actionLabel('blue-house', '⌂', 'Casa')}</button>
       <button id="btn-central-barracks" type="button">${actionLabel('blue-barracks', '⚔', 'Quartel')}</button>
+      <button id="btn-central-archery" type="button">${actionLabel('blue-archery', '➶', 'Campo de Tiro')}</button>
+      <button id="btn-central-stable" type="button">${actionLabel('blue-stable', '♞', 'Estábulo')}</button>
       <button id="btn-central-barricade" type="button">${actionLabel('blue-barricade', '▰', 'Barricada')}</button>
       <button id="btn-central-tower" type="button">${actionLabel('blue-tower', '♜', 'Torre')}</button>
     `;
     actionBar.append(...Array.from(wrapper.children));
-    const bind = (id: string, kind: 'house' | 'barracks' | 'barricade' | 'tower', size: number, label: string) => {
+    const bind = (id: string, kind: 'house' | 'barracks' | 'archery' | 'stable' | 'barricade' | 'tower', size: number, label: string) => {
       document.querySelector(id)?.addEventListener('click', () => {
         this.soundSystem.play('click');
         this.placementMode = { kind, width: size, height: size, auto: true };
@@ -2566,6 +2569,8 @@ export class MapScene extends Phaser.Scene {
     };
     bind('#btn-central-house', 'house', 2, 'a Casa');
     bind('#btn-central-barracks', 'barracks', 3, 'o Quartel');
+    bind('#btn-central-archery', 'archery', 3, 'o Campo de Tiro');
+    bind('#btn-central-stable', 'stable', 3, 'o Estábulo');
     bind('#btn-central-barricade', 'barricade', 1, 'a Barricada');
     bind('#btn-central-tower', 'tower', 2, 'a Torre de Vigilância');
   }
@@ -4043,21 +4048,23 @@ export class MapScene extends Phaser.Scene {
               this.refreshSelection();
             }, { signal: this.domListeners.signal });
           }
-        } else if (targetMode.startsWith('barracks:')) {
+        } else if (/^(barracks|archery|stable):/.test(targetMode)) {
           const barracks = (selected.find((e): e is BuildingEntity => e.category === 'building' && e.team === this.side) ?? selected[0]) as BuildingEntity;
           actionBar.removeAttribute('hidden');
           if (barracks.underConstruction || (barracks.outpost && this.simulation.upgrades.isIdle(barracks))) {
             actionBar.setAttribute('hidden', '');
             actionBar.innerHTML = '';
           } else {
+            // A village's barracks trains every troop; the base's buildings train their own.
+            const trains = (kind: UnitKind) => barracks.outpost !== undefined || buildingTrains(barracks.kind, kind);
             actionBar.innerHTML = `
               <div class="action-bar-header">Treinar</div>
-              <button id="btn-produce-soldier" type="button">${actionLabel('blue-soldier', '⚔', 'Soldado')}</button>
-              <button id="btn-produce-archer" type="button">${actionLabel('blue-archer', '➶', 'Arqueiro')}</button>
-              <button id="btn-produce-shieldbearer" type="button">${actionLabel('blue-shieldbearer', '🛡', 'Escudeiro')}</button>
-              <button id="btn-produce-scout" type="button">${actionLabel('blue-scout', '◉', 'Batedor')}</button>
-              <button id="btn-produce-knight" type="button">${actionLabel('blue-knight', '♞', 'Cavaleiro')}</button>
-              ${this.uniqueUnitButton()}
+              ${trains('soldier') ? `<button id="btn-produce-soldier" type="button">${actionLabel('blue-soldier', '⚔', 'Soldado')}</button>` : ''}
+              ${trains('archer') ? `<button id="btn-produce-archer" type="button">${actionLabel('blue-archer', '➶', 'Arqueiro')}</button>` : ''}
+              ${trains('shieldbearer') ? `<button id="btn-produce-shieldbearer" type="button">${actionLabel('blue-shieldbearer', '🛡', 'Escudeiro')}</button>` : ''}
+              ${trains('scout') ? `<button id="btn-produce-scout" type="button">${actionLabel('blue-scout', '◉', 'Batedor')}</button>` : ''}
+              ${trains('knight') ? `<button id="btn-produce-knight" type="button">${actionLabel('blue-knight', '♞', 'Cavaleiro')}</button>` : ''}
+              ${barracks.kind === 'barracks' ? this.uniqueUnitButton() : ''}
               <div class="secondary-actions">
                 <button id="btn-set-rally" type="button" aria-label="Definir ponto de reunião" class="btn-set-rally ${this.rallyPlacementMode && this.rallyBuildingId === barracks.id ? 'active' : ''}">${actionLabel('rally', '⚑', 'Reunião')}</button>
                 ${barracks.rallyPoint ? `<button id="btn-clear-rally" type="button" aria-label="Remover ponto de reunião" class="btn-clear-rally">${actionLabel('clear', '×', 'Remover')}</button>` : ''}
@@ -4287,7 +4294,9 @@ export class MapScene extends Phaser.Scene {
     };
     const buildingDetails: Record<string, { kind: keyof typeof BALANCE.buildings; description: string }> = {
       'btn-central-house': { kind: 'house', description: `Treina operários e construtores; adiciona ${BALANCE.buildings.house.civilianCapacity} vagas civis.` },
-      'btn-central-barracks': { kind: 'barracks', description: `Treina tropas; adiciona ${BALANCE.buildings.barracks.militaryCapacity} vagas militares.` },
+      'btn-central-barracks': { kind: 'barracks', description: `Treina soldados e escudeiros; adiciona ${BALANCE.buildings.barracks.militaryCapacity} vagas militares.` },
+      'btn-central-archery': { kind: 'archery', description: `Treina arqueiros; adiciona ${BALANCE.buildings.archery.militaryCapacity} vagas militares.` },
+      'btn-central-stable': { kind: 'stable', description: `Treina cavaleiros e batedores; adiciona ${BALANCE.buildings.stable.militaryCapacity} vagas militares.` },
       'btn-central-barricade': { kind: 'barricade', description: 'Defesa fixa que bloqueia passagem.' },
       'btn-central-tower': { kind: 'tower', description: `Revela ${BALANCE.buildings.tower.vision} casas de visão e detecta batedores; não ataca.` },
       'btn-build-house': { kind: 'house', description: `Treina operários e construtores; adiciona ${BALANCE.buildings.house.civilianCapacity} vagas civis.` },

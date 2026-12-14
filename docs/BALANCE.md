@@ -22,8 +22,10 @@ O cooldown de **movimento** é de 1s para todas as unidades. A coluna Cooldown i
 | Base | 4x4 | 150 | inicial | inicial | — |
 | Casa | 2x2 | 60 | 150 | 100 | 8s |
 | Quartel | 3x3 | 80 | 200 | 120 | 12s |
+| Campo de Tiro | 3x3 | 80 | 200 | 120 | 12s |
+| Estábulo | 3x3 | 80 | 200 | 120 | 12s |
 
-A Base revela 40 casas; Casa e Quartel revelam 30 casas, medidos até a borda da construção. Casas e Quartéis só podem ser colocados até 80 casas da Base, usando a distância euclidiana entre os centros das construções.
+Campo de Tiro e Estábulo têm os mesmos valores do Quartel (inclusive as 6 vagas militares); a diferença é quem cada um treina (ver GAME_RULES.md). A Base revela 40 casas; Casa, Quartel, Campo de Tiro e Estábulo revelam 30 casas, medidos até a borda da construção. Casas e Quartéis só podem ser colocados até 80 casas da Base, usando a distância euclidiana entre os centros das construções.
 
 ## Produção
 

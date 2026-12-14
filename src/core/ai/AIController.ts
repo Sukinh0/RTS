@@ -6,6 +6,7 @@ import type { Point, Team } from '../../map/MapGrid';
 import { dispatchGroupAttack } from '../commands/dispatchGroupAttack';
 import { dispatchGroupAttackMove, dispatchGroupMove } from '../commands/dispatchGroupMove';
 import type { BuildingEntity, GameEntity, UnitEntity, UnitKind } from '../entities/EntityStore';
+import { buildingTrains, isTrainingKind } from '../entities/training';
 import type { Simulation } from '../game/Simulation';
 import { AIMemory } from './AIMemory';
 
@@ -187,7 +188,7 @@ export class AIController implements TeamController {
     const ownWorkers = ownEntities.filter((e): e is UnitEntity => e.category === 'unit' && e.kind === 'worker');
     const ownBuilders = ownEntities.filter((e): e is UnitEntity => e.category === 'unit' && e.kind === 'builder');
     const ownHouses = ownEntities.filter((e): e is BuildingEntity => e.category === 'building' && e.kind === 'house');
-    const ownBarracks = ownEntities.filter((e): e is BuildingEntity => e.category === 'building' && e.kind === 'barracks');
+    const ownBarracks = ownEntities.filter((e): e is BuildingEntity => e.category === 'building' && isTrainingKind(e.kind));
     const ownBarricades = ownEntities.filter((e): e is BuildingEntity => e.category === 'building' && e.kind === 'barricade');
     const ownTowers = ownEntities.filter((e): e is BuildingEntity => e.category === 'building' && e.kind === 'tower');
     const ownMilitary = ownEntities.filter((e): e is UnitEntity => e.category === 'unit' && e.kind !== 'worker' && e.kind !== 'builder');
@@ -316,7 +317,7 @@ export class AIController implements TeamController {
             type: 'build',
             team: this.team,
             builderId: freeWorker.id,
-            buildingKind: 'barracks',
+            buildingKind: this.nextTrainingBuilding(ownBarracks),
             position: spot,
           });
           if (res.accepted) {
@@ -488,8 +489,10 @@ export class AIController implements TeamController {
       for (const barracks of readyBarracks) {
         const queue = this.simulation.production.queueFor(barracks.id);
         if (queue.length < 3) {
-          const unitToTrain = this.selectMilitaryUnitToTrain(ownMilitary, stock.coins - reserve);
-          if (unitToTrain) {
+          let unitToTrain = this.selectMilitaryUnitToTrain(ownMilitary, stock.coins - reserve);
+          // Each troop is trained where it belongs; with no such building standing, a soldier takes its place.
+          if (unitToTrain && !readyBarracks.some((b) => buildingTrains(b.kind, unitToTrain!))) unitToTrain = 'soldier';
+          if (unitToTrain && buildingTrains(barracks.kind, unitToTrain)) {
             const res = this.simulation.issueCommand({
               type: 'produce',
               team: this.team,
@@ -1144,6 +1147,14 @@ export class AIController implements TeamController {
     const base = this.simulation.entities.get(`${this.team}-base`);
     if (!base || base.category !== 'building') return null;
     return resourceSearchPoint(this.simulation, this.team, base, from ?? [base.x, base.y]);
+  }
+
+  /** The archery and the stable come as his second and third training buildings, then more barracks. */
+  private nextTrainingBuilding(own: BuildingEntity[]): 'barracks' | 'archery' | 'stable' {
+    if (own.length === 0) return 'barracks';
+    if (!own.some((b) => b.kind === 'archery')) return 'archery';
+    if (this.strategy.trainScout && !own.some((b) => b.kind === 'stable')) return 'stable';
+    return 'barracks';
   }
 
   private selectMilitaryUnitToTrain(ownMilitary: UnitEntity[], coins: number): UnitKind | null {

@@ -9,6 +9,7 @@ import type { Point, Team } from '../../map/MapGrid';
 import { dispatchGroupAttack } from '../commands/dispatchGroupAttack';
 import { dispatchGroupAttackMove, dispatchGroupMove } from '../commands/dispatchGroupMove';
 import type { BuildingEntity, BuildingKind, GameEntity, UnitEntity, UnitKind } from '../entities/EntityStore';
+import { isTrainingKind, trainingBuildingFor } from '../entities/training';
 import { SeededRng } from '../game/SeededRng';
 import type { Simulation } from '../game/Simulation';
 import type { AIDebugState, TeamController } from './AIController';
@@ -100,7 +101,7 @@ export const FABIO_ORIGINAL: Readonly<FabioTuning> = {
 type Resource = 'mine' | 'wood' | 'stone';
 type Goal =
   | { type: 'unit'; kind: 'worker' | 'builder' }
-  | { type: 'building'; kind: Extract<BuildingKind, 'house' | 'barracks' | 'tower'> };
+  | { type: 'building'; kind: Extract<BuildingKind, 'house' | 'barracks' | 'archery' | 'stable' | 'tower'> };
 
 const HOME_RADIUS = 30;
 /**
@@ -315,7 +316,7 @@ export class FabioController implements TeamController {
     const free = workers.filter((w) => !this.simulation.construction.taskFor(w.id));
     if (free.length === 0) return;
     const stock = this.simulation.teams[this.team];
-    const established = buildings.some((b) => b.kind === 'barracks')
+    const established = buildings.some((b) => isTrainingKind(b.kind))
       && buildings.filter((b) => b.kind === 'house').length >= 2;
     const hands = this.tuning.buildHands;
     let wood = 0;
@@ -394,6 +395,7 @@ export class FabioController implements TeamController {
   /** The next thing that is not a fighter, following his opening and then his habits. */
   private nextGoal(tick: number, units: UnitEntity[], buildings: BuildingEntity[], army: number): Goal | null {
     const count = (kind: BuildingKind) => buildings.filter((b) => b.kind === kind).length;
+    const trainers = () => count('barracks');
     const workers = units.filter((u) => u.kind === 'worker').length + this.queued(buildings, 'worker');
     const builders = units.filter((u) => u.kind === 'builder').length + this.queued(buildings, 'builder');
     const trained = this.trained();
@@ -420,8 +422,8 @@ export class FabioController implements TeamController {
     // He plays until the barracks are full and then adds one: a capped army with coins in the bank
     // is what stalled the opponent at five fighters while it kept hiring workers.
     const full = capacity.militaryUnits + capacity.militaryQueued >= capacity.militaryCapacity;
-    if (this.barracksWhenFull && full && builders > 0 && count('barracks') < this.tuning.maxBarracks) {
-      return { type: 'building', kind: 'barracks' };
+    if (this.barracksWhenFull && full && builders > 0 && (trainers() < this.tuning.maxBarracks || this.missingTrainer(buildings))) {
+      return { type: 'building', kind: this.nextTrainingBuilding(buildings) };
     }
 
     // Later: 6 workers mid game and 8 at the end; towers before the second barracks.
@@ -439,7 +441,7 @@ export class FabioController implements TeamController {
     if (towersHome > 0 && towersHome < towerCap && (stoneForTower || !militaryFull)) {
       return { type: 'building', kind: 'tower' };
     }
-    if (militaryFull && count('barracks') < this.tuning.maxBarracks) return { type: 'building', kind: 'barracks' };
+    if (militaryFull && (trainers() < this.tuning.maxBarracks || this.missingTrainer(buildings))) return { type: 'building', kind: this.nextTrainingBuilding(buildings) };
     return null;
   }
 
@@ -455,7 +457,7 @@ export class FabioController implements TeamController {
     army: number, underAttack: boolean,
   ): void {
     // Under attack everything goes into troops, unless there is no barracks to make them.
-    const goal = underAttack && buildings.some((b) => b.kind === 'barracks')
+    const goal = underAttack && buildings.some((b) => isTrainingKind(b.kind))
       ? null : this.nextGoal(tick, units, buildings, army);
     const openingStep = this.trained() < 3;
     const constructionFirst = goal !== null && (openingStep || army > 4);
@@ -490,9 +492,9 @@ export class FabioController implements TeamController {
   }
 
   private trainTroops(units: UnitEntity[], buildings: BuildingEntity[], coins: number, underAttack: boolean): void {
-    const barracks = buildings.find((b) => b.kind === 'barracks' && !b.underConstruction
+    const free = (kind: BuildingKind) => buildings.find((b) => b.kind === kind && !b.underConstruction
       && this.simulation.production.queueFor(b.id).length === 0);
-    if (!barracks) return;
+    if (!buildings.some((b) => isTrainingKind(b.kind) && !b.underConstruction)) return;
     const trained = this.trained();
     // His builder comes before (or right after) the first soldier.
     if (trained >= this.habits.soldiersBeforeBuilder && trained > 0
@@ -500,8 +502,26 @@ export class FabioController implements TeamController {
       && coins < BALANCE.units.builder.coins + BALANCE.units.soldier.coins) return;
     let kind = this.nextTroop(units, buildings, trained);
     if (underAttack && coins < BALANCE.units[kind].coins) kind = 'soldier';
+    // Each troop is trained where it belongs; with no such building yet, a soldier takes its place.
+    if (!buildings.some((b) => b.kind === trainingBuildingFor(kind) && !b.underConstruction)) kind = 'soldier';
     if (coins < BALANCE.units[kind].coins) return;
-    this.simulation.issueCommand({ type: 'produce', team: this.team, buildingId: barracks.id, unitKind: kind });
+    const trainer = free(trainingBuildingFor(kind) ?? 'barracks');
+    if (!trainer) return;
+    this.simulation.issueCommand({ type: 'produce', team: this.team, buildingId: trainer.id, unitKind: kind });
+  }
+
+  /** The troops he is set to train that the buildings he has cannot make: the archery and the stable come on demand. */
+  private missingTrainer(buildings: BuildingEntity[]): 'archery' | 'stable' | null {
+    const has = (kind: BuildingKind) => buildings.some((b) => b.kind === kind);
+    const wants = (kind: UnitKind, ratio: number) => (this.floors[kind] ?? 0) > 0 || ratio > 0;
+    if (!has('archery') && wants('archer', this.tuning.archerRatio)) return 'archery';
+    if (!has('stable') && (wants('knight', this.tuning.knightRatio) || wants('scout', 1))) return 'stable';
+    return null;
+  }
+
+  /** One more of whatever he lacks (archery, stable), otherwise another barracks. */
+  private nextTrainingBuilding(buildings: BuildingEntity[]): 'barracks' | 'archery' | 'stable' {
+    return this.missingTrainer(buildings) ?? 'barracks';
   }
 
   private nextTroop(units: UnitEntity[], buildings: BuildingEntity[], trained: number): UnitKind {
@@ -900,7 +920,7 @@ export class FabioController implements TeamController {
     const target = nearest(enemyFighters, 8)
       ?? nearest(kind('worker', 'builder'), 25)
       ?? nearest(enemyFighters, 18)
-      ?? nearest(kind('barracks', 'tower'), 25)
+      ?? nearest(kind('barracks', 'archery', 'stable', 'tower'), 25)
       ?? nearest(kind('base'), 40);
     this.decision = 'Atacando';
     if (target) {

@@ -60,7 +60,10 @@ Unidades militares podem executar ações reativas automáticas quando um inimig
 ## Construções
 - Base: única por jogador. Não reconstruível na V1.
 - Casa: produz operários.
-- Quartel: produz unidades militares.
+- Quartel: treina soldados e escudeiros (e a unidade única da raça).
+- Campo de Tiro: treina arqueiros.
+- Estábulo: treina cavaleiros e batedores.
+- Cada um dos três dá 6 vagas militares, custa 200 moedas e 120 de madeira e leva 12 s para ficar pronto. O quartel de uma vila colonizada continua treinando todas as tropas.
 - Base dá visão em raio de 40 casas; Casa e Quartel, em raio de 30 casas.
 - Casa e Quartel podem ser colocados no máximo a 80 casas da Base, medindo a distância entre os centros.
 
