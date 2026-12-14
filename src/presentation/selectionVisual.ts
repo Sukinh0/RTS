@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 /**
  * Visual summary of the current selection: a health bar with numbers, state and stance chips
  * with icons, construction and training bars, and grouped troop icons. It only describes what
@@ -34,16 +35,16 @@ export interface SelectionView {
 }
 
 const STATE_CHIPS: Record<StateKey, Omit<Chip, 'label'> & { label: string }> = {
-  idle: { icon: null, glyph: '•', label: 'Parado' },
-  moving: { icon: 'rally', glyph: '➜', label: 'Movendo' },
-  combat: { icon: 'sword', glyph: '⚔', label: 'Em combate', tone: 'warn' },
-  returning: { icon: 'rally', glyph: '↩', label: 'Voltando à posição' },
-  taunted: { icon: 'shield', glyph: '♜', label: 'Provocado', tone: 'warn' },
-  tower: { icon: 'rally', glyph: '➜', label: 'Indo para a torre' },
-  building: { icon: 'hammer', glyph: '⚒', label: 'Construindo', tone: 'good' },
-  mine: { icon: 'gold', glyph: '✦', label: 'Minerando ouro', tone: 'good' },
-  wood: { icon: 'wood', glyph: '❦', label: 'Coletando madeira', tone: 'good' },
-  stone: { icon: 'stone', glyph: '◆', label: 'Coletando pedra', tone: 'good' },
+  idle: { icon: null, glyph: '•', label: tr('Parado', 'Idle') },
+  moving: { icon: 'rally', glyph: '➜', label: tr('Movendo', 'Moving') },
+  combat: { icon: 'sword', glyph: '⚔', label: tr('Em combate', 'In combat'), tone: 'warn' },
+  returning: { icon: 'rally', glyph: '↩', label: tr('Voltando à posição', 'Returning to position') },
+  taunted: { icon: 'shield', glyph: '♜', label: tr('Provocado', 'Taunted'), tone: 'warn' },
+  tower: { icon: 'rally', glyph: '➜', label: tr('Indo para a torre', 'Heading to the tower') },
+  building: { icon: 'hammer', glyph: '⚒', label: tr('Construindo', 'Building'), tone: 'good' },
+  mine: { icon: 'gold', glyph: '✦', label: tr('Minerando ouro', 'Mining gold'), tone: 'good' },
+  wood: { icon: 'wood', glyph: '❦', label: tr('Coletando madeira', 'Gathering wood'), tone: 'good' },
+  stone: { icon: 'stone', glyph: '◆', label: tr('Coletando pedra', 'Gathering stone'), tone: 'good' },
 };
 
 export function stateChip(key: StateKey): Chip {
@@ -98,7 +99,7 @@ export function renderSelectionVisual(container: HTMLElement, view: SelectionVie
     const text = document.createElement('b');
     text.textContent = `${Math.round(view.hp.value)}/${view.hp.max}`;
     hp.setAttribute('role', 'img');
-    hp.setAttribute('aria-label', `Vida ${Math.round(view.hp.value)} de ${view.hp.max}`);
+    hp.setAttribute('aria-label', tr(`Vida ${Math.round(view.hp.value)} de ${view.hp.max}`, `HP ${Math.round(view.hp.value)} of ${view.hp.max}`));
     hp.append(fill, text);
     container.append(hp);
   }

@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import { applyFrameCap, FrameGovernor, frameCapPolicy } from './frameGovernor';
 import { isPauseOpen, openPauseMenu, pausedSpeed } from './pauseMenu';
 import Phaser from 'phaser';
@@ -92,42 +93,42 @@ function hasDifferentTerrainNeighbor(getTerrain: (x: number, y: number) => Terra
     || getTerrain(x, y - 1) !== terrain || getTerrain(x, y + 1) !== terrain;
 }
 const LABELS: Record<string, string> = {
-  base: 'Base', worker: 'Operário', builder: 'Construtor', soldier: 'Soldado', shieldbearer: 'Escudeiro',
-  scout: 'Batedor', archer: 'Arqueiro', knight: 'Cavaleiro', ambusher: 'Emboscador', hypnotist: 'Hipnotizador', strategist: 'Estrategista', house: 'Casa', barracks: 'Quartel', barricade: 'Barricada',
-  tower: 'Torre de Vigilância', village: 'Vila', goldmine: 'Mina da vila',
+  base: tr('Base', 'Base'), worker: tr('Operário', 'Worker'), builder: tr('Construtor', 'Builder'), soldier: tr('Soldado', 'Soldier'), shieldbearer: tr('Escudeiro', 'Shieldbearer'),
+  scout: tr('Batedor', 'Scout'), archer: tr('Arqueiro', 'Archer'), knight: tr('Cavaleiro', 'Knight'), ambusher: tr('Emboscador', 'Ambusher'), hypnotist: tr('Hipnotizador', 'Hypnotist'), strategist: tr('Estrategista', 'Strategist'), house: tr('Casa', 'House'), barracks: tr('Quartel', 'Barracks'), barricade: tr('Barricada', 'Barricade'),
+  tower: tr('Torre de Vigilância', 'Watchtower'), village: tr('Vila', 'Village'), goldmine: tr('Mina da vila', 'Village mine'),
 };
 const REJECTION_REASONS: Record<string, string> = {
-  'platoons-off': 'os pelotões não estão ativos',
-  'not-platoon-unit': 'batedor, operário e construtor não entram em pelotão',
-  'too-many-units': 'um pelotão tem no máximo 12 unidades',
-  'platoon-defending': 'o pelotão está em defesa e fica perto da base (volte ao ataque para sair)',
-  'unknown-platoon': 'pelotão não encontrado',
-  'platoon-too-small': `o pelotão precisa de ${PLATOON.minToLeave} unidades para sair da base`,
-  'not-hypnotist': 'só o Hipnotizador hipnotiza', 'target-immune': 'Hipnotizadores e Estrategistas não podem ser hipnotizados',
-  'upgrade-unavailable': 'esta melhoria não está disponível', 'upgrade-in-progress': 'a vila já está erguendo uma obra',
-  'not-archer': 'só arqueiros entram na torre', 'tower-occupied': 'a torre já tem um arqueiro', 'tower-empty': 'a torre está vazia',
-  cooldown: 'aguarde a próxima ação',
-  'no-path': 'não há caminho livre',
-  'invalid-destination': 'destino bloqueado ou ocupado',
-  'already-there': 'a unidade já está no destino',
-  'insufficient-coins': 'moedas insuficientes',
-  'insufficient-wood': 'madeira insuficiente',
-  'insufficient-stone': 'pedra insuficiente',
-  'target-not-visible': 'alvo fora da visão',
-  'target-not-found': 'alvo não existe mais',
-  'out-of-range': 'alvo fora do alcance',
-  'out-of-build-range': 'construção fora do alcance da base e das vilas tomadas',
-  'cannot-attack': 'esta unidade não ataca',
-  'unit-cap': 'limite de população atingido',
-  'unit-cap-reached': 'limite global de 60 unidades atingido',
-  'civilian-capacity-reached': 'capacidade civil esgotada (construa Casas)',
-  'military-capacity-reached': 'capacidade militar esgotada (construa Quartéis)',
-  'not-builder': 'somente construtores podem construir barricadas, torres ou reparar',
-  'building-limit-reached': 'limite de construções atingido',
-  'building-at-max-hp': 'construção já com vida máxima',
+  'platoons-off': tr('os pelotões não estão ativos', 'platoons are not active'),
+  'not-platoon-unit': tr('batedor, operário e construtor não entram em pelotão', 'scouts, workers and builders do not join platoons'),
+  'too-many-units': tr('um pelotão tem no máximo 12 unidades', 'a platoon holds at most 12 units'),
+  'platoon-defending': tr('o pelotão está em defesa e fica perto da base (volte ao ataque para sair)', 'the platoon is defending and stays near the base (switch back to attack to leave)'),
+  'unknown-platoon': tr('pelotão não encontrado', 'platoon not found'),
+  'platoon-too-small': tr(`o pelotão precisa de ${PLATOON.minToLeave} unidades para sair da base`, `the platoon needs ${PLATOON.minToLeave} units to leave the base`),
+  'not-hypnotist': tr('só o Hipnotizador hipnotiza', 'only the Hypnotist can hypnotize'), 'target-immune': tr('Hipnotizadores e Estrategistas não podem ser hipnotizados', 'Hypnotists and Strategists cannot be hypnotized'),
+  'upgrade-unavailable': tr('esta melhoria não está disponível', 'this upgrade is not available'), 'upgrade-in-progress': tr('a vila já está erguendo uma obra', 'the village is already building something'),
+  'not-archer': tr('só arqueiros entram na torre', 'only archers can enter the tower'), 'tower-occupied': tr('a torre já tem um arqueiro', 'the tower already has an archer'), 'tower-empty': tr('a torre está vazia', 'the tower is empty'),
+  cooldown: tr('aguarde a próxima ação', 'wait for the next action'),
+  'no-path': tr('não há caminho livre', 'there is no clear path'),
+  'invalid-destination': tr('destino bloqueado ou ocupado', 'destination blocked or occupied'),
+  'already-there': tr('a unidade já está no destino', 'the unit is already at the destination'),
+  'insufficient-coins': tr('moedas insuficientes', 'not enough coins'),
+  'insufficient-wood': tr('madeira insuficiente', 'not enough wood'),
+  'insufficient-stone': tr('pedra insuficiente', 'not enough stone'),
+  'target-not-visible': tr('alvo fora da visão', 'target out of sight'),
+  'target-not-found': tr('alvo não existe mais', 'target no longer exists'),
+  'out-of-range': tr('alvo fora do alcance', 'target out of range'),
+  'out-of-build-range': tr('construção fora do alcance da base e das vilas tomadas', 'construction out of range of the base and captured villages'),
+  'cannot-attack': tr('esta unidade não ataca', 'this unit cannot attack'),
+  'unit-cap': tr('limite de população atingido', 'population limit reached'),
+  'unit-cap-reached': tr('limite global de 60 unidades atingido', 'global limit of 60 units reached'),
+  'civilian-capacity-reached': tr('capacidade civil esgotada (construa Casas)', 'civilian capacity full (build Houses)'),
+  'military-capacity-reached': tr('capacidade militar esgotada (construa Quartéis)', 'military capacity full (build Barracks)'),
+  'not-builder': tr('somente construtores podem construir barricadas, torres ou reparar', 'only builders can build barricades, towers or repair'),
+  'building-limit-reached': tr('limite de construções atingido', 'building limit reached'),
+  'building-at-max-hp': tr('construção já com vida máxima', 'building already at full health'),
 };
 function rejection(reason: string | undefined): string {
-  return reason ? `${REJECTION_REASONS[reason] ?? reason} (${reason})` : 'motivo desconhecido';
+  return reason ? `${REJECTION_REASONS[reason] ?? reason} (${reason})` : tr('motivo desconhecido', 'unknown reason');
 }
 
 function resourceCost(coins: number, wood: number, stone: number): string {
@@ -137,9 +138,9 @@ function resourceCost(coins: number, wood: number, stone: number): string {
 
 /** Botão de ação: imagem do pacote (com símbolo de reserva) e nome legível. */
 const STANCES: ReadonlyArray<{ stance: Stance; key: 'Z' | 'X' | 'C'; name: string; description: string }> = [
-  { stance: 'alert', key: 'Z', name: 'Alerta', description: `Vai até o inimigo que entra na visão, persegue até ${BALANCE.stances.alertLeash} casas e volta. O escudeiro encosta no inimigo.` },
-  { stance: 'hold', key: 'X', name: 'Manter', description: 'Ataca só o que está no alcance, sem sair do lugar.' },
-  { stance: 'passive', key: 'C', name: 'Passivo', description: 'Não reage. Ordens diretas continuam valendo.' },
+  { stance: 'alert', key: 'Z', name: tr('Alerta', 'Alert'), description: tr(`Vai até o inimigo que entra na visão, persegue até ${BALANCE.stances.alertLeash} casas e volta. O escudeiro encosta no inimigo.`, `Goes after any enemy that comes into sight, chases up to ${BALANCE.stances.alertLeash} tiles and returns. The shieldbearer closes in on the enemy.`) },
+  { stance: 'hold', key: 'X', name: tr('Manter', 'Hold'), description: tr('Ataca só o que está no alcance, sem sair do lugar.', 'Attacks only what is in range, without moving.') },
+  { stance: 'passive', key: 'C', name: tr('Passivo', 'Passive'), description: tr('Não reage. Ordens diretas continuam valendo.', 'Does not react. Direct orders still apply.') },
 ];
 
 /** The stance every unit shares, or null for a mixed selection. */
@@ -148,7 +149,7 @@ function sharedStance(units: readonly UnitEntity[]): Stance | null {
 }
 
 function stanceButtons(current: Stance | null): string {
-  return `<div class="stance-buttons" role="group" aria-label="Postura de combate">${STANCES.map(({ stance, key, name }) =>
+  return `<div class="stance-buttons" role="group" aria-label="${tr('Postura de combate', 'Combat stance')}">${STANCES.map(({ stance, key, name }) =>
     `<button id="btn-stance-${stance}" type="button" class="btn-stance ${current === stance ? 'active' : ''}" aria-pressed="${current === stance}"><span class="act-name">${name}</span><kbd>${key}</kbd></button>`).join('')}</div>`;
 }
 
@@ -157,27 +158,27 @@ function actionLabel(art: string, glyph: string, name: string): string {
 }
 
 const UPGRADE_NAMES: Record<UpgradeKind, string> = {
-  tower: 'Torre da vila', barracks: 'Quartel da vila', goldmine: 'Mina da vila',
+  tower: tr('Torre da vila', 'Village tower'), barracks: tr('Quartel da vila', 'Village barracks'), goldmine: tr('Mina da vila', 'Village mine'),
 };
 const UPGRADE_TEXT: Record<UpgradeKind, string> = {
-  tower: 'Dá visão e atira sozinha.',
-  barracks: 'Colonizada: treina tropas e dá vagas. Aliada: a vila sustenta mais tropas.',
-  goldmine: `Rende ${RACE_CONFIG.villageUpgrades.goldmine.coins} de ouro a cada ${RACE_CONFIG.villageUpgrades.goldmine.everySeconds}s.`,
+  tower: tr('Dá visão e atira sozinha.', 'Gives vision and shoots on its own.'),
+  barracks: tr('Colonizada: treina tropas e dá vagas. Aliada: a vila sustenta mais tropas.', 'Colonized: trains troops and adds slots. Allied: the village supports more troops.'),
+  goldmine: tr(`Rende ${RACE_CONFIG.villageUpgrades.goldmine.coins} de ouro a cada ${RACE_CONFIG.villageUpgrades.goldmine.everySeconds}s.`, `Yields ${RACE_CONFIG.villageUpgrades.goldmine.coins} gold every ${RACE_CONFIG.villageUpgrades.goldmine.everySeconds}s.`),
 };
 
 const UNIQUE_UNIT_TEXT: Partial<Record<UnitKind, string>> = {
-  ambusher: `Parado por ${RACE_CONFIG.units.ambusher.hideSeconds}s, se esconde: só é visto a até ${RACE_CONFIG.units.ambusher.revealDistance} casas. `
-    + 'O primeiro golpe escondido causa dano dobrado.',
-  hypnotist: `Toma o controle de um inimigo a até ${RACE_CONFIG.units.hypnotist.range} casas, para sempre. `
-    + `Leva ${RACE_CONFIG.units.hypnotist.channelSeconds}s e recarrega em ${RACE_CONFIG.units.hypnotist.cooldownSeconds}s.`,
-  strategist: `Suas unidades a até ${RACE_CONFIG.units.strategist.auraRadius} casas atacam `
-    + `${Math.round(RACE_CONFIG.units.strategist.attackSpeedBonus * 100)}% mais rápido. Não acumula.`,
+  ambusher: tr(`Parado por ${RACE_CONFIG.units.ambusher.hideSeconds}s, se esconde: só é visto a até ${RACE_CONFIG.units.ambusher.revealDistance} casas. `, `Standing still for ${RACE_CONFIG.units.ambusher.hideSeconds}s, it hides: only seen within ${RACE_CONFIG.units.ambusher.revealDistance} tiles. `)
+    + tr('O primeiro golpe escondido causa dano dobrado.', 'The first strike from hiding deals double damage.'),
+  hypnotist: tr(`Toma o controle de um inimigo a até ${RACE_CONFIG.units.hypnotist.range} casas, para sempre. `, `Takes control of an enemy within ${RACE_CONFIG.units.hypnotist.range} tiles, for good. `)
+    + tr(`Leva ${RACE_CONFIG.units.hypnotist.channelSeconds}s e recarrega em ${RACE_CONFIG.units.hypnotist.cooldownSeconds}s.`, `Takes ${RACE_CONFIG.units.hypnotist.channelSeconds}s and recharges in ${RACE_CONFIG.units.hypnotist.cooldownSeconds}s.`),
+  strategist: tr(`Suas unidades a até ${RACE_CONFIG.units.strategist.auraRadius} casas atacam `, `Your units within ${RACE_CONFIG.units.strategist.auraRadius} tiles attack `)
+    + tr(`${Math.round(RACE_CONFIG.units.strategist.attackSpeedBonus * 100)}% mais rápido. Não acumula.`, `${Math.round(RACE_CONFIG.units.strategist.attackSpeedBonus * 100)}% faster. Does not stack.`),
 };
 
 function colonizeText(offer: { income: { coins: number; wood: number; stone: number } | null; everySeconds: number }): string {
   return offer.income
-    ? `${offer.income.coins} moedas, ${offer.income.wood} madeira e ${offer.income.stone} pedra a cada ${offer.everySeconds}s`
-    : 'santuário com aura de cura, sem recursos';
+    ? tr(`${offer.income.coins} moedas, ${offer.income.wood} madeira e ${offer.income.stone} pedra a cada ${offer.everySeconds}s`, `${offer.income.coins} coins, ${offer.income.wood} wood and ${offer.income.stone} stone every ${offer.everySeconds}s`)
+    : tr('santuário com aura de cura, sem recursos', 'sanctuary with a healing aura, no resources');
 }
 
 function costBadges(coins: number, wood: number, stone: number): HTMLElement {
@@ -413,13 +414,13 @@ export class MapScene extends Phaser.Scene {
     const champion = readChampion(this.cache.text.get(TRAINED_AI_KEY));
     this.simulation.enableAI(this.foe, champion?.strategy);
     this.showOpponentBadge(champion
-      ? `Adversário: IA campeã do treino (versão ${champion.version}, geração ${champion.generation})`
-      : 'Campeã não encontrada: rode o treino primeiro. Jogando contra a IA padrão.');
+      ? tr(`Adversário: IA campeã do treino (versão ${champion.version}, geração ${champion.generation})`, `Opponent: training champion AI (version ${champion.version}, generation ${champion.generation})`)
+      : tr('Campeã não encontrada: rode o treino primeiro. Jogando contra a IA padrão.', 'Champion not found: run the training first. Playing against the default AI.'));
   }
 
   private enableFabio(): void {
     this.simulation.enableFabio(this.foe);
-    this.showOpponentBadge('Adversário: "Fabio" (joga como você descreveu)');
+    this.showOpponentBadge(tr('Adversário: "Fabio" (joga como você descreveu)', 'Opponent: "Fabio" (plays the way you described)'));
   }
 
   /** `?ia=fabio-treinado`: the champion of the Fabio-against-Fabio training. */
@@ -427,18 +428,18 @@ export class MapScene extends Phaser.Scene {
     const champion = readFabioChampion(this.cache.text.get(TRAINED_FABIO_KEY));
     this.simulation.enableFabio(this.foe, { tuning: champion?.tuning });
     this.showOpponentBadge(champion
-      ? `Adversário: "Fabio" treinado (versão ${champion.version}, geração ${champion.generation})`
-      : 'Fabio treinado não encontrado: rode o TREINAR_FABIO primeiro. Jogando contra o original.');
+      ? tr(`Adversário: "Fabio" treinado (versão ${champion.version}, geração ${champion.generation})`, `Opponent: trained "Fabio" (version ${champion.version}, generation ${champion.generation})`)
+      : tr('Fabio treinado não encontrado: rode o TREINAR_FABIO primeiro. Jogando contra o original.', 'Trained Fabio not found: run TREINAR_FABIO first. Playing against the original.'));
   }
 
   /** `?ia=lider` or a profile name: an opponent from the profile league. */
   private enableLeagueOpponent(wanted: string): void {
     const { profile, tuning, generation } = readLeagueOpponent(wanted, this.cache.text.get(LEAGUE_KEY));
     this.simulation.enableFabio(this.foe, { tuning });
-    const who = wanted === 'lider' ? `líder da liga, ${profile.name}` : `perfil ${profile.name}`;
+    const who = wanted === 'lider' ? tr(`líder da liga, ${profile.name}`, `league leader, ${profile.name}`) : `perfil ${profile.name}`;
     this.showOpponentBadge(generation === null
-      ? `Adversário: ${who} (ponto de partida, sem treino)`
-      : `Adversário: ${who} (liga, geração ${generation})`);
+      ? tr(`Adversário: ${who} (ponto de partida, sem treino)`, `Opponent: ${who} (starting point, untrained)`)
+      : tr(`Adversário: ${who} (liga, geração ${generation})`, `Opponent: ${who} (league, generation ${generation})`));
   }
 
   /** Saves this match to disk when the game was opened by one of the JOGAR_*.bat files. */
@@ -447,12 +448,12 @@ export class MapScene extends Phaser.Scene {
     badge.id = 'recording-badge';
     badge.style.cssText = 'position:fixed;left:50%;top:92px;transform:translateX(-50%);z-index:50;pointer-events:none;'
       + 'padding:2px 8px;border-radius:4px;background:#000b;color:#fff;font:11px sans-serif';
-    badge.textContent = '● Gravação ligada';
+    badge.textContent = tr('● Gravação ligada', '● Recording on');
     document.body.append(badge);
     this.events.once('shutdown', () => badge.remove());
     const startedAt = new Date();
     const write = createBrowserSink(recordingId(startedAt), (ok) => {
-      badge.textContent = ok ? '● Gravando partida' : '⚠ A gravação não está sendo salva';
+      badge.textContent = ok ? tr('● Gravando partida', '● Recording match') : tr('⚠ A gravação não está sendo salva', '⚠ The recording is not being saved');
     }, this.domListeners.signal);
     recordMatch(this.simulation, this.side, {
       write,
@@ -534,12 +535,12 @@ export class MapScene extends Phaser.Scene {
       invite = document.createElement('button');
       invite.type = 'button';
       invite.id = 'btn-room-invite';
-      invite.textContent = `Copiar convite da sala ${code}`;
+      invite.textContent = tr(`Copiar convite da sala ${code}`, `Copy invite for room ${code}`);
       invite.style.cssText = 'margin-top:4px;padding:4px 10px;pointer-events:auto;cursor:pointer';
       invite.addEventListener('click', () => {
         const copied = navigator.clipboard?.writeText(link) ?? Promise.reject(new Error('no clipboard'));
         // Without permission to copy, the address is shown to be copied by hand.
-        void copied.then(() => { invite!.textContent = 'Convite copiado!'; }, () => window.prompt('Envie este endereço:', link));
+        void copied.then(() => { invite!.textContent = tr('Convite copiado!', 'Invite copied!'); }, () => window.prompt(tr('Envie este endereço:', 'Send this address:'), link));
       });
       badge.append(invite);
       badge.style.zIndex = '130';
@@ -547,7 +548,7 @@ export class MapScene extends Phaser.Scene {
     const claim = document.createElement('button');
     claim.type = 'button';
     claim.id = 'btn-room-claim';
-    claim.textContent = 'Encerrar e ficar com a vitória';
+    claim.textContent = tr('Encerrar e ficar com a vitória', 'End and claim the victory');
     claim.hidden = true;
     claim.style.cssText = 'margin-top:4px;padding:4px 10px;pointer-events:auto;cursor:pointer';
     claim.addEventListener('click', () => room.claim(performance.now()));
@@ -557,7 +558,7 @@ export class MapScene extends Phaser.Scene {
     const surrender = document.createElement('button');
     surrender.type = 'button';
     surrender.id = 'btn-surrender';
-    surrender.textContent = 'Desistir';
+    surrender.textContent = tr('Desistir', 'Surrender');
     surrender.hidden = true;
     let disarm = 0;
     surrender.addEventListener('click', () => {
@@ -608,7 +609,7 @@ export class MapScene extends Phaser.Scene {
     const first = results[0]?.result;
     if (order.type === 'release-formation' || !first || results.some((item) => item.result.accepted)) return;
     const feedback = document.querySelector('#command-feedback');
-    if (feedback && !first.accepted) feedback.textContent = `Ordem recusada: ${rejection(first.reason)}.`;
+    if (feedback && !first.accepted) feedback.textContent = tr(`Ordem recusada: ${rejection(first.reason)}.`, `Order refused: ${rejection(first.reason)}.`);
   }
 
   private showOpponentBadge(text: string): void {
@@ -733,8 +734,8 @@ export class MapScene extends Phaser.Scene {
       if (!soundBtn) return;
       const on = this.soundSystem.isEnabled();
       soundBtn.textContent = on ? '🔊' : '🔇';
-      soundBtn.setAttribute('aria-label', on ? 'Desativar áudio' : 'Ativar áudio');
-      soundBtn.dataset.tooltipDescription = on ? 'Os sons estão ativos. Clique para silenciar.' : 'O áudio está silenciado. Clique para ativar os sons.';
+      soundBtn.setAttribute('aria-label', on ? tr('Desativar áudio', 'Mute audio') : tr('Ativar áudio', 'Unmute audio'));
+      soundBtn.dataset.tooltipDescription = on ? tr('Os sons estão ativos. Clique para silenciar.', 'Sounds are on. Click to mute.') : tr('O áudio está silenciado. Clique para ativar os sons.', 'Audio is muted. Click to turn sounds on.');
       soundBtn.classList.toggle('muted', !on);
     };
     updateSoundBtn();
@@ -847,10 +848,10 @@ export class MapScene extends Phaser.Scene {
           if (fb) {
             if (this.barricadeDragStart) {
               fb.textContent = isValid
-                ? `Linha de ${count} barricada(s) válida. Custo: ${woodCost} madeira, ${stoneCost} pedra.`
-                : `Linha de ${count} barricada(s) inválida: ${rejection(this.barricadeLineValidation?.reason)} (Custo: ${woodCost}m, ${stoneCost}p).`;
+                ? tr(`Linha de ${count} barricada(s) válida. Custo: ${woodCost} madeira, ${stoneCost} pedra.`, `Line of ${count} barricade(s) valid. Cost: ${woodCost} wood, ${stoneCost} stone.`)
+                : tr(`Linha de ${count} barricada(s) inválida: ${rejection(this.barricadeLineValidation?.reason)} (Custo: ${woodCost}m, ${stoneCost}p).`, `Line of ${count} barricade(s) invalid: ${rejection(this.barricadeLineValidation?.reason)} (Cost: ${woodCost}w, ${stoneCost}s).`);
             } else {
-              fb.textContent = `Construir Barricada (${woodCost}m, ${stoneCost}p). Clique e arraste para traçar linha.`;
+              fb.textContent = tr(`Construir Barricada (${woodCost}m, ${stoneCost}p). Clique e arraste para traçar linha.`, `Build Barricade (${woodCost}w, ${stoneCost}s). Click and drag to draw a line.`);
             }
           }
           return;
@@ -910,8 +911,8 @@ export class MapScene extends Phaser.Scene {
         this.placementGhostGraphics.strokeRect(gx * CELL_SIZE, gy * CELL_SIZE, width * CELL_SIZE, height * CELL_SIZE);
         if (outOfBuildRange) {
           const fb = document.querySelector('#command-feedback');
-          if (fb && fb.textContent !== 'Posição além do alcance da Base e das vilas tomadas.') {
-            fb.textContent = 'Posição além do alcance da Base e das vilas tomadas.';
+          if (fb && fb.textContent !== tr('Posição além do alcance da Base e das vilas tomadas.', 'Position beyond the reach of the Base and captured villages.')) {
+            fb.textContent = tr('Posição além do alcance da Base e das vilas tomadas.', 'Position beyond the reach of the Base and captured villages.');
           }
         }
       }
@@ -1017,11 +1018,11 @@ export class MapScene extends Phaser.Scene {
           if (accepted > 0) this.soundSystem.play('order');
           if (feedback && landing) {
             feedback.textContent = accepted > 0
-              ? `Safe point definido em (${landing.destination.join(', ')}) para ${accepted} unidade(s).`
-              : 'Safe point indisponível para essa posição.';
+              ? tr(`Safe point definido em (${landing.destination.join(', ')}) para ${accepted} unidade(s).`, `Safe point set at (${landing.destination.join(', ')}) for ${accepted} unit(s).`)
+              : tr('Safe point indisponível para essa posição.', 'Safe point unavailable for that position.');
           }
         } else if (pointer.button === 2 && feedback) {
-          feedback.textContent = 'Definição de safe point cancelada.';
+          feedback.textContent = tr('Definição de safe point cancelada.', 'Safe point setting cancelled.');
         }
         this.safePointPlacementMode = false;
         this.placementGhostGraphics.clear();
@@ -1040,7 +1041,7 @@ export class MapScene extends Phaser.Scene {
           if (this.rallyBuildingId && landing) {
             const destination = landing.destination;
             const b = this.simulation.entities.get(this.rallyBuildingId);
-            const bLabel = b && b.category === 'building' ? LABELS[b.kind] : 'Construção';
+            const bLabel = b && b.category === 'building' ? LABELS[b.kind] : tr('Construção', 'Building');
             const res = this.send({
               type: 'set-rally-point',
               team: this.side,
@@ -1052,13 +1053,13 @@ export class MapScene extends Phaser.Scene {
             const feedback = document.querySelector('#command-feedback');
             if (feedback) {
               feedback.textContent = res.accepted
-                ? `Ponto de reunião da ${bLabel} definido para (${destination.join(', ')}).`
-                : `Ponto de reunião indisponível: ${rejection(res.reason)}.`;
+                ? tr(`Ponto de reunião da ${bLabel} definido para (${destination.join(', ')}).`, `Rally point for ${bLabel} set to (${destination.join(', ')}).`)
+                : tr(`Ponto de reunião indisponível: ${rejection(res.reason)}.`, `Rally point unavailable: ${rejection(res.reason)}.`);
             }
           }
         } else if (pointer.button === 2) {
           const feedback = document.querySelector('#command-feedback');
-          if (feedback) feedback.textContent = 'Definição de ponto de reunião cancelada.';
+          if (feedback) feedback.textContent = tr('Definição de ponto de reunião cancelada.', 'Rally point setting cancelled.');
         }
         this.rallyPlacementMode = false;
         this.rallyBuildingId = null;
@@ -1098,14 +1099,14 @@ export class MapScene extends Phaser.Scene {
           const feedback = document.querySelector('#command-feedback');
           if (feedback) {
             feedback.textContent = results.length === 0
-              ? `Selecione uma unidade ${this.sideWord} para Attack Move.`
+              ? tr(`Selecione uma unidade ${this.sideWord} para Attack Move.`, `Select a ${this.sideWord} unit for Attack Move.`)
               : accepted > 0
-                ? `${accepted} ordem(ns) de Attack Move enviada(s) para (${destination.join(', ')}).`
-                : `Attack Move indisponível: ${results[0].result.accepted ? '' : rejection(results[0].result.reason)}.`;
+                ? tr(`${accepted} ordem(ns) de Attack Move enviada(s) para (${destination.join(', ')}).`, `${accepted} Attack Move order(s) sent to (${destination.join(', ')}).`)
+                : tr(`Attack Move indisponível: ${results[0].result.accepted ? '' : rejection(results[0].result.reason)}.`, `Attack Move unavailable: ${results[0].result.accepted ? '' : rejection(results[0].result.reason)}.`);
           }
         } else if (pointer.button === 2) {
           const feedback = document.querySelector('#command-feedback');
-          if (feedback) feedback.textContent = 'Modo Attack Move cancelado.';
+          if (feedback) feedback.textContent = tr('Modo Attack Move cancelado.', 'Attack Move mode cancelled.');
         }
         this.attackMoveMode = false;
         this.placementGhostGraphics.clear();
@@ -1138,20 +1139,20 @@ export class MapScene extends Phaser.Scene {
                 if (feedback) {
                   feedback.textContent = result.accepted
                     ? (this.barricadeLineCells.length === 1
-                        ? 'Construção de Barricada iniciada.'
-                        : `Construção de ${this.barricadeLineCells.length} barricadas iniciada!`)
-                    : `Construção indisponível: ${rejection(result.reason)}.`;
+                        ? tr('Construção de Barricada iniciada.', 'Barricade construction started.')
+                        : tr(`Construção de ${this.barricadeLineCells.length} barricadas iniciada!`, `Construction of ${this.barricadeLineCells.length} barricades started!`))
+                    : tr(`Construção indisponível: ${rejection(result.reason)}.`, `Construction unavailable: ${rejection(result.reason)}.`);
                 }
               } else {
                 const feedback = document.querySelector('#command-feedback');
                 if (feedback) {
-                  feedback.textContent = `Linha de barricadas inválida: ${rejection(this.barricadeLineValidation?.reason)}. Ordem cancelada.`;
+                  feedback.textContent = tr(`Linha de barricadas inválida: ${rejection(this.barricadeLineValidation?.reason)}. Ordem cancelada.`, `Invalid barricade line: ${rejection(this.barricadeLineValidation?.reason)}. Order cancelled.`);
                 }
               }
             }
           } else if (pointer.button === 2) {
             const feedback = document.querySelector('#command-feedback');
-            if (feedback) feedback.textContent = 'Modo de construção de barricada cancelado.';
+            if (feedback) feedback.textContent = tr('Modo de construção de barricada cancelado.', 'Barricade building mode cancelled.');
           }
           this.placementMode = null;
           this.barricadeDragStart = null;
@@ -1187,12 +1188,12 @@ export class MapScene extends Phaser.Scene {
             if (result.accepted) this.soundSystem.play('order');
             const feedback = document.querySelector('#command-feedback');
             if (feedback) feedback.textContent = result.accepted
-              ? `Construção de ${LABELS[this.placementMode.kind]} iniciada em (${gx}, ${gy}).`
-              : `Construção indisponível: ${rejection(result.reason)}.`;
+              ? tr(`Construção de ${LABELS[this.placementMode.kind]} iniciada em (${gx}, ${gy}).`, `Construction of ${LABELS[this.placementMode.kind]} started at (${gx}, ${gy}).`)
+              : tr(`Construção indisponível: ${rejection(result.reason)}.`, `Construction unavailable: ${rejection(result.reason)}.`);
           }
         } else if (pointer.button === 2) {
           const feedback = document.querySelector('#command-feedback');
-          if (feedback) feedback.textContent = 'Modo de construção cancelado.';
+          if (feedback) feedback.textContent = tr('Modo de construção cancelado.', 'Building mode cancelled.');
         }
         this.placementMode = null;
         this.placementGhostGraphics.clear();
@@ -1268,9 +1269,9 @@ export class MapScene extends Phaser.Scene {
           const feedback = document.querySelector('#command-feedback');
           if (feedback && hypnotism) feedback.textContent = hypnotism;
           else if (feedback) feedback.textContent = results.length === 0
-            ? `Selecione uma unidade ${this.sideWord} para atacar.`
-            : accepted > 0 ? `${accepted} ordem(ns) de ataque contra ${LABELS[clickedEntity.kind]} enviada(s).`
-              : `Ataque indisponível: ${results[0].result.accepted ? '' : rejection(results[0].result.reason)}.`;
+            ? tr(`Selecione uma unidade ${this.sideWord} para atacar.`, `Select a ${this.sideWord} unit to attack.`)
+            : accepted > 0 ? tr(`${accepted} ordem(ns) de ataque contra ${LABELS[clickedEntity.kind]} enviada(s).`, `${accepted} attack order(s) sent against ${LABELS[clickedEntity.kind]}.`)
+              : tr(`Ataque indisponível: ${results[0].result.accepted ? '' : rejection(results[0].result.reason)}.`, `Attack unavailable: ${results[0].result.accepted ? '' : rejection(results[0].result.reason)}.`);
           this.refreshSelection();
           this.refreshTeamStatus();
           this.dragStart = null;
@@ -1296,7 +1297,7 @@ export class MapScene extends Phaser.Scene {
           if (result.accepted) this.soundSystem.play('order');
           const feedback = document.querySelector('#command-feedback');
           if (feedback) feedback.textContent = result.accepted
-            ? 'Arqueiro indo para a torre.' : `Não foi possível guarnecer a torre: ${rejection(result.reason)}.`;
+            ? tr('Arqueiro indo para a torre.', 'Archer heading to the tower.') : tr(`Não foi possível guarnecer a torre: ${rejection(result.reason)}.`, `Could not garrison the tower: ${rejection(result.reason)}.`);
           this.refreshSelection();
           this.dragStart = null;
           this.lastPointer = null;
@@ -1320,9 +1321,9 @@ export class MapScene extends Phaser.Scene {
             if (result.accepted) this.soundSystem.play('order');
             const feedback = document.querySelector('#command-feedback');
             if (feedback) feedback.textContent = result.accepted
-              ? `Obra retomada: ${LABELS[clickedEntity.kind]}.`
-              : result.reason === 'under-construction' ? 'Outra unidade já está nesta obra.'
-                : `Não foi possível retomar a obra: ${rejection(result.reason)}.`;
+              ? tr(`Obra retomada: ${LABELS[clickedEntity.kind]}.`, `Construction resumed: ${LABELS[clickedEntity.kind]}.`)
+              : result.reason === 'under-construction' ? tr('Outra unidade já está nesta obra.', 'Another unit is already on this construction.')
+                : tr(`Não foi possível retomar a obra: ${rejection(result.reason)}.`, `Could not resume construction: ${rejection(result.reason)}.`);
             this.refreshSelection();
             this.refreshTeamStatus();
             this.dragStart = null;
@@ -1349,8 +1350,8 @@ export class MapScene extends Phaser.Scene {
             if (acceptedCount > 0) this.soundSystem.play('order');
             const feedback = document.querySelector('#command-feedback');
             if (feedback) feedback.textContent = acceptedCount > 0
-              ? `${acceptedCount > 1 ? `${acceptedCount} construtores iniciando reparo` : 'Reparo'} de ${LABELS[clickedEntity.kind]} iniciado.`
-              : `Reparo indisponível: ${lastFailure.accepted ? '' : rejection(lastFailure.reason)}.`;
+              ? tr(`${acceptedCount > 1 ? `${acceptedCount} construtores iniciando reparo` : tr('Reparo', 'Repair')} de ${LABELS[clickedEntity.kind]} iniciado.`, `${acceptedCount > 1 ? `${acceptedCount} builders starting repair` : 'Repair'} of ${LABELS[clickedEntity.kind]} started.`)
+              : tr(`Reparo indisponível: ${lastFailure.accepted ? '' : rejection(lastFailure.reason)}.`, `Repair unavailable: ${lastFailure.accepted ? '' : rejection(lastFailure.reason)}.`);
             this.refreshSelection();
             this.refreshTeamStatus();
             this.dragStart = null;
@@ -1385,8 +1386,8 @@ export class MapScene extends Phaser.Scene {
           const feedback = document.querySelector('#command-feedback');
           if (feedback) {
             feedback.textContent = res.accepted
-              ? `Ponto de reunião da ${LABELS[selectedBuilding.kind]} definido para (${landing.destination.join(', ')}).`
-              : `Ponto de reunião indisponível: ${rejection(res.reason)}.`;
+              ? tr(`Ponto de reunião da ${LABELS[selectedBuilding.kind]} definido para (${landing.destination.join(', ')}).`, `Rally point for ${LABELS[selectedBuilding.kind]} set to (${landing.destination.join(', ')}).`)
+              : tr(`Ponto de reunião indisponível: ${rejection(res.reason)}.`, `Rally point unavailable: ${rejection(res.reason)}.`);
           }
           this.refreshSelection();
           this.dragStart = null;
@@ -1426,11 +1427,11 @@ export class MapScene extends Phaser.Scene {
           this.addWorldEffect('ring', (target[0] + 0.5) * CELL_SIZE, (target[1] + 0.5) * CELL_SIZE, this.side, workType ? 0xfacc15 : 0x55ff55, FX_VISUALS.orderDurationMs, 1);
         }
         const feedback = document.querySelector('#command-feedback');
-        const workLabel = workType === 'mine' ? 'mina' : workType === 'gather' ? (terrain === 'stone' ? 'coleta de pedra' : 'coleta') : 'movimento';
+        const workLabel = workType === 'mine' ? tr('mina', 'mining') : workType === 'gather' ? (terrain === 'stone' ? tr('coleta de pedra', 'stone gathering') : tr('coleta', 'gathering')) : tr('movimento', 'move');
         if (feedback) feedback.textContent = results.length === 0
-          ? `Selecione uma unidade ${this.sideWord} para mover.`
-          : accepted > 0 ? `${accepted} ordem(ns) de ${workLabel} recebida(s) para (${target.join(', ')}).`
-            : `Ordem indisponível: ${results[0].result.accepted ? '' : rejection(results[0].result.reason)}.`;
+          ? tr(`Selecione uma unidade ${this.sideWord} para mover.`, `Select a ${this.sideWord} unit to move.`)
+          : accepted > 0 ? tr(`${accepted} ordem(ns) de ${workLabel} recebida(s) para (${target.join(', ')}).`, `${accepted} ${workLabel} order(s) received for (${target.join(', ')}).`)
+            : tr(`Ordem indisponível: ${results[0].result.accepted ? '' : rejection(results[0].result.reason)}.`, `Order unavailable: ${results[0].result.accepted ? '' : rejection(results[0].result.reason)}.`);
         this.refreshSelection();
       }
       this.dragStart = null;
@@ -1489,8 +1490,8 @@ export class MapScene extends Phaser.Scene {
           const feedback = document.querySelector('#command-feedback');
           if (feedback) {
             feedback.textContent = recorded
-              ? `Grupo de controle ${digit} gravado (${this.selection.getControlGroup(digit).length} tropas).`
-              : `Grupo de controle ${digit} limpo.`;
+              ? tr(`Grupo de controle ${digit} gravado (${this.selection.getControlGroup(digit).length} tropas).`, `Control group ${digit} saved (${this.selection.getControlGroup(digit).length} troops).`)
+              : tr(`Grupo de controle ${digit} limpo.`, `Control group ${digit} cleared.`);
           }
           if (recorded) this.soundSystem.play('click');
         } else {
@@ -1499,7 +1500,7 @@ export class MapScene extends Phaser.Scene {
             this.soundSystem.play('click');
             const feedback = document.querySelector('#command-feedback');
             if (feedback) {
-              feedback.textContent = `Grupo ${digit} selecionado (${this.selection.selectedIds.length} tropas).`;
+              feedback.textContent = tr(`Grupo ${digit} selecionado (${this.selection.selectedIds.length} tropas).`, `Group ${digit} selected (${this.selection.selectedIds.length} troops).`);
             }
             this.refreshSelection();
           }
@@ -1598,14 +1599,14 @@ export class MapScene extends Phaser.Scene {
       togglePanel(true);
       this.simulation.addResources(this.side, 10000, 10000, 10000);
       this.refreshTeamStatus();
-      setMsg('Ambiente de Testes / Sandbox carregado! Recursos extras liberados.');
+      setMsg(tr('Ambiente de Testes / Sandbox carregado! Recursos extras liberados.', 'Test Environment / Sandbox loaded! Extra resources unlocked.'));
     }
 
     // 1. Recursos
     document.querySelector('#sb-add-res')?.addEventListener('click', () => {
       this.simulation.addResources(this.side, 5000, 5000, 5000);
       this.refreshTeamStatus();
-      setMsg('Sandbox: +5.000 moedas, madeira e pedra adicionados!');
+      setMsg(tr('Sandbox: +5.000 moedas, madeira e pedra adicionados!', 'Sandbox: +5,000 coins, wood and stone added!'));
     }, { signal: this.domListeners.signal });
 
     document.querySelector('#sb-inf-res')?.addEventListener('click', () => {
@@ -1613,20 +1614,20 @@ export class MapScene extends Phaser.Scene {
       this.simulation.teams[this.side].wood = 99999;
       this.simulation.teams[this.side].stone = 99999;
       this.refreshTeamStatus();
-      setMsg('Sandbox: Recursos definidos para 99.999!');
+      setMsg(tr('Sandbox: Recursos definidos para 99.999!', 'Sandbox: resources set to 99,999!'));
     }, { signal: this.domListeners.signal });
 
     // 2. Produção e Obra Instantânea
     const fastProd = document.querySelector<HTMLInputElement>('#sb-fast-prod');
     fastProd?.addEventListener('change', () => {
       this.simulation.production.instantProduction = !!fastProd.checked;
-      setMsg(`Sandbox: Treino instantâneo ${fastProd.checked ? 'ATIVADO' : 'desativado'}.`);
+      setMsg(tr(`Sandbox: Treino instantâneo ${fastProd.checked ? 'ATIVADO' : 'desativado'}.`, `Sandbox: instant training ${fastProd.checked ? 'ON' : 'off'}.`));
     }, { signal: this.domListeners.signal });
 
     const fastBuild = document.querySelector<HTMLInputElement>('#sb-fast-build');
     fastBuild?.addEventListener('change', () => {
       this.simulation.construction.instantBuild = !!fastBuild.checked;
-      setMsg(`Sandbox: Obra instantânea ${fastBuild.checked ? 'ATIVADA' : 'desativada'}.`);
+      setMsg(tr(`Sandbox: Obra instantânea ${fastBuild.checked ? 'ATIVADA' : 'desativada'}.`, `Sandbox: instant building ${fastBuild.checked ? 'ON' : 'off'}.`));
     }, { signal: this.domListeners.signal });
 
     // 3. Velocidade
@@ -1640,7 +1641,7 @@ export class MapScene extends Phaser.Scene {
         this.simulation.gameSpeed = speed;
         document.querySelectorAll('.btn-speed').forEach((btn) => btn.classList.remove('active'));
         (e.currentTarget as HTMLElement)?.classList.add('active');
-        setMsg(`Sandbox: Velocidade ajustada para ${speed}x.`);
+        setMsg(tr(`Sandbox: Velocidade ajustada para ${speed}x.`, `Sandbox: speed set to ${speed}x.`));
       }, { signal: this.domListeners.signal });
     }
 
@@ -1664,7 +1665,7 @@ export class MapScene extends Phaser.Scene {
           this.displayPositions.set(u.id, { x: u.x, y: u.y });
           this.drawEntities();
           this.refreshTeamStatus();
-          setMsg(`Sandbox: ${LABELS[kind]} ${this.sideWord} gerado em (${u.x}, ${u.y})!`);
+          setMsg(tr(`Sandbox: ${LABELS[kind]} ${this.sideWord} gerado em (${u.x}, ${u.y})!`, `Sandbox: ${this.sideWord} ${LABELS[kind]} spawned at (${u.x}, ${u.y})!`));
         }
       }, { signal: this.domListeners.signal });
     }
@@ -1676,7 +1677,7 @@ export class MapScene extends Phaser.Scene {
       }
       this.drawEntities();
       this.refreshTeamStatus();
-      setMsg(`Sandbox: Esquadrão de 5 soldados ${SIDE_NAMES[this.side].many} gerado na base!`);
+      setMsg(tr(`Sandbox: Esquadrão de 5 soldados ${SIDE_NAMES[this.side].many} gerado na base!`, `Sandbox: squad of 5 ${SIDE_NAMES[this.side].many} soldiers spawned at the base!`));
     }, { signal: this.domListeners.signal });
 
     document.querySelector('#sb-spawn-mixed-army')?.addEventListener('click', () => {
@@ -1692,7 +1693,7 @@ export class MapScene extends Phaser.Scene {
       }
       this.drawEntities();
       this.refreshTeamStatus();
-      setMsg('Sandbox: Exército misto de 10 tropas (2 escudeiros, 4 soldados, 2 arqueiros, 2 batedores) gerado!');
+      setMsg(tr('Sandbox: Exército misto de 10 tropas (2 escudeiros, 4 soldados, 2 arqueiros, 2 batedores) gerado!', 'Sandbox: mixed army of 10 troops (2 shieldbearers, 4 soldiers, 2 archers, 2 scouts) spawned!'));
     }, { signal: this.domListeners.signal });
 
     // 5. Inimigos & IA
@@ -1702,7 +1703,7 @@ export class MapScene extends Phaser.Scene {
         if (u) this.displayPositions.set(u.id, { x: u.x, y: u.y });
       }
       this.drawEntities();
-      setMsg(`Sandbox: 3 soldados inimigos ${SIDE_NAMES[this.foe].many} gerados no centro do mapa!`);
+      setMsg(tr(`Sandbox: 3 soldados inimigos ${SIDE_NAMES[this.foe].many} gerados no centro do mapa!`, `Sandbox: 3 enemy ${SIDE_NAMES[this.foe].many} soldiers spawned at the center of the map!`));
     }, { signal: this.domListeners.signal });
 
     const aiToggleBtn = document.querySelector<HTMLButtonElement>('#sb-toggle-ai');
@@ -1724,7 +1725,7 @@ export class MapScene extends Phaser.Scene {
       this.drawFog();
       this.drawEntities();
       this.minimap.render(this.cameras.main.worldView, CELL_SIZE, this.displayPositions, true);
-      setMsg(`Sandbox: Visão de mapa inteiro ${revealCheck.checked ? 'ATIVADA' : 'desativada'}.`);
+      setMsg(tr(`Sandbox: Visão de mapa inteiro ${revealCheck.checked ? 'ATIVADA' : 'desativada'}.`, `Sandbox: full map vision ${revealCheck.checked ? 'ON' : 'off'}.`));
     }, { signal: this.domListeners.signal });
   }
 
@@ -1742,7 +1743,7 @@ export class MapScene extends Phaser.Scene {
     if (accepted > 0) {
       this.soundSystem.play('click');
       const fb = document.querySelector('#command-feedback');
-      if (fb) fb.textContent = `Postura ${STANCES.find((item) => item.stance === stance)?.name}: ${accepted} unidade(s).`;
+      if (fb) fb.textContent = tr(`Postura ${STANCES.find((item) => item.stance === stance)?.name}: ${accepted} unidade(s).`, `Stance ${STANCES.find((item) => item.stance === stance)?.name}: ${accepted} unit(s).`);
     }
     this.refreshSelection();
   }
@@ -1762,7 +1763,7 @@ export class MapScene extends Phaser.Scene {
     const landing = resolvePlayerDestination(this.simulation, clicked);
     if (!landing) {
       const feedback = document.querySelector('#command-feedback');
-      if (feedback) feedback.textContent = 'Sem terra por perto: ordem não aceita.';
+      if (feedback) feedback.textContent = tr('Sem terra por perto: ordem não aceita.', 'No land nearby: order not accepted.');
     }
     return landing;
   }
@@ -1782,8 +1783,8 @@ export class MapScene extends Phaser.Scene {
     const fb = document.querySelector('#command-feedback');
     if (fb) {
       fb.textContent = this.safePointPlacementMode
-        ? 'Clique no mapa para definir o safe point da seleção. Botão direito cancela.'
-        : 'Definição de safe point cancelada.';
+        ? tr('Clique no mapa para definir o safe point da seleção. Botão direito cancela.', 'Click the map to set the safe point for the selection. Right-click cancels.')
+        : tr('Definição de safe point cancelada.', 'Safe point setting cancelled.');
     }
     this.refreshSelection();
   }
@@ -1801,8 +1802,8 @@ export class MapScene extends Phaser.Scene {
     if (moved > 0) this.soundSystem.play('order');
     if (fb) {
       fb.textContent = moved > 0
-        ? `${moved} unidade(s) recuando para o safe point.`
-        : withoutPoint > 0 ? 'Defina um safe point antes de recuar.' : 'Nada a recuar: já estão no safe point.';
+        ? tr(`${moved} unidade(s) recuando para o safe point.`, `${moved} unit(s) retreating to the safe point.`)
+        : withoutPoint > 0 ? tr('Defina um safe point antes de recuar.', 'Set a safe point before retreating.') : tr('Nada a recuar: já estão no safe point.', 'Nothing to retreat: already at the safe point.');
     }
     this.refreshSelection();
   }
@@ -1817,8 +1818,8 @@ export class MapScene extends Phaser.Scene {
     const fb = document.querySelector('#command-feedback');
     if (fb) {
       fb.textContent = this.attackMoveMode
-        ? 'Modo Attack Move ativado: clique com botão esquerdo no mapa para definir o destino. Botão direito cancela.'
-        : 'Modo Attack Move cancelado.';
+        ? tr('Modo Attack Move ativado: clique com botão esquerdo no mapa para definir o destino. Botão direito cancela.', 'Attack Move mode on: left-click the map to set the destination. Right-click cancels.')
+        : tr('Modo Attack Move cancelado.', 'Attack Move mode cancelled.');
     }
     this.refreshSelection();
   }
@@ -1830,16 +1831,16 @@ export class MapScene extends Phaser.Scene {
       this.rallyBuildingId = null;
       this.placementGhostGraphics.clear();
       const fb = document.querySelector('#command-feedback');
-      if (fb) fb.textContent = 'Definição de ponto de reunião cancelada.';
+      if (fb) fb.textContent = tr('Definição de ponto de reunião cancelada.', 'Rally point setting cancelled.');
     } else {
       this.rallyPlacementMode = true;
       this.rallyBuildingId = buildingId;
       this.attackMoveMode = false;
       this.placementMode = null;
       const building = this.simulation.entities.get(buildingId);
-      const bLabel = building && building.category === 'building' ? LABELS[building.kind] : 'Construção';
+      const bLabel = building && building.category === 'building' ? LABELS[building.kind] : tr('Construção', 'Building');
       const fb = document.querySelector('#command-feedback');
-      if (fb) fb.textContent = `Clique no mapa para definir o Ponto de Reunião da ${bLabel}. Botão direito cancela.`;
+      if (fb) fb.textContent = tr(`Clique no mapa para definir o Ponto de Reunião da ${bLabel}. Botão direito cancela.`, `Click the map to set the Rally Point for ${bLabel}. Right-click cancels.`);
     }
     this.refreshSelection();
   }
@@ -1880,7 +1881,7 @@ export class MapScene extends Phaser.Scene {
       this.selection.selectAt(village.x, village.y);
       this.refreshSelection();
       const fb = document.querySelector('#command-feedback');
-      if (fb) fb.textContent = 'Vila conquistada! Escolha: Aliar (tropas) ou Colonizar (recursos). A escolha é definitiva.';
+      if (fb) fb.textContent = tr('Vila conquistada! Escolha: Aliar (tropas) ou Colonizar (recursos). A escolha é definitiva.', 'Village captured! Choose: Ally (troops) or Colonize (resources). The choice is final.');
     }
   }
 
@@ -1905,8 +1906,8 @@ export class MapScene extends Phaser.Scene {
       const feedback = document.querySelector('#command-feedback');
       const failure = movementFailures[0];
       const failed = this.simulation.entities.get(failure.unitId);
-      const name = failed ? LABELS[failed.kind] : 'unidade';
-      if (feedback) feedback.textContent = `Marcha interrompida: ${name} · ${rejection(failure.reason)}.`;
+      const name = failed ? LABELS[failed.kind] : tr('unidade', 'unit');
+      if (feedback) feedback.textContent = tr(`Marcha interrompida: ${name} · ${rejection(failure.reason)}.`, `March interrupted: ${name} · ${rejection(failure.reason)}.`);
     }
     for (const event of movementEvents) {
       const unit = this.simulation.entities.get(event.unitId);
@@ -2159,7 +2160,7 @@ export class MapScene extends Phaser.Scene {
 
           const aiDebugEl = document.querySelector('#ai-debug');
           if (aiDebugEl) {
-            aiDebugEl.textContent = `${SIDE_NAMES[this.foe].ai}: ${dbg.decision} (P:${dbg.priority}) · ${dbg.goal} · Desejado: C:${dbg.desiredResources.coins} M:${dbg.desiredResources.wood} P:${dbg.desiredResources.stone} · Ação: ${dbg.chosenAction}`;
+            aiDebugEl.textContent = `${SIDE_NAMES[this.foe].ai}: ${dbg.decision} (P:${dbg.priority}) · ${dbg.goal} · ${tr('Desejado', 'Wanted')}: C:${dbg.desiredResources.coins} M:${dbg.desiredResources.wood} P:${dbg.desiredResources.stone} · ${tr('Ação', 'Action')}: ${dbg.chosenAction}`;
           }
         }
       }
@@ -2250,11 +2251,11 @@ export class MapScene extends Phaser.Scene {
     const summary = document.querySelector('#result-summary');
     const stats = document.querySelector('#result-stats tbody');
     const panel = document.querySelector('#game-result');
-    if (title) title.textContent = victory ? 'Vitória!' : 'Derrota';
+    if (title) title.textContent = victory ? tr('Vitória!', 'Victory!') : tr('Derrota', 'Defeat');
     if (summary) {
-      summary.textContent = result.reason === 'surrender' ? (victory ? 'O adversário desistiu.' : 'Você desistiu.')
-        : result.reason === 'abandon' ? 'O adversário abandonou a partida.'
-          : victory ? 'Você destruiu a base inimiga.' : 'Sua base foi destruída.';
+      summary.textContent = result.reason === 'surrender' ? (victory ? tr('O adversário desistiu.', 'Your opponent surrendered.') : tr('Você desistiu.', 'You surrendered.'))
+        : result.reason === 'abandon' ? tr('O adversário abandonou a partida.', 'Your opponent left the match.')
+          : victory ? tr('Você destruiu a base inimiga.', 'You destroyed the enemy base.') : tr('Sua base foi destruída.', 'Your base was destroyed.');
     }
     const visualReport = document.querySelector<HTMLElement>('#result-visual');
     if (visualReport) {
@@ -2273,20 +2274,20 @@ export class MapScene extends Phaser.Scene {
     if (stats) {
       stats.replaceChildren();
       const entries = [
-        ['Tropas produzidas', result.stats.blue.troopsProduced, result.stats.red.troopsProduced],
-        ['Tropas abatidas', result.stats.blue.troopsKilled, result.stats.red.troopsKilled],
-        ['Operários produzidos', result.stats.blue.workersProduced, result.stats.red.workersProduced],
-        ['Operários abatidos', result.stats.blue.workersKilled, result.stats.red.workersKilled],
-        ['Ouro coletado', Math.floor(result.stats.blue.coinsCollected), Math.floor(result.stats.red.coinsCollected)],
-        ['Ouro gasto', Math.floor(result.stats.blue.coinsSpent), Math.floor(result.stats.red.coinsSpent)],
-        ['Madeira coletada', Math.floor(result.stats.blue.woodCollected), Math.floor(result.stats.red.woodCollected)],
-        ['Madeira gasta', Math.floor(result.stats.blue.woodSpent), Math.floor(result.stats.red.woodSpent)],
-        ['Pedra coletada', Math.floor(result.stats.blue.stoneCollected), Math.floor(result.stats.red.stoneCollected)],
-        ['Pedra gasta', Math.floor(result.stats.blue.stoneSpent), Math.floor(result.stats.red.stoneSpent)],
-        ['Unidades restantes', result.blueUnits, result.redUnits],
-        ['Ouro restante', Math.floor(result.blueCoins), Math.floor(result.redCoins)],
-        ['Madeira restante', Math.floor(result.blueWood), Math.floor(result.redWood)],
-        ['Pedra restante', Math.floor(result.blueStone), Math.floor(result.redStone)],
+        [tr('Tropas produzidas', 'Troops produced'), result.stats.blue.troopsProduced, result.stats.red.troopsProduced],
+        [tr('Tropas abatidas', 'Troops killed'), result.stats.blue.troopsKilled, result.stats.red.troopsKilled],
+        [tr('Operários produzidos', 'Workers produced'), result.stats.blue.workersProduced, result.stats.red.workersProduced],
+        [tr('Operários abatidos', 'Workers killed'), result.stats.blue.workersKilled, result.stats.red.workersKilled],
+        [tr('Ouro coletado', 'Gold collected'), Math.floor(result.stats.blue.coinsCollected), Math.floor(result.stats.red.coinsCollected)],
+        [tr('Ouro gasto', 'Gold spent'), Math.floor(result.stats.blue.coinsSpent), Math.floor(result.stats.red.coinsSpent)],
+        [tr('Madeira coletada', 'Wood collected'), Math.floor(result.stats.blue.woodCollected), Math.floor(result.stats.red.woodCollected)],
+        [tr('Madeira gasta', 'Wood spent'), Math.floor(result.stats.blue.woodSpent), Math.floor(result.stats.red.woodSpent)],
+        [tr('Pedra coletada', 'Stone collected'), Math.floor(result.stats.blue.stoneCollected), Math.floor(result.stats.red.stoneCollected)],
+        [tr('Pedra gasta', 'Stone spent'), Math.floor(result.stats.blue.stoneSpent), Math.floor(result.stats.red.stoneSpent)],
+        [tr('Unidades restantes', 'Units left'), result.blueUnits, result.redUnits],
+        [tr('Ouro restante', 'Gold left'), Math.floor(result.blueCoins), Math.floor(result.redCoins)],
+        [tr('Madeira restante', 'Wood left'), Math.floor(result.blueWood), Math.floor(result.redWood)],
+        [tr('Pedra restante', 'Stone left'), Math.floor(result.blueStone), Math.floor(result.redStone)],
       ];
       for (const [label, blue, red] of entries) {
         const row = document.createElement('tr');
@@ -2406,14 +2407,14 @@ export class MapScene extends Phaser.Scene {
   }
 
   private abilityStatus(unit: UnitEntity): string {
-    if (unit.kind === 'ambusher') return unit.hidden ? ' · Escondido' : ' · À vista';
+    if (unit.kind === 'ambusher') return unit.hidden ? tr(' · Escondido', ' · Hidden') : tr(' · À vista', ' · In plain sight');
     if (unit.kind !== 'hypnotist') return '';
     const tick = this.simulation.clock.ticks;
-    if (this.simulation.abilities.channelOf(unit.id, tick)) return ' · Hipnotizando';
-    if (this.simulation.abilities.pursuitOf(unit.id)) return ' · Indo até o alvo';
+    if (this.simulation.abilities.channelOf(unit.id, tick)) return tr(' · Hipnotizando', ' · Hypnotizing');
+    if (this.simulation.abilities.pursuitOf(unit.id)) return tr(' · Indo até o alvo', ' · Moving to the target');
     const recharge = this.simulation.abilities.rechargeSeconds(unit.id, tick);
-    return recharge > 0 ? ` · Recarregando (${Math.ceil(recharge)}s)`
-      : ' · Hipnose pronta: clique num inimigo com o botão direito';
+    return recharge > 0 ? tr(` · Recarregando (${Math.ceil(recharge)}s)`, ` · Recharging (${Math.ceil(recharge)}s)`)
+      : tr(' · Hipnose pronta: clique num inimigo com o botão direito', ' · Hypnosis ready: right-click an enemy');
   }
 
   /** The nearest selected hypnotist that can takes the target; returns what to tell the player. */
@@ -2428,7 +2429,7 @@ export class MapScene extends Phaser.Scene {
         orders: hypnotists.map((unit) => ({ type: 'hypnotize', team: this.side, unitId: unit.id, targetId: target.id })),
       });
       this.soundSystem.play('order');
-      return `Ordem de hipnose enviada contra ${LABELS[target.kind]}.`;
+      return tr(`Ordem de hipnose enviada contra ${LABELS[target.kind]}.`, `Hypnosis order sent against ${LABELS[target.kind]}.`);
     }
     let failure: string | null = null;
     for (const hypnotist of hypnotists) {
@@ -2436,10 +2437,10 @@ export class MapScene extends Phaser.Scene {
       if (result.accepted) {
         this.soundSystem.play('order');
         return this.simulation.abilities.pursuitOf(hypnotist.id)
-          ? `Hipnotizador a caminho de ${LABELS[target.kind]}: a hipnose começa a ${RACE_CONFIG.units.hypnotist.range} casas.`
-          : `Hipnotizando ${LABELS[target.kind]}: mantenha o alvo a até ${RACE_CONFIG.units.hypnotist.range} casas.`;
+          ? tr(`Hipnotizador a caminho de ${LABELS[target.kind]}: a hipnose começa a ${RACE_CONFIG.units.hypnotist.range} casas.`, `Hypnotist on the way to ${LABELS[target.kind]}: hypnosis starts at ${RACE_CONFIG.units.hypnotist.range} tiles.`)
+          : tr(`Hipnotizando ${LABELS[target.kind]}: mantenha o alvo a até ${RACE_CONFIG.units.hypnotist.range} casas.`, `Hypnotizing ${LABELS[target.kind]}: keep the target within ${RACE_CONFIG.units.hypnotist.range} tiles.`);
       }
-      failure ??= `Hipnose indisponível: ${rejection(result.reason)}.`;
+      failure ??= tr(`Hipnose indisponível: ${rejection(result.reason)}.`, `Hypnosis unavailable: ${rejection(result.reason)}.`);
     }
     return failure;
   }
@@ -2508,8 +2509,8 @@ export class MapScene extends Phaser.Scene {
   private warnNoBuilder(kind: 'house' | 'barracks' | 'barricade' | 'tower'): void {
     const needsBuilder = kind === 'barricade' || kind === 'tower';
     const text = needsBuilder
-      ? `Você precisa de um construtor livre para erguer: ${LABELS[kind]}.`
-      : `Você precisa de um operário ou construtor para erguer: ${LABELS[kind]}.`;
+      ? tr(`Você precisa de um construtor livre para erguer: ${LABELS[kind]}.`, `You need a free builder to build: ${LABELS[kind]}.`)
+      : tr(`Você precisa de um operário ou construtor para erguer: ${LABELS[kind]}.`, `You need a worker or builder to build: ${LABELS[kind]}.`);
     const feedback = document.querySelector('#command-feedback');
     if (feedback) feedback.textContent = text;
     this.showNotice(text);
@@ -2518,13 +2519,13 @@ export class MapScene extends Phaser.Scene {
   /** Tells the player, on screen, that the platoon lock turned an order back. */
   private noticeIfPlatoonBlocked(results: ReadonlyArray<{ unitId: string; result: CommandResult }>): void {
     if (results.some((item) => !item.result.accepted && item.result.reason === 'platoon-defending')) {
-      this.showNotice(`Pelotão em defesa: fica a até ${PLATOON.defenseRadius} casas da base. Volte ao ataque para sair.`);
+      this.showNotice(tr(`Pelotão em defesa: fica a até ${PLATOON.defenseRadius} casas da base. Volte ao ataque para sair.`, `Platoon on defense: stays within ${PLATOON.defenseRadius} tiles of the base. Switch back to attack to leave.`));
       return;
     }
     const blocked = results.find((item) => !item.result.accepted && item.result.reason === 'platoon-too-small');
     if (!blocked) return;
     const size = this.simulation.platoons.platoonOf(blocked.unitId)?.memberIds.length ?? 0;
-    this.showNotice(`Pelotão com ${size} ${size === 1 ? 'unidade' : 'unidades'}: são necessárias ${PLATOON.minToLeave} para sair da base.`);
+    this.showNotice(tr(`Pelotão com ${size} ${size === 1 ? tr('unidade', 'unit') : 'unidades'}: são necessárias ${PLATOON.minToLeave} para sair da base.`, `Platoon with ${size} ${size === 1 ? 'unit' : 'units'}: ${PLATOON.minToLeave} are needed to leave the base.`));
   }
 
   /** A short message in the middle of the screen that fades by itself. */
@@ -2549,11 +2550,11 @@ export class MapScene extends Phaser.Scene {
   private addCentralBuildControls(actionBar: Element): void {
     const wrapper = document.createElement('div');
     wrapper.innerHTML = `
-      <div class="action-bar-header">Construir · o construtor livre mais próximo vai</div>
-      <button id="btn-central-house" type="button">${actionLabel('blue-house', '⌂', 'Casa')}</button>
-      <button id="btn-central-barracks" type="button">${actionLabel('blue-barracks', '⚔', 'Quartel')}</button>
-      <button id="btn-central-barricade" type="button">${actionLabel('blue-barricade', '▰', 'Barricada')}</button>
-      <button id="btn-central-tower" type="button">${actionLabel('blue-tower', '♜', 'Torre')}</button>
+      <div class="action-bar-header">${tr('Construir · o construtor livre mais próximo vai', 'Build · the nearest free builder goes')}</div>
+      <button id="btn-central-house" type="button">${actionLabel('blue-house', '⌂', tr('Casa', 'House'))}</button>
+      <button id="btn-central-barracks" type="button">${actionLabel('blue-barracks', '⚔', tr('Quartel', 'Barracks'))}</button>
+      <button id="btn-central-barricade" type="button">${actionLabel('blue-barricade', '▰', tr('Barricada', 'Barricade'))}</button>
+      <button id="btn-central-tower" type="button">${actionLabel('blue-tower', '♜', tr('Torre', 'Tower'))}</button>
     `;
     actionBar.append(...Array.from(wrapper.children));
     const bind = (id: string, kind: 'house' | 'barracks' | 'barricade' | 'tower', size: number, label: string) => {
@@ -2561,13 +2562,13 @@ export class MapScene extends Phaser.Scene {
         this.soundSystem.play('click');
         this.placementMode = { kind, width: size, height: size, auto: true };
         const fb = document.querySelector('#command-feedback');
-        if (fb) fb.textContent = `Clique no mapa para posicionar ${label} (${size}×${size}). Botão direito cancela.`;
+        if (fb) fb.textContent = tr(`Clique no mapa para posicionar ${label} (${size}×${size}). Botão direito cancela.`, `Click the map to place ${label} (${size}×${size}). Right-click cancels.`);
       }, { signal: this.domListeners.signal });
     };
-    bind('#btn-central-house', 'house', 2, 'a Casa');
-    bind('#btn-central-barracks', 'barracks', 3, 'o Quartel');
-    bind('#btn-central-barricade', 'barricade', 1, 'a Barricada');
-    bind('#btn-central-tower', 'tower', 2, 'a Torre de Vigilância');
+    bind('#btn-central-house', 'house', 2, tr('a Casa', 'a House'));
+    bind('#btn-central-barracks', 'barracks', 3, tr('o Quartel', 'the Barracks'));
+    bind('#btn-central-barricade', 'barricade', 1, tr('a Barricada', 'a Barricade'));
+    bind('#btn-central-tower', 'tower', 2, tr('a Torre de Vigilância', 'a Watchtower'));
   }
 
   /** The platoon every selected unit belongs to, or null when the selection is not exactly one platoon's. */
@@ -2596,28 +2597,28 @@ export class MapScene extends Phaser.Scene {
         })
       : [];
     const header = platoon
-      ? `Pelotão ${platoon.id}${platoon.mode === 'defense' ? ' · defesa' : ''} · ${platoon.memberIds.length}/${PLATOON.max}`
-      : 'Pelotão';
+      ? tr(`Pelotão ${platoon.id}${platoon.mode === 'defense' ? ' · defesa' : ''} · ${platoon.memberIds.length}/${PLATOON.max}`, `Platoon ${platoon.id}${platoon.mode === 'defense' ? ' · defense' : ''} · ${platoon.memberIds.length}/${PLATOON.max}`)
+      : tr('Pelotão', 'Platoon');
     const lacking = platoon && platoon.memberIds.length < PLATOON.minToLeave
-      ? `<p class="platoon-warn">Faltam ${PLATOON.minToLeave - platoon.memberIds.length} para sair da base.</p>` : '';
+      ? tr(`<p class="platoon-warn">Faltam ${PLATOON.minToLeave - platoon.memberIds.length} para sair da base.</p>`, `<p class="platoon-warn">${PLATOON.minToLeave - platoon.memberIds.length} more needed to leave the base.</p>`) : '';
     const icons = members.map((m) => {
-      const name = `${m.id === platoon?.commanderId ? 'Comandante: ' : ''}${LABELS[m.kind]}`;
-      return `<button type="button" class="platoon-member${m.id === platoon?.commanderId ? ' commander' : ''}" data-unit="${m.id}" title="Selecionar só este (${name})" aria-label="${name}"><span class="act-art" aria-hidden="true" data-glyph="${glyph[m.kind] ?? '●'}" style="--art: var(--art-blue-${m.kind})"></span></button>`;
+      const name = `${m.id === platoon?.commanderId ? tr('Comandante: ', 'Commander: ') : ''}${LABELS[m.kind]}`;
+      return `<button type="button" class="platoon-member${m.id === platoon?.commanderId ? ' commander' : ''}" data-unit="${m.id}" title="${tr('Selecionar só este', 'Select only this one')} (${name})" aria-label="${name}"><span class="act-art" aria-hidden="true" data-glyph="${glyph[m.kind] ?? '●'}" style="--art: var(--art-blue-${m.kind})"></span></button>`;
     }).join('');
     const eligible = units.filter((u) => canJoinPlatoon(u.kind));
     const single = units.length === 1 && eligible.length === 1 ? units[0] : null;
     const commanderButton = single && platoons.platoonOf(single.id)?.commanderId !== single.id
-      ? '<button id="btn-set-commander" type="button" title="Abre um pelotão novo: as próximas unidades vão para ele">★ Comandante</button>' : '';
+      ? tr('<button id="btn-set-commander" type="button" title="Abre um pelotão novo: as próximas unidades vão para ele">★ Comandante</button>', '<button id="btn-set-commander" type="button" title="Opens a new platoon: the next units go to it">★ Commander</button>') : '';
     const receiveButton = single && platoons.platoonOf(single.id)?.commanderId === single.id
-      ? '<button id="btn-set-commander" type="button" title="As próximas unidades entram no pelotão dele">★ Receber novos</button>' : '';
+      ? tr('<button id="btn-set-commander" type="button" title="As próximas unidades entram no pelotão dele">★ Receber novos</button>', '<button id="btn-set-commander" type="button" title="The next units join this commander\'s platoon">★ Get recruits</button>') : '';
     const formButton = eligible.length >= 2 && eligible.length === units.length
-      ? '<button id="btn-form-platoon" type="button" title="Junta as unidades selecionadas num pelotão novo (até 12)">+ Formar pelotão</button>' : '';
+      ? tr('<button id="btn-form-platoon" type="button" title="Junta as unidades selecionadas num pelotão novo (até 12)">+ Formar pelotão</button>', '<button id="btn-form-platoon" type="button" title="Groups the selected units into a new platoon (up to 12)">+ Form platoon</button>') : '';
     const retreatButton = platoon
-      ? '<button id="btn-platoon-retreat" type="button" title="Todos voltam para a base; lá o pelotão volta a receber unidades novas">↩ Recuar</button>' : '';
+      ? tr('<button id="btn-platoon-retreat" type="button" title="Todos voltam para a base; lá o pelotão volta a receber unidades novas">↩ Recuar</button>', '<button id="btn-platoon-retreat" type="button" title="Everyone returns to the base; there the platoon can take new units again">↩ Retreat</button>') : '';
     const modeButton = platoon
       ? (platoon.mode === 'defense'
-        ? '<button id="btn-platoon-mode" type="button" title="Volta a poder sair da base (a trava de 6 vale)">⚔ Atacar</button>'
-        : `<button id="btn-platoon-mode" type="button" title="Fica na área da base (até ${PLATOON.defenseRadius} casas), reage ao que entrar e não persegue para fora">⛨ Defender</button>`)
+        ? tr('<button id="btn-platoon-mode" type="button" title="Volta a poder sair da base (a trava de 6 vale)">⚔ Atacar</button>', '<button id="btn-platoon-mode" type="button" title="Can leave the base again (the minimum of 6 applies)">⚔ Attack</button>')
+        : tr(`<button id="btn-platoon-mode" type="button" title="Fica na área da base (até ${PLATOON.defenseRadius} casas), reage ao que entrar e não persegue para fora">⛨ Defender</button>`, `<button id="btn-platoon-mode" type="button" title="Stays in the base area (up to ${PLATOON.defenseRadius} tiles), reacts to intruders and does not chase outside">⛨ Defend</button>`))
       : '';
     if (!platoon && !commanderButton && !formButton) return '';
     const actions = `${retreatButton}${modeButton}${commanderButton}${receiveButton}${formButton}`;
@@ -2637,7 +2638,7 @@ export class MapScene extends Phaser.Scene {
     document.querySelector('#btn-set-commander')?.addEventListener('click', () => {
       this.soundSystem.play('click');
       const res = this.send({ type: 'set-commander', team: this.side, unitId: units[0].id });
-      feedback(res.accepted ? 'Comandante definido: as próximas unidades entram no pelotão dele.' : `Não foi possível: ${rejection(res.reason)}.`);
+      feedback(res.accepted ? tr('Comandante definido: as próximas unidades entram no pelotão dele.', 'Commander set: the next units join this platoon.') : tr(`Não foi possível: ${rejection(res.reason)}.`, `Not possible: ${rejection(res.reason)}.`));
       this.refreshSelection();
     }, { signal: this.domListeners.signal });
     document.querySelector('#btn-platoon-retreat')?.addEventListener('click', () => {
@@ -2646,7 +2647,7 @@ export class MapScene extends Phaser.Scene {
       if (!platoon) return;
       const res = this.send({ type: 'retreat-platoon', team: this.side, platoonId: platoon.id });
       if (res.accepted) this.soundSystem.play('order');
-      feedback(res.accepted ? `Pelotão ${platoon.id} recua para a base e volta a receber unidades novas.` : `Não foi possível recuar: ${rejection(res.reason)}.`);
+      feedback(res.accepted ? tr(`Pelotão ${platoon.id} recua para a base e volta a receber unidades novas.`, `Platoon ${platoon.id} retreats to the base and takes new units again.`) : tr(`Não foi possível recuar: ${rejection(res.reason)}.`, `Could not retreat: ${rejection(res.reason)}.`));
       this.refreshSelection();
     }, { signal: this.domListeners.signal });
     document.querySelector('#btn-platoon-mode')?.addEventListener('click', () => {
@@ -2656,15 +2657,15 @@ export class MapScene extends Phaser.Scene {
       const mode = platoon.mode === 'defense' ? 'attack' : 'defense';
       const res = this.send({ type: 'set-platoon-mode', team: this.side, platoonId: platoon.id, mode });
       feedback(res.accepted
-        ? (mode === 'defense' ? `Pelotão ${platoon.id} em defesa: fica a até ${PLATOON.defenseRadius} casas da base.` : `Pelotão ${platoon.id} volta ao ataque.`)
-        : `Não foi possível: ${rejection(res.reason)}.`);
+        ? (mode === 'defense' ? tr(`Pelotão ${platoon.id} em defesa: fica a até ${PLATOON.defenseRadius} casas da base.`, `Platoon ${platoon.id} on defense: stays within ${PLATOON.defenseRadius} tiles of the base.`) : tr(`Pelotão ${platoon.id} volta ao ataque.`, `Platoon ${platoon.id} is back on attack.`))
+        : tr(`Não foi possível: ${rejection(res.reason)}.`, `Not possible: ${rejection(res.reason)}.`));
       this.refreshSelection();
     }, { signal: this.domListeners.signal });
     document.querySelector('#btn-form-platoon')?.addEventListener('click', () => {
       this.soundSystem.play('click');
       const res = this.send({ type: 'form-platoon', team: this.side, unitIds: units.map((u) => u.id) });
       if (res.accepted) this.selection.selectIds(units.map((u) => u.id));
-      feedback(res.accepted ? 'Pelotão formado. Clique num membro para selecioná-lo inteiro.' : `Não foi possível formar o pelotão: ${rejection(res.reason)}.`);
+      feedback(res.accepted ? tr('Pelotão formado. Clique num membro para selecioná-lo inteiro.', 'Platoon formed. Click a member to select all of it.') : tr(`Não foi possível formar o pelotão: ${rejection(res.reason)}.`, `Could not form the platoon: ${rejection(res.reason)}.`));
       this.refreshSelection();
     }, { signal: this.domListeners.signal });
   }
@@ -2673,8 +2674,8 @@ export class MapScene extends Phaser.Scene {
     const active = this.rallyPlacementMode && this.rallyBuildingId === village.id;
     const wrapper = document.createElement('div');
     wrapper.innerHTML = `
-      <button id="btn-set-rally" type="button" aria-label="Definir ponto de reunião" class="btn-set-rally ${active ? 'active' : ''}">${actionLabel('rally', '⚑', 'Reunião')}</button>
-      ${village.rallyPoint ? `<button id="btn-clear-rally" type="button" aria-label="Remover ponto de reunião" class="btn-clear-rally">${actionLabel('clear', '×', 'Remover')}</button>` : ''}
+      <button id="btn-set-rally" type="button" aria-label="${tr('Definir ponto de reunião', 'Set rally point')}" class="btn-set-rally ${active ? 'active' : ''}">${actionLabel('rally', '⚑', tr('Reunião', 'Rally'))}</button>
+      ${village.rallyPoint ? `<button id="btn-clear-rally" type="button" aria-label="${tr('Remover ponto de reunião', 'Remove rally point')}" class="btn-clear-rally">${actionLabel('clear', '×', tr('Remover', 'Remove'))}</button>` : ''}
     `;
     actionBar.append(...Array.from(wrapper.children));
     document.querySelector('#btn-set-rally')?.addEventListener('click', () => {
@@ -2685,7 +2686,7 @@ export class MapScene extends Phaser.Scene {
       this.soundSystem.play('click');
       const res = this.send({ type: 'set-rally-point', team: this.side, buildingId: village.id, point: null });
       const fb = document.querySelector('#command-feedback');
-      if (fb) fb.textContent = res.accepted ? 'Ponto de reunião removido: as tropas voltam a reunir na frente da base.' : 'Erro ao remover ponto de reunião.';
+      if (fb) fb.textContent = res.accepted ? tr('Ponto de reunião removido: as tropas voltam a reunir na frente da base.', 'Rally point removed: troops gather in front of the base again.') : tr('Erro ao remover ponto de reunião.', 'Could not remove the rally point.');
       this.refreshSelection();
     }, { signal: this.domListeners.signal });
   }
@@ -2698,8 +2699,8 @@ export class MapScene extends Phaser.Scene {
     const kind = job?.kind ?? this.simulation.upgrades.nextKind(villageId);
     const note = document.createElement('div');
     note.className = 'queue-info';
-    if (job) note.textContent = job.delivering ? `Ouro a caminho: ${UPGRADE_NAMES[job.kind]}` : `Erguendo: ${UPGRADE_NAMES[job.kind]}`;
-    else if (!kind) note.textContent = 'Vila totalmente melhorada';
+    if (job) note.textContent = job.delivering ? tr(`Ouro a caminho: ${UPGRADE_NAMES[job.kind]}`, `Gold on the way: ${UPGRADE_NAMES[job.kind]}`) : tr(`Erguendo: ${UPGRADE_NAMES[job.kind]}`, `Building: ${UPGRADE_NAMES[job.kind]}`);
+    else if (!kind) note.textContent = tr('Vila totalmente melhorada', 'Village fully upgraded');
     if (job || !kind) {
       actionBar.append(note);
       return;
@@ -2709,15 +2710,15 @@ export class MapScene extends Phaser.Scene {
     button.id = 'btn-village-upgrade';
     button.innerHTML = actionLabel(`blue-${kind === 'goldmine' ? 'house' : kind}`, '⚒', UPGRADE_NAMES[kind]);
     button.dataset.tooltipTitle = UPGRADE_NAMES[kind];
-    button.dataset.tooltipDescription = `${UPGRADE_TEXT[kind]} Custa ${RACE_CONFIG.villageUpgrades.cost} de ouro; `
-      + `a obra começa ${RACE_CONFIG.villageUpgrades.deliverySeconds}s depois do pagamento.`;
+    button.dataset.tooltipDescription = tr(`${UPGRADE_TEXT[kind]} Custa ${RACE_CONFIG.villageUpgrades.cost} de ouro; `, `${UPGRADE_TEXT[kind]} Costs ${RACE_CONFIG.villageUpgrades.cost} gold; `)
+      + tr(`a obra começa ${RACE_CONFIG.villageUpgrades.deliverySeconds}s depois do pagamento.`, `work starts ${RACE_CONFIG.villageUpgrades.deliverySeconds}s after payment.`);
     button.append(costBadges(RACE_CONFIG.villageUpgrades.cost, 0, 0));
     button.addEventListener('click', () => {
       const result = this.send({ type: 'village-upgrade', team: this.side, villageId });
       if (result.accepted) this.soundSystem.play('order');
       const feedback = document.querySelector('#command-feedback');
       if (feedback) feedback.textContent = result.accepted
-        ? `Ouro enviado: ${UPGRADE_NAMES[kind]}.` : `Melhoria indisponível: ${rejection(result.reason)}.`;
+        ? tr(`Ouro enviado: ${UPGRADE_NAMES[kind]}.`, `Gold sent: ${UPGRADE_NAMES[kind]}.`) : tr(`Melhoria indisponível: ${rejection(result.reason)}.`, `Upgrade unavailable: ${rejection(result.reason)}.`);
       this.refreshSelection();
       this.refreshTeamStatus();
     }, { signal: this.domListeners.signal });
@@ -3649,7 +3650,7 @@ export class MapScene extends Phaser.Scene {
       root?.setAttribute('data-visible-cells', String(visibleCount));
       root?.setAttribute('data-explored-cells', String(exploredCount));
       const fogStatus = document.querySelector('#fog-status');
-      if (fogStatus) fogStatus.textContent = `Visíveis: ${visibleCount} · exploradas: ${exploredCount}`;
+      if (fogStatus) fogStatus.textContent = tr(`Visíveis: ${visibleCount} · exploradas: ${exploredCount}`, `Visible: ${visibleCount} · explored: ${exploredCount}`);
     }
   }
 
@@ -3792,9 +3793,9 @@ export class MapScene extends Phaser.Scene {
     selectionPanel?.removeAttribute('hidden');
     const groupSummary = [...grouped].map(([kind, amount]) => `${LABELS[kind]} ×${amount}`).join(' · ');
     if (count) {
-      count.textContent = selected.length === 0 ? 'Nenhuma seleção'
+      count.textContent = selected.length === 0 ? tr('Nenhuma seleção', 'Nothing selected')
         : selected.length === 1 ? LABELS[first.kind]
-          : grouped.size === 1 ? groupSummary : `${selected.length} unidades`;
+          : grouped.size === 1 ? groupSummary : tr(`${selected.length} unidades`, `${selected.length} units`);
       count.removeAttribute('data-tooltip-title');
       count.removeAttribute('data-tooltip-description');
       if (selected.length === 1) {
@@ -3802,15 +3803,15 @@ export class MapScene extends Phaser.Scene {
         count.dataset.tooltipDescription = first.category === 'unit'
           ? (() => {
             const stats = BALANCE.units[first.kind];
-            return `Vida ${Math.round(first.hp)}/${first.maxHp}; dano ${stats.damage}; alcance ${stats.range}; movimento ${stats.movement} casas/s; visão ${stats.vision}.`;
+            return tr(`Vida ${Math.round(first.hp)}/${first.maxHp}; dano ${stats.damage}; alcance ${stats.range}; movimento ${stats.movement} casas/s; visão ${stats.vision}.`, `HP ${Math.round(first.hp)}/${first.maxHp}; damage ${stats.damage}; range ${stats.range}; speed ${stats.movement} tiles/s; vision ${stats.vision}.`);
           })()
           : (() => {
             const stats = BALANCE.buildings[first.kind];
-            const rally = first.rallyPoint ? ` Ponto de reunião: ${first.rallyPoint[0]}, ${first.rallyPoint[1]}.` : '';
+            const rally = first.rallyPoint ? tr(` Ponto de reunião: ${first.rallyPoint[0]}, ${first.rallyPoint[1]}.`, ` Rally point: ${first.rallyPoint[0]}, ${first.rallyPoint[1]}.`) : '';
             const queue = this.simulation.production.queueFor(first.id);
-            const queueStatus = queue.length > 0 ? ` Fila: ${queue.map((item) => LABELS[item.unitKind]).join(', ')}.` : '';
-            const vision = first.kind === 'tower' ? `${BALANCE.buildings.tower.vision} casas e detecção de batedores` : `${stats.vision} casas`;
-            return `Vida ${Math.round(first.hp)}/${first.maxHp}; visão ${vision}.${rally}${queueStatus}`;
+            const queueStatus = queue.length > 0 ? tr(` Fila: ${queue.map((item) => LABELS[item.unitKind]).join(', ')}.`, ` Queue: ${queue.map((item) => LABELS[item.unitKind]).join(', ')}.`) : '';
+            const vision = first.kind === 'tower' ? tr(`${BALANCE.buildings.tower.vision} casas e detecção de batedores`, `${BALANCE.buildings.tower.vision} tiles and scout detection`) : tr(`${stats.vision} casas`, `${stats.vision} tiles`);
+            return tr(`Vida ${Math.round(first.hp)}/${first.maxHp}; visão ${vision}.${rally}${queueStatus}`, `HP ${Math.round(first.hp)}/${first.maxHp}; vision ${vision}.${rally}${queueStatus}`);
           })();
       }
     }
@@ -3824,26 +3825,26 @@ export class MapScene extends Phaser.Scene {
           const target = this.simulation.combat.manualTargetFor(first.id);
           const engagement = this.simulation.engagements.statusFor(first.id);
           const reaction = this.simulation.stances.statusFor(first.id);
-          const state = this.simulation.garrisons.isHeadingTo(first.id) ? 'Indo para a torre'
-            : this.simulation.tauntHolding(first) ? 'Provocado pelo escudeiro'
-            : reaction ? (reaction.targetId ? 'Em combate' : 'Voltando à posição')
-            : engagement || target ? 'Em combate'
-            : buildTask ? 'Construindo'
-              : task ? task.kind === 'mine' ? 'Minerando ouro' : `Coletando ${task.resourceKind === 'stone' ? 'pedra' : 'madeira'}`
-                : first.moveTarget ? 'Movendo' : 'Parado';
+          const state = this.simulation.garrisons.isHeadingTo(first.id) ? tr('Indo para a torre', 'Heading to the tower')
+            : this.simulation.tauntHolding(first) ? tr('Provocado pelo escudeiro', 'Taunted by the shieldbearer')
+            : reaction ? (reaction.targetId ? tr('Em combate', 'In combat') : tr('Voltando à posição', 'Returning to position'))
+            : engagement || target ? tr('Em combate', 'In combat')
+            : buildTask ? tr('Construindo', 'Building')
+              : task ? task.kind === 'mine' ? tr('Minerando ouro', 'Mining gold') : tr(`Coletando ${task.resourceKind === 'stone' ? 'pedra' : 'madeira'}`, `Gathering ${task.resourceKind === 'stone' ? 'stone' : 'wood'}`)
+                : first.moveTarget ? tr('Movendo', 'Moving') : tr('Parado', 'Idle');
           const stance = first.team === this.side ? ` · ${STANCES.find((item) => item.stance === first.stance)?.name}` : '';
           details.textContent = `${health} · ${state}${stance}${this.abilityStatus(first)}`;
         } else {
           const build = first.underConstruction
-            ? ` · ${Math.round(first.buildProgressTicks / Math.max(1, first.buildTotalTicks) * 100)}% concluída`
+            ? tr(` · ${Math.round(first.buildProgressTicks / Math.max(1, first.buildTotalTicks) * 100)}% concluída`, ` · ${Math.round(first.buildProgressTicks / Math.max(1, first.buildTotalTicks) * 100)}% complete`)
             : '';
           const garrison = first.kind !== 'tower' || first.underConstruction || first.team !== this.side ? ''
             : first.garrison
-              ? ` · Arqueiro na torre (alcance ${TOWER_GARRISON.range}, dano ${TOWER_GARRISON.damage})`
-              : ' · Sem arqueiro: selecione um e clique na torre com o botão direito';
+              ? tr(` · Arqueiro na torre (alcance ${TOWER_GARRISON.range}, dano ${TOWER_GARRISON.damage})`, ` · Archer in tower (range ${TOWER_GARRISON.range}, damage ${TOWER_GARRISON.damage})`)
+              : tr(' · Sem arqueiro: selecione um e clique na torre com o botão direito', ' · No archer: select one and right-click the tower');
           details.textContent = `${health}${build}${garrison}`;
         }
-      } else details.textContent = 'Selecione uma unidade ou estrutura para ver seus detalhes.';
+      } else details.textContent = tr('Selecione uma unidade ou estrutura para ver seus detalhes.', 'Select a unit or structure to see its details.');
     }
 
     this.refreshSelectionVisual(selected, grouped);
@@ -3867,8 +3868,8 @@ export class MapScene extends Phaser.Scene {
             ? this.simulation.formations.getFormationForUnit(first.id)?.type
             : undefined;
         if (formation) {
-          const names: Record<FormationType, string> = { line: 'Linha', wedge: 'Cunha', block: 'Bloco', 'double-rank': 'Duas fileiras' };
-          add('Formação', names[formation]);
+          const names: Record<FormationType, string> = { line: tr('Linha', 'Line'), wedge: tr('Cunha', 'Wedge'), block: tr('Bloco', 'Block'), 'double-rank': tr('Duas fileiras', 'Two ranks') };
+          add(tr('Formação', 'Formation'), names[formation]);
         }
       }
     }
@@ -3906,8 +3907,8 @@ export class MapScene extends Phaser.Scene {
       if (actionPlaceholder) {
         actionPlaceholder.hidden = targetMode !== 'none';
         actionPlaceholder.textContent = selected.length === 0
-          ? 'Selecione uma unidade ou estrutura para ver os comandos disponíveis.'
-          : 'Esta seleção não possui comandos disponíveis.';
+          ? tr('Selecione uma unidade ou estrutura para ver os comandos disponíveis.', 'Select a unit or structure to see the available commands.')
+          : tr('Esta seleção não possui comandos disponíveis.', 'This selection has no available commands.');
       }
 
       if (this.currentActionBarMode !== targetMode) {
@@ -3920,14 +3921,14 @@ export class MapScene extends Phaser.Scene {
           actionBar.removeAttribute('hidden');
           actionBar.innerHTML = `
             <section class="ab-group ab-orders"><div class="ab-row">
-              <button id="btn-attack-move" type="button" class="btn-attack-move ${this.attackMoveMode ? 'active' : ''}">${actionLabel('sword', '⚔', 'Atacar e mover')}</button>
+              <button id="btn-attack-move" type="button" class="btn-attack-move ${this.attackMoveMode ? 'active' : ''}">${actionLabel('sword', '⚔', tr('Atacar e mover', 'Attack move'))}</button>
               ${stanceButtons(sharedStance(ownUnits))}
             </div></section>
             <section class="ab-group ab-safe"><div class="action-bar-header">Safe point</div><div class="ab-row">
-              <button id="btn-set-safe-point" type="button" aria-label="Definir safe point" class="btn-set-rally ${this.safePointPlacementMode ? 'active' : ''}">${actionLabel('rally', '⚑', 'Definir')}</button>
-              <button id="btn-retreat-safe-point" type="button" aria-label="Recuar para o safe point">${actionLabel('rally', '↩', 'Recuar')}</button>
+              <button id="btn-set-safe-point" type="button" aria-label="${tr('Definir safe point', 'Set safe point')}" class="btn-set-rally ${this.safePointPlacementMode ? 'active' : ''}">${actionLabel('rally', '⚑', tr('Definir', 'Set'))}</button>
+              <button id="btn-retreat-safe-point" type="button" aria-label="${tr('Recuar para o safe point', 'Retreat to the safe point')}">${actionLabel('rally', '↩', tr('Recuar', 'Retreat'))}</button>
             </div></section>
-            <p class="action-hint-line">Para construir, clique na base.</p>
+            <p class="action-hint-line">${tr('Para construir, clique na base.', 'To build, click the base.')}</p>
           `;
           document.querySelector('#btn-attack-move')?.addEventListener('click', () => {
             this.soundSystem.play('click');
@@ -3949,18 +3950,18 @@ export class MapScene extends Phaser.Scene {
           actionBar.removeAttribute('hidden');
           actionBar.innerHTML = `
             <section class="ab-group ab-orders"><div class="ab-row">
-              <button id="btn-attack-move" type="button" class="btn-attack-move ${this.attackMoveMode ? 'active' : ''}">${actionLabel('sword', '⚔', 'Atacar e mover')}</button>
+              <button id="btn-attack-move" type="button" class="btn-attack-move ${this.attackMoveMode ? 'active' : ''}">${actionLabel('sword', '⚔', tr('Atacar e mover', 'Attack move'))}</button>
               ${stanceButtons(sharedStance(ownUnits))}
             </div></section>
             ${this.platoonPanelHtml(ownUnits)}
             ${militaryCount >= 2 ? `
-              <section class="ab-group ab-formation"><div class="action-bar-header">Formação</div>
+              <section class="ab-group ab-formation"><div class="action-bar-header">${tr('Formação', 'Formation')}</div>
               <div class="formation-buttons">
-                <button id="btn-formation-none" type="button" class="btn-formation btn-formation-none ${currentFmt === null ? 'active' : ''}"><span class="fmt-art fmt-none" aria-hidden="true"></span><span class="act-name">Livre</span></button>
-                <button id="btn-formation-line" type="button" class="btn-formation ${currentFmt === 'line' ? 'active' : ''}"><span class="fmt-art fmt-line" aria-hidden="true"></span><span class="act-name">Linha</span></button>
-                <button id="btn-formation-wedge" type="button" class="btn-formation ${currentFmt === 'wedge' ? 'active' : ''}"><span class="fmt-art fmt-wedge" aria-hidden="true"></span><span class="act-name">Cunha</span></button>
-                <button id="btn-formation-block" type="button" class="btn-formation ${currentFmt === 'block' ? 'active' : ''}"><span class="fmt-art fmt-block" aria-hidden="true"></span><span class="act-name">Bloco</span></button>
-                <button id="btn-formation-double-rank" type="button" class="btn-formation ${currentFmt === 'double-rank' ? 'active' : ''}"><span class="fmt-art fmt-double-rank" aria-hidden="true"></span><span class="act-name">2 fileiras</span></button>
+                <button id="btn-formation-none" type="button" class="btn-formation btn-formation-none ${currentFmt === null ? 'active' : ''}"><span class="fmt-art fmt-none" aria-hidden="true"></span><span class="act-name">${tr('Livre', 'Free')}</span></button>
+                <button id="btn-formation-line" type="button" class="btn-formation ${currentFmt === 'line' ? 'active' : ''}"><span class="fmt-art fmt-line" aria-hidden="true"></span><span class="act-name">${tr('Linha', 'Line')}</span></button>
+                <button id="btn-formation-wedge" type="button" class="btn-formation ${currentFmt === 'wedge' ? 'active' : ''}"><span class="fmt-art fmt-wedge" aria-hidden="true"></span><span class="act-name">${tr('Cunha', 'Wedge')}</span></button>
+                <button id="btn-formation-block" type="button" class="btn-formation ${currentFmt === 'block' ? 'active' : ''}"><span class="fmt-art fmt-block" aria-hidden="true"></span><span class="act-name">${tr('Bloco', 'Block')}</span></button>
+                <button id="btn-formation-double-rank" type="button" class="btn-formation ${currentFmt === 'double-rank' ? 'active' : ''}"><span class="fmt-art fmt-double-rank" aria-hidden="true"></span><span class="act-name">${tr('2 fileiras', '2 ranks')}</span></button>
               </div></section>
             ` : ''}
           `;
@@ -3977,7 +3978,7 @@ export class MapScene extends Phaser.Scene {
               this.send({ type: 'release-formation', team: this.side, unitIds: [...this.selection.selectedIds] });
               this.formationPreviewGraphics.clear();
               const fb = document.querySelector('#command-feedback');
-              if (fb) fb.textContent = 'Modo Livre selecionado (sem formação). Movimentação e ataque livres.';
+              if (fb) fb.textContent = tr('Modo Livre selecionado (sem formação). Movimentação e ataque livres.', 'Free Mode selected (no formation). Free movement and attack.');
               this.refreshSelection();
             }, { signal: this.domListeners.signal });
             const bindFormation = (id: string, fmt: FormationType, label: string) => {
@@ -3985,14 +3986,14 @@ export class MapScene extends Phaser.Scene {
                 this.soundSystem.play('click');
                 this.selection.setFormation(fmt);
                 const fb = document.querySelector('#command-feedback');
-                if (fb) fb.textContent = `Formação ${label} selecionada. Clique com o botão direito para movimentar.`;
+                if (fb) fb.textContent = tr(`Formação ${label} selecionada. Clique com o botão direito para movimentar.`, `${label} formation selected. Right-click to move.`);
                 this.refreshSelection();
               }, { signal: this.domListeners.signal });
             };
-            bindFormation('#btn-formation-line', 'line', 'Linha');
-            bindFormation('#btn-formation-wedge', 'wedge', 'Cunha');
-            bindFormation('#btn-formation-block', 'block', 'Bloco');
-            bindFormation('#btn-formation-double-rank', 'double-rank', 'Duas Fileiras');
+            bindFormation('#btn-formation-line', 'line', tr('Linha', 'Line'));
+            bindFormation('#btn-formation-wedge', 'wedge', tr('Cunha', 'Wedge'));
+            bindFormation('#btn-formation-block', 'block', tr('Bloco', 'Block'));
+            bindFormation('#btn-formation-double-rank', 'double-rank', tr('Duas Fileiras', 'Two Ranks'));
           }
         } else if (targetMode.startsWith('base:')) {
           actionBar.removeAttribute('hidden');
@@ -4006,12 +4007,12 @@ export class MapScene extends Phaser.Scene {
             actionBar.innerHTML = '';
           } else {
             actionBar.innerHTML = `
-              <div class="action-bar-header">Treinar</div>
-              <button id="btn-produce-worker" type="button">${actionLabel('blue-worker', '⛏', 'Operário')}</button>
-              <button id="btn-produce-builder" type="button">${actionLabel('blue-builder', '⚒', 'Construtor')}</button>
+              <div class="action-bar-header">${tr('Treinar', 'Train')}</div>
+              <button id="btn-produce-worker" type="button">${actionLabel('blue-worker', '⛏', tr('Operário', 'Worker'))}</button>
+              <button id="btn-produce-builder" type="button">${actionLabel('blue-builder', '⚒', tr('Construtor', 'Builder'))}</button>
               <div class="secondary-actions">
-                <button id="btn-set-rally" type="button" aria-label="Definir ponto de reunião" class="btn-set-rally ${this.rallyPlacementMode && this.rallyBuildingId === house.id ? 'active' : ''}">${actionLabel('rally', '⚑', 'Reunião')}</button>
-                ${house.rallyPoint ? `<button id="btn-clear-rally" type="button" aria-label="Remover ponto de reunião" class="btn-clear-rally">${actionLabel('clear', '×', 'Remover')}</button>` : ''}
+                <button id="btn-set-rally" type="button" aria-label="${tr('Definir ponto de reunião', 'Set rally point')}" class="btn-set-rally ${this.rallyPlacementMode && this.rallyBuildingId === house.id ? 'active' : ''}">${actionLabel('rally', '⚑', tr('Reunião', 'Rally'))}</button>
+                ${house.rallyPoint ? `<button id="btn-clear-rally" type="button" aria-label="${tr('Remover ponto de reunião', 'Remove rally point')}" class="btn-clear-rally">${actionLabel('clear', '×', tr('Remover', 'Remove'))}</button>` : ''}
               </div>
               <div id="queue-info-label" class="queue-info"></div>
             `;
@@ -4019,7 +4020,7 @@ export class MapScene extends Phaser.Scene {
               const res = this.send({ type: 'produce', team: this.side, buildingId: house.id, unitKind: 'worker' });
               if (res.accepted) this.soundSystem.play('order');
               const fb = document.querySelector('#command-feedback');
-              if (fb) fb.textContent = res.accepted ? 'Operário adicionado à fila de produção.' : `Produção indisponível: ${rejection(res.reason)}.`;
+              if (fb) fb.textContent = res.accepted ? tr('Operário adicionado à fila de produção.', 'Worker added to the production queue.') : tr(`Produção indisponível: ${rejection(res.reason)}.`, `Production unavailable: ${rejection(res.reason)}.`);
               this.refreshSelection();
               this.refreshTeamStatus();
             }, { signal: this.domListeners.signal });
@@ -4027,7 +4028,7 @@ export class MapScene extends Phaser.Scene {
               const res = this.send({ type: 'produce', team: this.side, buildingId: house.id, unitKind: 'builder' });
               if (res.accepted) this.soundSystem.play('order');
               const fb = document.querySelector('#command-feedback');
-              if (fb) fb.textContent = res.accepted ? 'Construtor adicionado à fila de produção.' : `Produção indisponível: ${rejection(res.reason)}.`;
+              if (fb) fb.textContent = res.accepted ? tr('Construtor adicionado à fila de produção.', 'Builder added to the production queue.') : tr(`Produção indisponível: ${rejection(res.reason)}.`, `Production unavailable: ${rejection(res.reason)}.`);
               this.refreshSelection();
               this.refreshTeamStatus();
             }, { signal: this.domListeners.signal });
@@ -4039,7 +4040,7 @@ export class MapScene extends Phaser.Scene {
               this.soundSystem.play('click');
               const res = this.send({ type: 'set-rally-point', team: this.side, buildingId: house.id, point: null });
               const fb = document.querySelector('#command-feedback');
-              if (fb) fb.textContent = res.accepted ? 'Ponto de reunião removido.' : 'Erro ao remover ponto de reunião.';
+              if (fb) fb.textContent = res.accepted ? tr('Ponto de reunião removido.', 'Rally point removed.') : tr('Erro ao remover ponto de reunião.', 'Could not remove the rally point.');
               this.refreshSelection();
             }, { signal: this.domListeners.signal });
           }
@@ -4051,16 +4052,16 @@ export class MapScene extends Phaser.Scene {
             actionBar.innerHTML = '';
           } else {
             actionBar.innerHTML = `
-              <div class="action-bar-header">Treinar</div>
-              <button id="btn-produce-soldier" type="button">${actionLabel('blue-soldier', '⚔', 'Soldado')}</button>
-              <button id="btn-produce-archer" type="button">${actionLabel('blue-archer', '➶', 'Arqueiro')}</button>
-              <button id="btn-produce-shieldbearer" type="button">${actionLabel('blue-shieldbearer', '🛡', 'Escudeiro')}</button>
-              <button id="btn-produce-scout" type="button">${actionLabel('blue-scout', '◉', 'Batedor')}</button>
-              <button id="btn-produce-knight" type="button">${actionLabel('blue-knight', '♞', 'Cavaleiro')}</button>
+              <div class="action-bar-header">${tr('Treinar', 'Train')}</div>
+              <button id="btn-produce-soldier" type="button">${actionLabel('blue-soldier', '⚔', tr('Soldado', 'Soldier'))}</button>
+              <button id="btn-produce-archer" type="button">${actionLabel('blue-archer', '➶', tr('Arqueiro', 'Archer'))}</button>
+              <button id="btn-produce-shieldbearer" type="button">${actionLabel('blue-shieldbearer', '🛡', tr('Escudeiro', 'Shieldbearer'))}</button>
+              <button id="btn-produce-scout" type="button">${actionLabel('blue-scout', '◉', tr('Batedor', 'Scout'))}</button>
+              <button id="btn-produce-knight" type="button">${actionLabel('blue-knight', '♞', tr('Cavaleiro', 'Knight'))}</button>
               ${this.uniqueUnitButton()}
               <div class="secondary-actions">
-                <button id="btn-set-rally" type="button" aria-label="Definir ponto de reunião" class="btn-set-rally ${this.rallyPlacementMode && this.rallyBuildingId === barracks.id ? 'active' : ''}">${actionLabel('rally', '⚑', 'Reunião')}</button>
-                ${barracks.rallyPoint ? `<button id="btn-clear-rally" type="button" aria-label="Remover ponto de reunião" class="btn-clear-rally">${actionLabel('clear', '×', 'Remover')}</button>` : ''}
+                <button id="btn-set-rally" type="button" aria-label="${tr('Definir ponto de reunião', 'Set rally point')}" class="btn-set-rally ${this.rallyPlacementMode && this.rallyBuildingId === barracks.id ? 'active' : ''}">${actionLabel('rally', '⚑', tr('Reunião', 'Rally'))}</button>
+                ${barracks.rallyPoint ? tr(`<button id="btn-clear-rally" type="button" aria-label="${tr('Remover ponto de reunião', 'Remove rally point')}" class="btn-clear-rally">${actionLabel('clear', '×', tr('Remover', 'Remove'))}</button>`, 'Remove') : ''}
               </div>
               <div id="queue-info-label" class="queue-info"></div>
             `;
@@ -4069,7 +4070,7 @@ export class MapScene extends Phaser.Scene {
                 const res = this.send({ type: 'produce', team: this.side, buildingId: barracks.id, unitKind: kind });
                 if (res.accepted) this.soundSystem.play('order');
                 const fb = document.querySelector('#command-feedback');
-                if (fb) fb.textContent = res.accepted ? `${LABELS[kind]} adicionado à fila de produção.` : `Produção indisponível: ${rejection(res.reason)}.`;
+                if (fb) fb.textContent = res.accepted ? tr(`${LABELS[kind]} adicionado à fila de produção.`, `${LABELS[kind]} added to the production queue.`) : tr(`Produção indisponível: ${rejection(res.reason)}.`, `Production unavailable: ${rejection(res.reason)}.`);
                 this.refreshSelection();
                 this.refreshTeamStatus();
               }, { signal: this.domListeners.signal });
@@ -4089,7 +4090,7 @@ export class MapScene extends Phaser.Scene {
               this.soundSystem.play('click');
               const res = this.send({ type: 'set-rally-point', team: this.side, buildingId: barracks.id, point: null });
               const fb = document.querySelector('#command-feedback');
-              if (fb) fb.textContent = res.accepted ? 'Ponto de reunião removido.' : 'Erro ao remover ponto de reunião.';
+              if (fb) fb.textContent = res.accepted ? tr('Ponto de reunião removido.', 'Rally point removed.') : tr('Erro ao remover ponto de reunião.', 'Could not remove the rally point.');
               this.refreshSelection();
             }, { signal: this.domListeners.signal });
           }
@@ -4100,9 +4101,9 @@ export class MapScene extends Phaser.Scene {
           actionBar.removeAttribute('hidden');
           if (state?.pending === this.side) {
             actionBar.innerHTML = `
-              <div class="action-bar-header">Escolha definitiva: aliar (${offer.levy.count} tropas repostas) ou colonizar (${colonizeText(offer)})</div>
-              <button id="btn-village-ally" type="button" title="Aliar: tropas da vila se juntam ao seu exército">${actionLabel('blue-soldier', '⚔', 'Aliar')}</button>
-              <button id="btn-village-colonize" type="button" title="Colonizar: a vila rende recursos">${actionLabel('blue-house', '⛏', 'Colonizar')}</button>
+              <div class="action-bar-header">${tr(`Escolha definitiva: aliar (${offer.levy.count} tropas repostas) ou colonizar (${colonizeText(offer)})`, `Final choice: ally (${offer.levy.count} replenished troops) or colonize (${colonizeText(offer)})`)}</div>
+              <button id="btn-village-ally" type="button" title="${tr('Aliar: tropas da vila se juntam ao seu exército', 'Ally: village troops join your army')}">${actionLabel('blue-soldier', '⚔', tr('Aliar', 'Ally'))}</button>
+              <button id="btn-village-colonize" type="button" title="${tr('Colonizar: a vila rende recursos', 'Colonize: the village yields resources')}">${actionLabel('blue-house', '⛏', tr('Colonizar', 'Colonize'))}</button>
             `;
             const bindChoice = (id: string, choice: 'ally' | 'colonize') => {
               document.querySelector(id)?.addEventListener('click', () => {
@@ -4110,17 +4111,17 @@ export class MapScene extends Phaser.Scene {
                 if (res.accepted) this.soundSystem.play('order');
                 const fb = document.querySelector('#command-feedback');
                 if (fb) fb.textContent = res.accepted
-                  ? (choice === 'ally' ? 'Vila aliada: as tropas dela se juntam ao seu exército.'
-                    : offer.income ? 'Vila colonizada: ela passa a render recursos.' : 'Santuário aberto: a aura cura suas tropas.')
-                  : 'Não foi possível escolher agora.';
+                  ? (choice === 'ally' ? tr('Vila aliada: as tropas dela se juntam ao seu exército.', 'Village allied: its troops join your army.')
+                    : offer.income ? tr('Vila colonizada: ela passa a render recursos.', 'Village colonized: it now yields resources.') : tr('Santuário aberto: a aura cura suas tropas.', 'Sanctuary opened: the aura heals your troops.'))
+                  : tr('Não foi possível escolher agora.', 'Cannot choose right now.');
                 this.refreshSelection();
               }, { signal: this.domListeners.signal });
             };
             bindChoice('#btn-village-ally', 'ally');
             bindChoice('#btn-village-colonize', 'colonize');
           } else {
-            const text = state?.choice === 'ally' ? `Vila aliada: ${state.levy.size}/${offer.levy.count} tropas`
-              : state?.choice === 'colonize' ? `Vila colonizada: ${colonizeText(offer)}` : 'Vila';
+            const text = state?.choice === 'ally' ? tr(`Vila aliada: ${state.levy.size}/${offer.levy.count} tropas`, `Allied village: ${state.levy.size}/${offer.levy.count} troops`)
+              : state?.choice === 'colonize' ? tr(`Vila colonizada: ${colonizeText(offer)}`, `Colonized village: ${colonizeText(offer)}`) : tr('Vila', 'Village');
             actionBar.innerHTML = `<div class="action-bar-header">${text}</div>`;
             if (state?.choice === 'ally') this.addVillageRallyControls(actionBar, village);
             if (state?.choice) this.addCentralBuildControls(actionBar);
@@ -4134,14 +4135,14 @@ export class MapScene extends Phaser.Scene {
           } else {
             actionBar.removeAttribute('hidden');
             actionBar.innerHTML = `
-              <div class="action-bar-header">Guarnição</div>
-              <button id="btn-ungarrison" type="button">${actionLabel('blue-archer', '➶', 'Retirar arqueiro')}</button>
+              <div class="action-bar-header">${tr('Guarnição', 'Garrison')}</div>
+              <button id="btn-ungarrison" type="button">${actionLabel('blue-archer', '➶', tr('Retirar arqueiro', 'Remove archer'))}</button>
             `;
             document.querySelector('#btn-ungarrison')?.addEventListener('click', () => {
               const res = this.send({ type: 'ungarrison', team: this.side, buildingId: tower.id });
               if (res.accepted) this.soundSystem.play('order');
               const fb = document.querySelector('#command-feedback');
-              if (fb) fb.textContent = res.accepted ? 'Arqueiro saiu da torre.' : `Não foi possível retirar: ${rejection(res.reason)}.`;
+              if (fb) fb.textContent = res.accepted ? tr('Arqueiro saiu da torre.', 'The archer left the tower.') : tr(`Não foi possível retirar: ${rejection(res.reason)}.`, `Could not remove: ${rejection(res.reason)}.`);
               this.refreshSelection();
             }, { signal: this.domListeners.signal });
           }
@@ -4156,10 +4157,10 @@ export class MapScene extends Phaser.Scene {
         actionPlaceholder.hidden = hasActions;
         if (!hasActions) {
           actionPlaceholder.textContent = selected.length === 0
-            ? 'Selecione uma unidade ou estrutura para ver os comandos disponíveis.'
+            ? tr('Selecione uma unidade ou estrutura para ver os comandos disponíveis.', 'Select a unit or structure to see the available commands.')
             : first?.category === 'building' && first.underConstruction
-              ? 'Os comandos ficam disponíveis quando a construção terminar.'
-              : 'Esta seleção não possui comandos disponíveis.';
+              ? tr('Os comandos ficam disponíveis quando a construção terminar.', 'Commands become available when construction finishes.')
+              : tr('Esta seleção não possui comandos disponíveis.', 'This selection has no available commands.');
         }
       }
 
@@ -4168,14 +4169,14 @@ export class MapScene extends Phaser.Scene {
         if (building) {
           const rem = Math.ceil((building.buildTotalTicks - building.buildProgressTicks) / TICKS_PER_SECOND);
           const label = document.querySelector('#build-progress-label');
-          if (label) label.textContent = `${LABELS[building.kind]} em construção... (${rem}s restantes)`;
+          if (label) label.textContent = tr(`${LABELS[building.kind]} em construção... (${rem}s restantes)`, `${LABELS[building.kind]} under construction... (${rem}s left)`);
         }
       } else if (targetMode.includes(':ready:') && !targetMode.startsWith('base:')) {
         const building = (selected.find((e): e is BuildingEntity => e.category === 'building' && e.team === this.side) ?? selected[0]) as BuildingEntity;
         if (building) {
           const queue = this.simulation.production.queueFor(building.id);
           const queueStr = queue.length > 0
-            ? `Fila: ${queue.map((item, i) => `${LABELS[item.unitKind]} (${i === 0 ? Math.ceil((item.totalTicks - item.progressTicks) / TICKS_PER_SECOND) + 's' : 'na fila'})`).join(', ')}`
+            ? tr(`Fila: ${queue.map((item, i) => `${LABELS[item.unitKind]} (${i === 0 ? Math.ceil((item.totalTicks - item.progressTicks) / TICKS_PER_SECOND) + 's' : 'na fila'})`).join(', ')}`, `Queue: ${queue.map((item, i) => `${LABELS[item.unitKind]} (${i === 0 ? Math.ceil((item.totalTicks - item.progressTicks) / TICKS_PER_SECOND) + 's' : tr('na fila', 'queued')})`).join(', ')}`)
             : '';
           const label = document.querySelector('#queue-info-label');
           if (label) label.textContent = queueStr;
@@ -4219,22 +4220,22 @@ export class MapScene extends Phaser.Scene {
       const view0: SelectionView = { hp: { value: first.hp, max: first.maxHp }, chips: [], bars: [], pieces: [] };
       if (first.underConstruction) {
         const ratio = ratioOf(first.buildProgressTicks, first.buildTotalTicks);
-        view0.bars.push({ icon: 'hammer', glyph: '⚒', label: `Obra ${Math.round(ratio * 100)}%`, ratio });
+        view0.bars.push({ icon: 'hammer', glyph: '⚒', label: tr(`Obra ${Math.round(ratio * 100)}%`, `Work ${Math.round(ratio * 100)}%`), ratio });
       } else if (first.team === this.side) {
         const queue = this.simulation.production.queueFor(first.id);
         if (queue.length > 0) {
           const current = queue[0];
           view0.bars.push({
             icon: `blue-${current.unitKind}`, glyph: LABELS[current.unitKind].charAt(0),
-            label: `Treinando ${LABELS[current.unitKind]}`, ratio: ratioOf(current.progressTicks, current.totalTicks),
+            label: tr(`Treinando ${LABELS[current.unitKind]}`, `Training ${LABELS[current.unitKind]}`), ratio: ratioOf(current.progressTicks, current.totalTicks),
           });
           view0.pieces = queue.slice(1, 6).map((item) => ({ icon: `blue-${item.unitKind}`, label: LABELS[item.unitKind] }));
-          if (view0.pieces.length > 0) view0.piecesLabel = 'Na fila';
+          if (view0.pieces.length > 0) view0.piecesLabel = tr('Na fila', 'Queued');
         }
         if (first.kind === 'tower') {
           view0.chips.push(first.garrison
-            ? { icon: 'sword', glyph: '⚔', label: 'Arqueiro na torre', tone: 'good' }
-            : { icon: null, glyph: '!', label: 'Sem arqueiro', tone: 'warn' });
+            ? { icon: 'sword', glyph: '⚔', label: tr('Arqueiro na torre', 'Archer in tower'), tone: 'good' }
+            : { icon: null, glyph: '!', label: tr('Sem arqueiro', 'No archer'), tone: 'warn' });
         }
       }
       view = view0;
@@ -4277,23 +4278,23 @@ export class MapScene extends Phaser.Scene {
 
   private decorateActionBar(actionBar: Element): void {
     const unitDetails: Record<string, { kind: UnitKind; description: string }> = {
-      'btn-produce-worker': { kind: 'worker', description: `Coleta madeira e pedra e minera ouro (${BALANCE.economy.mine.coinsPerCycle} moedas a cada ${BALANCE.economy.mine.cycleSeconds}s). É a única forma de o operário gerar ouro.` },
-      'btn-produce-builder': { kind: 'builder', description: 'Constrói casas e quartéis; também ergue barricadas e torres.' },
-      'btn-produce-soldier': { kind: 'soldier', description: 'Infantaria de combate corpo a corpo.' },
-      'btn-produce-archer': { kind: 'archer', description: 'Ataca à distância com alcance superior.' },
-      'btn-produce-shieldbearer': { kind: 'shieldbearer', description: `Unidade resistente e sem ataque: inimigos a até ${BALANCE.units.shieldbearer.tauntRadius} casas são obrigados a mirar nele; reflete ${BALANCE.units.shieldbearer.reflectionPercent}% do dano de atacantes adjacentes.` },
-      'btn-produce-knight': { kind: 'knight', description: `Cavalaria veloz (movimento ${BALANCE.units.knight.movement}), forte contra arqueiros. Perde para o escudeiro, que devolve ${BALANCE.units.shieldbearer.reflectionPercent}% do dano a quem bate de perto.` },
-      'btn-produce-scout': { kind: 'scout', description: `Unidade rápida com visão ${BALANCE.units.scout.vision}; detecta batedores furtivos a ${BALANCE.units.scout.stealthDetectionDistance} casas.` },
+      'btn-produce-worker': { kind: 'worker', description: tr(`Coleta madeira e pedra e minera ouro (${BALANCE.economy.mine.coinsPerCycle} moedas a cada ${BALANCE.economy.mine.cycleSeconds}s). É a única forma de o operário gerar ouro.`, `Gathers wood and stone and mines gold (${BALANCE.economy.mine.coinsPerCycle} coins every ${BALANCE.economy.mine.cycleSeconds}s). It is the only way a worker produces gold.`) },
+      'btn-produce-builder': { kind: 'builder', description: tr('Constrói casas e quartéis; também ergue barricadas e torres.', 'Builds houses and barracks; also raises barricades and towers.') },
+      'btn-produce-soldier': { kind: 'soldier', description: tr('Infantaria de combate corpo a corpo.', 'Melee infantry.') },
+      'btn-produce-archer': { kind: 'archer', description: tr('Ataca à distância com alcance superior.', 'Attacks from a distance with superior range.') },
+      'btn-produce-shieldbearer': { kind: 'shieldbearer', description: tr(`Unidade resistente e sem ataque: inimigos a até ${BALANCE.units.shieldbearer.tauntRadius} casas são obrigados a mirar nele; reflete ${BALANCE.units.shieldbearer.reflectionPercent}% do dano de atacantes adjacentes.`, `A tough unit with no attack: enemies within ${BALANCE.units.shieldbearer.tauntRadius} tiles are forced to target it; reflects ${BALANCE.units.shieldbearer.reflectionPercent}% of damage from adjacent attackers.`) },
+      'btn-produce-knight': { kind: 'knight', description: tr(`Cavalaria veloz (movimento ${BALANCE.units.knight.movement}), forte contra arqueiros. Perde para o escudeiro, que devolve ${BALANCE.units.shieldbearer.reflectionPercent}% do dano a quem bate de perto.`, `Fast cavalry (speed ${BALANCE.units.knight.movement}), strong against archers. Loses to the shieldbearer, which returns ${BALANCE.units.shieldbearer.reflectionPercent}% of the damage to melee attackers.`) },
+      'btn-produce-scout': { kind: 'scout', description: tr(`Unidade rápida com visão ${BALANCE.units.scout.vision}; detecta batedores furtivos a ${BALANCE.units.scout.stealthDetectionDistance} casas.`, `Fast unit with vision ${BALANCE.units.scout.vision}; detects stealthy scouts within ${BALANCE.units.scout.stealthDetectionDistance} tiles.`) },
     };
     const buildingDetails: Record<string, { kind: keyof typeof BALANCE.buildings; description: string }> = {
-      'btn-central-house': { kind: 'house', description: `Treina operários e construtores; adiciona ${BALANCE.buildings.house.civilianCapacity} vagas civis.` },
-      'btn-central-barracks': { kind: 'barracks', description: `Treina tropas; adiciona ${BALANCE.buildings.barracks.militaryCapacity} vagas militares.` },
-      'btn-central-barricade': { kind: 'barricade', description: 'Defesa fixa que bloqueia passagem.' },
-      'btn-central-tower': { kind: 'tower', description: `Revela ${BALANCE.buildings.tower.vision} casas de visão e detecta batedores; não ataca.` },
-      'btn-build-house': { kind: 'house', description: `Treina operários e construtores; adiciona ${BALANCE.buildings.house.civilianCapacity} vagas civis.` },
-      'btn-build-barracks': { kind: 'barracks', description: `Treina tropas; adiciona ${BALANCE.buildings.barracks.militaryCapacity} vagas militares.` },
-      'btn-build-barricade': { kind: 'barricade', description: 'Defesa fixa que bloqueia passagem.' },
-      'btn-build-tower': { kind: 'tower', description: `Revela ${BALANCE.buildings.tower.vision} casas de visão e detecta batedores; não ataca.` },
+      'btn-central-house': { kind: 'house', description: tr(`Treina operários e construtores; adiciona ${BALANCE.buildings.house.civilianCapacity} vagas civis.`, `Trains workers and builders; adds ${BALANCE.buildings.house.civilianCapacity} civilian slots.`) },
+      'btn-central-barracks': { kind: 'barracks', description: tr(`Treina tropas; adiciona ${BALANCE.buildings.barracks.militaryCapacity} vagas militares.`, `Trains troops; adds ${BALANCE.buildings.barracks.militaryCapacity} military slots.`) },
+      'btn-central-barricade': { kind: 'barricade', description: tr('Defesa fixa que bloqueia passagem.', 'Fixed defense that blocks passage.') },
+      'btn-central-tower': { kind: 'tower', description: tr(`Revela ${BALANCE.buildings.tower.vision} casas de visão e detecta batedores; não ataca.`, `Reveals ${BALANCE.buildings.tower.vision} tiles of vision and detects scouts; does not attack.`) },
+      'btn-build-house': { kind: 'house', description: tr(`Treina operários e construtores; adiciona ${BALANCE.buildings.house.civilianCapacity} vagas civis.`, `Trains workers and builders; adds ${BALANCE.buildings.house.civilianCapacity} civilian slots.`) },
+      'btn-build-barracks': { kind: 'barracks', description: tr(`Treina tropas; adiciona ${BALANCE.buildings.barracks.militaryCapacity} vagas militares.`, `Trains troops; adds ${BALANCE.buildings.barracks.militaryCapacity} military slots.`) },
+      'btn-build-barricade': { kind: 'barricade', description: tr('Defesa fixa que bloqueia passagem.', 'Fixed defense that blocks passage.') },
+      'btn-build-tower': { kind: 'tower', description: tr(`Revela ${BALANCE.buildings.tower.vision} casas de visão e detecta batedores; não ataca.`, `Reveals ${BALANCE.buildings.tower.vision} tiles of vision and detects scouts; does not attack.`) },
     };
     const unique = uniqueUnitOf(this.simulation.races[this.side]);
     if (unique) unitDetails['btn-produce-unique'] = { kind: unique, description: UNIQUE_UNIT_TEXT[unique] ?? '' };
@@ -4303,7 +4304,7 @@ export class MapScene extends Phaser.Scene {
       const race = this.simulation.races[this.side];
       const stats = { ...BALANCE.units[item.kind], ...unitCost(race, item.kind), hp: unitMaxHp(race, item.kind) };
       button.dataset.tooltipTitle = LABELS[item.kind];
-      button.dataset.tooltipDescription = `${item.description} Vida ${stats.hp}; dano ${stats.damage}; alcance ${stats.range}; movimento ${stats.movement} casas/s; visão ${stats.vision}. Custa ${stats.coins} ouro; treino ${stats.productionSeconds}s.`;
+      button.dataset.tooltipDescription = tr(`${item.description} Vida ${stats.hp}; dano ${stats.damage}; alcance ${stats.range}; movimento ${stats.movement} casas/s; visão ${stats.vision}. Custa ${stats.coins} ouro; treino ${stats.productionSeconds}s.`, `${item.description} HP ${stats.hp}; damage ${stats.damage}; range ${stats.range}; speed ${stats.movement} tiles/s; vision ${stats.vision}. Costs ${stats.coins} gold; trains in ${stats.productionSeconds}s.`);
       const cost = costBadges(stats.coins, stats.wood, 0);
       const time = document.createElement('span');
       time.className = 'cost-time';
@@ -4316,18 +4317,18 @@ export class MapScene extends Phaser.Scene {
       if (!button) continue;
       const stats = { ...BALANCE.buildings[item.kind], ...buildingCost(this.simulation.races[this.side], item.kind) };
       button.dataset.tooltipTitle = LABELS[item.kind];
-      button.dataset.tooltipDescription = `${item.description} Custa ${resourceCost(stats.coins, stats.wood, stats.stone)}; construção ${stats.buildSeconds}s.`;
+      button.dataset.tooltipDescription = tr(`${item.description} Custa ${resourceCost(stats.coins, stats.wood, stats.stone)}; construção ${stats.buildSeconds}s.`, `${item.description} Costs ${resourceCost(stats.coins, stats.wood, stats.stone)}; builds in ${stats.buildSeconds}s.`);
       button.append(costBadges(stats.coins, stats.wood, stats.stone));
     }
     const tips: Record<string, [string, string]> = {
-      'btn-attack-move': ['Avançar e atacar', 'Move até o destino e engaja inimigos encontrados pelo caminho.'],
-      'btn-formation-none': ['Modo livre', 'Remove a formação e deixa cada unidade mover e atacar livremente.'],
-      'btn-formation-line': ['Linha', 'Organiza as unidades em uma linha ao receber uma ordem de movimento.'],
-      'btn-formation-wedge': ['Cunha', 'Organiza as unidades em formação de cunha.'],
-      'btn-formation-block': ['Bloco', 'Organiza as unidades em formação compacta.'],
-      'btn-formation-double-rank': ['Duas fileiras', 'Organiza as unidades em duas fileiras.'],
-      'btn-set-rally': ['Ponto de reunião', 'Escolha uma célula no mapa para enviar as unidades recém-produzidas.'],
-      'btn-clear-rally': ['Remover ponto', 'Remove o ponto de reunião desta estrutura.'],
+      'btn-attack-move': [tr('Avançar e atacar', 'Advance and attack'), tr('Move até o destino e engaja inimigos encontrados pelo caminho.', 'Moves to the destination and engages enemies found along the way.')],
+      'btn-formation-none': [tr('Modo livre', 'Free mode'), tr('Remove a formação e deixa cada unidade mover e atacar livremente.', 'Removes the formation and lets each unit move and attack freely.')],
+      'btn-formation-line': [tr('Linha', 'Line'), tr('Organiza as unidades em uma linha ao receber uma ordem de movimento.', 'Arranges units in a line when they receive a move order.')],
+      'btn-formation-wedge': [tr('Cunha', 'Wedge'), tr('Organiza as unidades em formação de cunha.', 'Arranges units in a wedge formation.')],
+      'btn-formation-block': [tr('Bloco', 'Block'), tr('Organiza as unidades em formação compacta.', 'Arranges units in a compact formation.')],
+      'btn-formation-double-rank': [tr('Duas fileiras', 'Two ranks'), tr('Organiza as unidades em duas fileiras.', 'Arranges units in two ranks.')],
+      'btn-set-rally': [tr('Ponto de reunião', 'Rally point'), tr('Escolha uma célula no mapa para enviar as unidades recém-produzidas.', 'Pick a tile on the map to send newly produced units to.')],
+      'btn-clear-rally': [tr('Remover ponto', 'Remove point'), tr('Remove o ponto de reunião desta estrutura.', 'Removes the rally point from this structure.')],
     };
     for (const [id, [title, description]] of Object.entries(tips)) {
       const button = actionBar.querySelector<HTMLButtonElement>(`#${id}`);
@@ -4354,8 +4355,8 @@ export class MapScene extends Phaser.Scene {
     this.tooltipManager?.hideAt();
     const title = LABELS[entity.kind];
     const description = entity.category === 'unit'
-      ? `${entity.hp}/${entity.maxHp} vida · ${entity.damage ? `${entity.damage} dano · alcance ${entity.range}` : 'sem ataque'} · movimento ${entity.movement} casas/s · visão ${entity.vision}${entity.kind === 'worker' ? ' · coleta madeira/pedra e minera ouro' : entity.kind === 'builder' ? ' · constrói estruturas defensivas' : ''}`
-      : `${Math.round(entity.hp)}/${entity.maxHp} vida${entity.underConstruction ? ' · em construção' : entity.kind === 'tower' ? ` · visão ampla · detecta batedores${entity.outpost ? ' · atira sozinha' : ''}` : ''}`;
+      ? `${entity.hp}/${entity.maxHp} ${tr('vida', 'HP')} · ${entity.damage ? tr(`${entity.damage} dano · alcance ${entity.range}`, `${entity.damage} damage · range ${entity.range}`) : tr('sem ataque', 'no attack')} · ${tr('movimento', 'speed')} ${entity.movement} ${tr('casas/s · visão', 'tiles/s · vision')} ${entity.vision}${entity.kind === 'worker' ? tr(' · coleta madeira/pedra e minera ouro', ' · gathers wood/stone and mines gold') : entity.kind === 'builder' ? tr(' · constrói estruturas defensivas', ' · builds defensive structures') : ''}`
+      : `${Math.round(entity.hp)}/${entity.maxHp} ${tr('vida', 'HP')}${entity.underConstruction ? tr(' · em construção', ' · under construction') : entity.kind === 'tower' ? tr(` · visão ampla · detecta batedores${entity.outpost ? ' · atira sozinha' : ''}`, ` · wide vision · detects scouts${entity.outpost ? tr(' · atira sozinha', ' · shoots on its own') : ''}`) : ''}`;
     this.hoverTooltipTimer = window.setTimeout(() => {
       if (this.hoveredEntityId === entity.id) this.tooltipManager?.showAt(title, description, pointer.x, pointer.y);
       this.hoverTooltipTimer = null;
@@ -4376,20 +4377,20 @@ export class MapScene extends Phaser.Scene {
     setValue('#population-value', `${cap.totalUnits} / ${cap.maxTotalUnits}`);
     this.refreshAffordability();
     for (const [selector, label, value] of [
-      ['#gold-value', 'Ouro', Math.floor(team.coins).toLocaleString('pt-BR')],
-      ['#wood-value', 'Madeira', Math.floor(team.wood).toLocaleString('pt-BR')],
-      ['#stone-value', 'Pedra', Math.floor(team.stone).toLocaleString('pt-BR')],
-      ['#population-value', 'População', `${cap.totalUnits} de ${cap.maxTotalUnits}`],
+      ['#gold-value', tr('Ouro', 'Gold'), Math.floor(team.coins).toLocaleString('pt-BR')],
+      ['#wood-value', tr('Madeira', 'Wood'), Math.floor(team.wood).toLocaleString('pt-BR')],
+      ['#stone-value', tr('Pedra', 'Stone'), Math.floor(team.stone).toLocaleString('pt-BR')],
+      ['#population-value', tr('População', 'Population'), tr(`${cap.totalUnits} de ${cap.maxTotalUnits}`, `${cap.totalUnits} of ${cap.maxTotalUnits}`)],
     ] as const) {
       document.querySelector(selector)?.parentElement?.setAttribute('aria-label', `${label}: ${value}`);
     }
     document.querySelector<HTMLElement>('.population-pill')?.setAttribute('data-tooltip-description',
-      `População: ${cap.totalUnits}/${cap.maxTotalUnits}. Civil: ${cap.civilianUnits}/${cap.civilianCapacity}. Militar: ${cap.militaryUnits}/${cap.militaryCapacity}. Casas ampliam vagas civis; quartéis ampliam vagas militares.`);
-    setValue('#team-status', `${SIDE_NAMES[this.side].title} · ${Math.floor(team.coins)} moedas · ${Math.floor(team.wood)} madeira · ${Math.floor(team.stone)} pedra · ${units}/${BALANCE.map.unitCapPerTeam} unidades`);
+      tr(`População: ${cap.totalUnits}/${cap.maxTotalUnits}. Civil: ${cap.civilianUnits}/${cap.civilianCapacity}. Militar: ${cap.militaryUnits}/${cap.militaryCapacity}. Casas ampliam vagas civis; quartéis ampliam vagas militares.`, `Population: ${cap.totalUnits}/${cap.maxTotalUnits}. Civilian: ${cap.civilianUnits}/${cap.civilianCapacity}. Military: ${cap.militaryUnits}/${cap.militaryCapacity}. Houses add civilian slots; barracks add military slots.`));
+    setValue('#team-status', tr(`${SIDE_NAMES[this.side].title} · ${Math.floor(team.coins)} moedas · ${Math.floor(team.wood)} madeira · ${Math.floor(team.stone)} pedra · ${units}/${BALANCE.map.unitCapPerTeam} unidades`, `${SIDE_NAMES[this.side].title} · ${Math.floor(team.coins)} coins · ${Math.floor(team.wood)} wood · ${Math.floor(team.stone)} stone · ${units}/${BALANCE.map.unitCapPerTeam} units`));
     const capStatus = document.querySelector('#capacity-status');
     if (capStatus) {
-      const fullCapacity = `Civil: ${cap.civilianUnits}/${cap.civilianCapacity} · Militar: ${cap.militaryUnits}/${cap.militaryCapacity} · Total: ${cap.totalUnits}/${cap.maxTotalUnits}`;
-      capStatus.textContent = `Civil ${cap.civilianUnits}/${cap.civilianCapacity} · Mil ${cap.militaryUnits}/${cap.militaryCapacity}`;
+      const fullCapacity = tr(`Civil: ${cap.civilianUnits}/${cap.civilianCapacity} · Militar: ${cap.militaryUnits}/${cap.militaryCapacity} · Total: ${cap.totalUnits}/${cap.maxTotalUnits}`, `Civilian: ${cap.civilianUnits}/${cap.civilianCapacity} · Military: ${cap.militaryUnits}/${cap.militaryCapacity} · Total: ${cap.totalUnits}/${cap.maxTotalUnits}`);
+      capStatus.textContent = tr(`Civil ${cap.civilianUnits}/${cap.civilianCapacity} · Mil ${cap.militaryUnits}/${cap.militaryCapacity}`, `Civ ${cap.civilianUnits}/${cap.civilianCapacity} · Mil ${cap.militaryUnits}/${cap.militaryCapacity}`);
       capStatus.setAttribute('title', fullCapacity);
       const isCivilianCapped = cap.civilianCapacity > 0 && cap.civilianUnits >= cap.civilianCapacity;
       const isMilitaryCapped = cap.militaryCapacity > 0 && cap.militaryUnits >= cap.militaryCapacity;
@@ -4408,7 +4409,7 @@ export class MapScene extends Phaser.Scene {
     const panel = document.querySelector('#inspect');
     const occupant = this.simulation.entities.atCell(x, y);
     const fogState = this.simulation.fog.stateAt(this.side, x, y);
-    if (panel) panel.textContent = `Célula ${x}, ${y} · ${cell.terrain} · fog ${fogState} · ${cell.blocked || occupant ? 'ocupada/bloqueada' : 'livre'}${occupant ? ` · ${occupant.id}` : ''}`;
+    if (panel) panel.textContent = `${tr('Célula', 'Tile')} ${x}, ${y} · ${cell.terrain} · fog ${fogState} · ${cell.blocked || occupant ? tr('ocupada/bloqueada', 'occupied/blocked') : tr('livre', 'free')}${occupant ? ` · ${occupant.id}` : ''}`;
     document.querySelector('#game')?.setAttribute('data-cell', `${x},${y}`);
   }
 
@@ -4657,7 +4658,7 @@ export class MapScene extends Phaser.Scene {
       this.formationPreviewGraphics.clear();
       this.soundSystem.play('click');
       const fb = document.querySelector('#command-feedback');
-      if (fb) fb.textContent = 'Formação desativada (Modo Livre). Movimentação e ataque livres.';
+      if (fb) fb.textContent = tr('Formação desativada (Modo Livre). Movimentação e ataque livres.', 'Formation off (Free Mode). Free movement and attack.');
       this.refreshSelection();
       return;
     }
@@ -4665,7 +4666,7 @@ export class MapScene extends Phaser.Scene {
     if (cancelled) {
       this.soundSystem.play('click');
       const fb = document.querySelector('#command-feedback');
-      if (fb) fb.textContent = 'Comando cancelado.';
+      if (fb) fb.textContent = tr('Comando cancelado.', 'Command cancelled.');
       this.refreshSelection();
       return;
     }

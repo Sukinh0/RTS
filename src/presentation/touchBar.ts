@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 export interface TouchBar {
   /** While on, taps and boxes add to the selection, like Shift. */
   readonly additive: boolean;
@@ -15,16 +16,16 @@ export function mountTouchBar(parent: HTMLElement, onCancel: () => void): TouchB
   const add = document.createElement('button');
   add.type = 'button';
   add.textContent = '＋';
-  add.setAttribute('aria-label', 'Somar à seleção');
+  add.setAttribute('aria-label', tr('Somar à seleção', 'Add to selection'));
   add.setAttribute('aria-pressed', 'false');
   const cancel = document.createElement('button');
   cancel.type = 'button';
   cancel.textContent = '✕';
-  cancel.setAttribute('aria-label', 'Cancelar ou limpar a seleção');
+  cancel.setAttribute('aria-label', tr('Cancelar ou limpar a seleção', 'Cancel or clear the selection'));
   const area = document.createElement('button');
   area.type = 'button';
   area.textContent = '⬚';
-  area.setAttribute('aria-label', 'Selecionar várias arrastando');
+  area.setAttribute('aria-label', tr('Selecionar várias arrastando', 'Select several by dragging'));
   area.setAttribute('aria-pressed', 'false');
   let additive = false;
   let box = false;
