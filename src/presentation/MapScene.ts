@@ -4460,8 +4460,8 @@ export class MapScene extends Phaser.Scene {
       });
     }
     const minimapSection = document.querySelector<HTMLElement>('#minimap-section');
-    const disposeMinimapZoom = window.matchMedia('(pointer: coarse)').matches && minimapSection
-      ? mountMinimapZoom(minimapSection) : null;
+    const phone = window.matchMedia('(pointer: coarse) and (max-height: 520px)').matches;
+    const disposeMinimapZoom = minimapSection ? mountMinimapZoom(minimapSection, { phone }) : null;
     this.events.once('shutdown', () => {
       disposeMinimapZoom?.();
       touch.dispose();
