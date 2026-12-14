@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { selectBase } from './helpers';
 import type { Simulation } from '../../src/core/game/Simulation';
 
 async function screenCell(page: Page, x: number, y: number): Promise<{ x: number; y: number }> {
@@ -36,11 +37,10 @@ test.describe('V1.1.2 — E2E Construção de Barricadas em Linha', () => {
     });
 
     // Select builder at (24, 95)
-    const builderPos = await screenCell(page, 24, 95);
-    await page.mouse.click(builderPos.x, builderPos.y);
+    await selectBase(page, screenCell);
     await expect(page.locator('#action-bar')).toContainText('Construir');
 
-    const buildBarricadeBtn = page.locator('#btn-build-barricade');
+    const buildBarricadeBtn = page.locator('#btn-central-barricade');
     await expect(buildBarricadeBtn).toBeVisible();
     await buildBarricadeBtn.click();
     await expect(page.locator('#command-feedback')).toContainText('posicionar a Barricada');
@@ -78,12 +78,11 @@ test.describe('V1.1.2 — E2E Construção de Barricadas em Linha', () => {
     });
 
     // Select builder
-    const builderPos = await screenCell(page, 24, 94);
-    await page.mouse.click(builderPos.x, builderPos.y);
-    await expect(page.locator('#btn-build-barricade')).toBeVisible();
+    await selectBase(page, screenCell);
+    await expect(page.locator('#btn-central-barricade')).toBeVisible();
 
     // Enter barricade mode
-    await page.locator('#btn-build-barricade').click();
+    await page.locator('#btn-central-barricade').click();
 
     // Drag from (24, 96) to (26, 96) - 3 cells horizontal
     const startPos = await screenCell(page, 24, 96);
@@ -133,9 +132,8 @@ test.describe('V1.1.2 — E2E Construção de Barricadas em Linha', () => {
       }
     });
 
-    const builderPos = await screenCell(page, 24, 94);
-    await page.mouse.click(builderPos.x, builderPos.y);
-    await page.locator('#btn-build-barricade').click();
+    await selectBase(page, screenCell);
+    await page.locator('#btn-central-barricade').click();
 
     // Drag from (24, 96) to (26, 96) crossing mountain at (25, 96)
     const startPos = await screenCell(page, 24, 96);
@@ -176,9 +174,8 @@ test.describe('V1.1.2 — E2E Construção de Barricadas em Linha', () => {
       }
     });
 
-    const builderPos = await screenCell(page, 24, 94);
-    await page.mouse.click(builderPos.x, builderPos.y);
-    await page.locator('#btn-build-barricade').click();
+    await selectBase(page, screenCell);
+    await page.locator('#btn-central-barricade').click();
 
     // Start dragging
     const startPos = await screenCell(page, 24, 96);

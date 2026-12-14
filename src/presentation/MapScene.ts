@@ -2549,7 +2549,7 @@ export class MapScene extends Phaser.Scene {
   private addCentralBuildControls(actionBar: Element): void {
     const wrapper = document.createElement('div');
     wrapper.innerHTML = `
-      <div class="action-bar-header">Construir (o construtor livre mais próximo vai)</div>
+      <div class="action-bar-header">Construir · o construtor livre mais próximo vai</div>
       <button id="btn-central-house" type="button">${actionLabel('blue-house', '⌂', 'Casa')}</button>
       <button id="btn-central-barracks" type="button">${actionLabel('blue-barracks', '⚔', 'Quartel')}</button>
       <button id="btn-central-barricade" type="button">${actionLabel('blue-barricade', '▰', 'Barricada')}</button>
@@ -2596,26 +2596,32 @@ export class MapScene extends Phaser.Scene {
         })
       : [];
     const header = platoon
-      ? `Pelotão ${platoon.id}${platoon.mode === 'defense' ? ' (defesa)' : ''} · ${platoon.memberIds.length} membros${platoon.memberIds.length < PLATOON.minToLeave ? ` (faltam ${PLATOON.minToLeave - platoon.memberIds.length} para sair da base)` : ''}`
-      : '';
-    const icons = members.map((m) => `<button type="button" class="platoon-member" data-unit="${m.id}" title="Selecionar só este (${LABELS[m.kind]})">${actionLabel(`blue-${m.kind}`, glyph[m.kind] ?? '●', `${m.id === platoon?.commanderId ? '★ ' : ''}${LABELS[m.kind]}`)}</button>`).join('');
+      ? `Pelotão ${platoon.id}${platoon.mode === 'defense' ? ' · defesa' : ''} · ${platoon.memberIds.length}/${PLATOON.max}`
+      : 'Pelotão';
+    const lacking = platoon && platoon.memberIds.length < PLATOON.minToLeave
+      ? `<p class="platoon-warn">Faltam ${PLATOON.minToLeave - platoon.memberIds.length} para sair da base.</p>` : '';
+    const icons = members.map((m) => {
+      const name = `${m.id === platoon?.commanderId ? 'Comandante: ' : ''}${LABELS[m.kind]}`;
+      return `<button type="button" class="platoon-member${m.id === platoon?.commanderId ? ' commander' : ''}" data-unit="${m.id}" title="Selecionar só este (${name})" aria-label="${name}"><span class="act-art" aria-hidden="true" data-glyph="${glyph[m.kind] ?? '●'}" style="--art: var(--art-blue-${m.kind})"></span></button>`;
+    }).join('');
     const eligible = units.filter((u) => canJoinPlatoon(u.kind));
     const single = units.length === 1 && eligible.length === 1 ? units[0] : null;
     const commanderButton = single && platoons.platoonOf(single.id)?.commanderId !== single.id
-      ? '<button id="btn-set-commander" type="button" title="Abre um pelotão novo: as próximas unidades vão para ele">★ Definir como comandante</button>' : '';
+      ? '<button id="btn-set-commander" type="button" title="Abre um pelotão novo: as próximas unidades vão para ele">★ Comandante</button>' : '';
     const receiveButton = single && platoons.platoonOf(single.id)?.commanderId === single.id
-      ? '<button id="btn-set-commander" type="button" title="As próximas unidades entram no pelotão dele">★ Receber novas unidades</button>' : '';
+      ? '<button id="btn-set-commander" type="button" title="As próximas unidades entram no pelotão dele">★ Receber novos</button>' : '';
     const formButton = eligible.length >= 2 && eligible.length === units.length
-      ? '<button id="btn-form-platoon" type="button" title="Junta as unidades selecionadas num pelotão novo (até 12)">Formar pelotão</button>' : '';
+      ? '<button id="btn-form-platoon" type="button" title="Junta as unidades selecionadas num pelotão novo (até 12)">+ Formar pelotão</button>' : '';
     const retreatButton = platoon
       ? '<button id="btn-platoon-retreat" type="button" title="Todos voltam para a base; lá o pelotão volta a receber unidades novas">↩ Recuar</button>' : '';
     const modeButton = platoon
       ? (platoon.mode === 'defense'
-        ? '<button id="btn-platoon-mode" type="button" title="Volta a poder sair da base (a trava de 6 vale)">⚔ Voltar ao ataque</button>'
-        : `<button id="btn-platoon-mode" type="button" title="Fica na área da base (até ${PLATOON.defenseRadius} casas), reage ao que entrar e não persegue para fora">⛨ Definir como defesa</button>`)
+        ? '<button id="btn-platoon-mode" type="button" title="Volta a poder sair da base (a trava de 6 vale)">⚔ Atacar</button>'
+        : `<button id="btn-platoon-mode" type="button" title="Fica na área da base (até ${PLATOON.defenseRadius} casas), reage ao que entrar e não persegue para fora">⛨ Defender</button>`)
       : '';
     if (!platoon && !commanderButton && !formButton) return '';
-    return `${header ? `<div class="action-bar-header">${header}</div>` : ''}${icons}${retreatButton}${modeButton}${commanderButton}${receiveButton}${formButton}`;
+    const actions = `${retreatButton}${modeButton}${commanderButton}${receiveButton}${formButton}`;
+    return `<section class="ab-group ab-platoon"><div class="action-bar-header">${header}</div>${icons ? `<div class="platoon-members">${icons}</div>` : ''}${lacking}<div class="platoon-actions">${actions}</div></section>`;
   }
 
   private bindPlatoonControls(units: readonly UnitEntity[]): void {
@@ -3910,20 +3916,18 @@ export class MapScene extends Phaser.Scene {
           actionBar.setAttribute('hidden', '');
           actionBar.innerHTML = '';
         } else if (targetMode.startsWith('builder:') || targetMode.startsWith('worker:')) {
-          const isBuilder = targetMode.startsWith('builder:');
           if (actionPanel) actionPanel.hidden = false;
           actionBar.removeAttribute('hidden');
           actionBar.innerHTML = `
-            ${stanceButtons(sharedStance(ownUnits))}
-            <div class="action-bar-header">Construir</div>
-            <button id="btn-build-house" type="button">${actionLabel('blue-house', '⌂', 'Casa')}</button>
-            <button id="btn-build-barracks" type="button">${actionLabel('blue-barracks', '⚔', 'Quartel')}</button>
-            ${isBuilder ? `<button id="btn-build-barricade" type="button">${actionLabel('blue-barricade', '▰', 'Barricada')}</button>` : ''}
-            ${isBuilder ? `<button id="btn-build-tower" type="button">${actionLabel('blue-tower', '♜', 'Torre')}</button>` : ''}
-            <button id="btn-attack-move" type="button" class="btn-attack-move ${this.attackMoveMode ? 'active' : ''}">${actionLabel('sword', '⚔', 'Atacar e mover')}</button>
-            <div class="action-bar-header">Safe point</div>
-            <button id="btn-set-safe-point" type="button" aria-label="Definir safe point" class="btn-set-rally ${this.safePointPlacementMode ? 'active' : ''}">${actionLabel('rally', '⚑', 'Definir')}</button>
-            <button id="btn-retreat-safe-point" type="button" aria-label="Recuar para o safe point">${actionLabel('rally', '↩', 'Recuar')}</button>
+            <section class="ab-group ab-orders"><div class="ab-row">
+              <button id="btn-attack-move" type="button" class="btn-attack-move ${this.attackMoveMode ? 'active' : ''}">${actionLabel('sword', '⚔', 'Atacar e mover')}</button>
+              ${stanceButtons(sharedStance(ownUnits))}
+            </div></section>
+            <section class="ab-group ab-safe"><div class="action-bar-header">Safe point</div><div class="ab-row">
+              <button id="btn-set-safe-point" type="button" aria-label="Definir safe point" class="btn-set-rally ${this.safePointPlacementMode ? 'active' : ''}">${actionLabel('rally', '⚑', 'Definir')}</button>
+              <button id="btn-retreat-safe-point" type="button" aria-label="Recuar para o safe point">${actionLabel('rally', '↩', 'Recuar')}</button>
+            </div></section>
+            <p class="action-hint-line">Para construir, clique na base.</p>
           `;
           document.querySelector('#btn-attack-move')?.addEventListener('click', () => {
             this.soundSystem.play('click');
@@ -3938,50 +3942,26 @@ export class MapScene extends Phaser.Scene {
             this.retreatSelectionToSafePoint();
           }, { signal: this.domListeners.signal });
           this.bindStanceButtons();
-          document.querySelector('#btn-build-house')?.addEventListener('click', () => {
-            this.soundSystem.play('click');
-            this.placementMode = { kind: 'house', width: 2, height: 2 };
-            const fb = document.querySelector('#command-feedback');
-            if (fb) fb.textContent = 'Clique no mapa para posicionar a Casa (2×2). Botão direito cancela.';
-          }, { signal: this.domListeners.signal });
-          document.querySelector('#btn-build-barracks')?.addEventListener('click', () => {
-            this.soundSystem.play('click');
-            this.placementMode = { kind: 'barracks', width: 3, height: 3 };
-            const fb = document.querySelector('#command-feedback');
-            if (fb) fb.textContent = 'Clique no mapa para posicionar o Quartel (3×3). Botão direito cancela.';
-          }, { signal: this.domListeners.signal });
-          if (isBuilder) {
-            document.querySelector('#btn-build-barricade')?.addEventListener('click', () => {
-              this.soundSystem.play('click');
-              this.placementMode = { kind: 'barricade', width: 1, height: 1 };
-              const fb = document.querySelector('#command-feedback');
-              if (fb) fb.textContent = 'Clique no mapa para posicionar a Barricada (1×1). Botão direito cancela.';
-            }, { signal: this.domListeners.signal });
-            document.querySelector('#btn-build-tower')?.addEventListener('click', () => {
-              this.soundSystem.play('click');
-              this.placementMode = { kind: 'tower', width: 2, height: 2 };
-              const fb = document.querySelector('#command-feedback');
-              if (fb) fb.textContent = 'Clique no mapa para posicionar a Torre de Vigilância (2×2). Botão direito cancela.';
-            }, { signal: this.domListeners.signal });
-          }
         } else if (targetMode.startsWith('units:')) {
           const militaryCount = ownUnits.filter((u) => isMilitaryKind(u.kind)).length;
           const currentFmt = this.selection.formation;
           if (actionPanel) actionPanel.hidden = false;
           actionBar.removeAttribute('hidden');
           actionBar.innerHTML = `
+            <section class="ab-group ab-orders"><div class="ab-row">
+              <button id="btn-attack-move" type="button" class="btn-attack-move ${this.attackMoveMode ? 'active' : ''}">${actionLabel('sword', '⚔', 'Atacar e mover')}</button>
+              ${stanceButtons(sharedStance(ownUnits))}
+            </div></section>
             ${this.platoonPanelHtml(ownUnits)}
-            <button id="btn-attack-move" type="button" class="btn-attack-move ${this.attackMoveMode ? 'active' : ''}">${actionLabel('sword', '⚔', 'Atacar e mover')}</button>
-            ${stanceButtons(sharedStance(ownUnits))}
             ${militaryCount >= 2 ? `
-              <div class="action-bar-header">Formação</div>
+              <section class="ab-group ab-formation"><div class="action-bar-header">Formação</div>
               <div class="formation-buttons">
                 <button id="btn-formation-none" type="button" class="btn-formation btn-formation-none ${currentFmt === null ? 'active' : ''}"><span class="fmt-art fmt-none" aria-hidden="true"></span><span class="act-name">Livre</span></button>
                 <button id="btn-formation-line" type="button" class="btn-formation ${currentFmt === 'line' ? 'active' : ''}"><span class="fmt-art fmt-line" aria-hidden="true"></span><span class="act-name">Linha</span></button>
                 <button id="btn-formation-wedge" type="button" class="btn-formation ${currentFmt === 'wedge' ? 'active' : ''}"><span class="fmt-art fmt-wedge" aria-hidden="true"></span><span class="act-name">Cunha</span></button>
                 <button id="btn-formation-block" type="button" class="btn-formation ${currentFmt === 'block' ? 'active' : ''}"><span class="fmt-art fmt-block" aria-hidden="true"></span><span class="act-name">Bloco</span></button>
                 <button id="btn-formation-double-rank" type="button" class="btn-formation ${currentFmt === 'double-rank' ? 'active' : ''}"><span class="fmt-art fmt-double-rank" aria-hidden="true"></span><span class="act-name">2 fileiras</span></button>
-              </div>
+              </div></section>
             ` : ''}
           `;
           document.querySelector('#btn-attack-move')?.addEventListener('click', () => {
@@ -4306,6 +4286,10 @@ export class MapScene extends Phaser.Scene {
       'btn-produce-scout': { kind: 'scout', description: `Unidade rápida com visão ${BALANCE.units.scout.vision}; detecta batedores furtivos a ${BALANCE.units.scout.stealthDetectionDistance} casas.` },
     };
     const buildingDetails: Record<string, { kind: keyof typeof BALANCE.buildings; description: string }> = {
+      'btn-central-house': { kind: 'house', description: `Treina operários e construtores; adiciona ${BALANCE.buildings.house.civilianCapacity} vagas civis.` },
+      'btn-central-barracks': { kind: 'barracks', description: `Treina tropas; adiciona ${BALANCE.buildings.barracks.militaryCapacity} vagas militares.` },
+      'btn-central-barricade': { kind: 'barricade', description: 'Defesa fixa que bloqueia passagem.' },
+      'btn-central-tower': { kind: 'tower', description: `Revela ${BALANCE.buildings.tower.vision} casas de visão e detecta batedores; não ataca.` },
       'btn-build-house': { kind: 'house', description: `Treina operários e construtores; adiciona ${BALANCE.buildings.house.civilianCapacity} vagas civis.` },
       'btn-build-barracks': { kind: 'barracks', description: `Treina tropas; adiciona ${BALANCE.buildings.barracks.militaryCapacity} vagas militares.` },
       'btn-build-barricade': { kind: 'barricade', description: 'Defesa fixa que bloqueia passagem.' },
