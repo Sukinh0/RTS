@@ -34,6 +34,8 @@ O ZIP tem 410 PNGs utilizáveis, além de arquivos `.aseprite` e metadados do ma
 | Base | Castle | Centro horizontal, base no limite inferior do footprint 4×4. |
 | Casa | House1 | Mesmo princípio, footprint lógico 2×2. |
 | Quartel | Barracks | Mesmo princípio, footprint lógico 3×3. |
+| Campo de Tiro | Archery | Mesmo princípio, footprint lógico 3×3. |
+| Estábulo | Barracks (provisório) | O pacote não tem estábulo; reaproveita o quartel até haver arte própria. |
 | Torre | Tower | Mesmo princípio, footprint lógico 2×2. |
 | Barricada | Wood Resource composto em runtime; Rock2 como fallback | Segmento visual 1×1; o pack livre não contém arte dedicada de cerca/paliçada. |
 
@@ -94,6 +96,7 @@ As dimensões abaixo são `width × height` de exibição em pixels de mundo; os
 | Base/Castelo | 54×44 | 52,6×35,8 | 0,5 / 0,973 |
 | Casa | 22×33 | 19,3×27 | 0,5 / 0,901 |
 | Quartel | 36×48 | 34,5×35,1 | 0,5 / 0,957 |
+| Campo de Tiro / Estábulo | 36×48 | 34,5×35,1 | 0,5 / 0,957 |
 | Torre | 24×48 | 22,5×34,5 | 0,5 / 0,898 |
 | Barricada | 16×16 | 15,5×10,5 | 0,5 / 0,8125 |
 

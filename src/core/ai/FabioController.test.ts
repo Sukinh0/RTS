@@ -24,6 +24,20 @@ function run(seed: number, seconds: number) {
   return { simulation, order };
 }
 
+/** Raises the archery and the stable beside the base, so a test about troops does not wait for the AI to build them. */
+function withTrainers(simulation: Simulation): void {
+  const base = simulation.entities.get('blue-base')!;
+  for (const kind of ['archery', 'stable'] as const) {
+    placing: for (let dy = -12; dy <= 12; dy += 1) {
+      for (let dx = 4; dx < 24; dx += 1) {
+        if (!simulation.entities.isAreaFreeForBuilding(base.x + dx, base.y + dy, 3, 3)) continue;
+        simulation.entities.createBuilding('blue', kind, base.x + dx, base.y + dy);
+        break placing;
+      }
+    }
+  }
+}
+
 describe('Fabio opponent', () => {
   it('follows the opening from the questionnaire', () => {
     const { order } = run(100, 720);
@@ -96,10 +110,10 @@ describe('Fabio opponent', () => {
     expect(troopsAtSixWorkers).toBeLessThanOrEqual(2);
   });
 
-  it('adds a second barracks once the first one is full instead of idling on coins', () => {
+  it('adds a second training building once the first one is full instead of idling on coins', () => {
     const simulation = new Simulation(100);
     simulation.enableFabio('blue');
-    const barracks = () => simulation.entities.all().filter((e) => e.team === 'blue' && e.kind === 'barracks').length;
+    const barracks = () => simulation.entities.all().filter((e) => e.team === 'blue' && ['barracks', 'archery', 'stable'].includes(e.kind)).length;
     let secondAt = -1;
     for (let second = 0; second < 1200 && secondAt < 0 && !simulation.result; second += 1) {
       simulation.advance(1000);
@@ -117,6 +131,7 @@ describe('Fabio opponent', () => {
     const count = (tuning: typeof FABIO_ORIGINAL) => {
       const simulation = new Simulation(100);
       simulation.enableFabio('blue', { tuning });
+      withTrainers(simulation);
       simulation.enableAI('red', DEFAULT_STRATEGY);
       simulation.teams.blue.coins += 3000;
       const seen = new Set<string>();
@@ -146,6 +161,7 @@ describe('Fabio opponent', () => {
   it('with platoons on, only sends out groups of six or more and never fights its own lock', () => {
     const simulation = new Simulation(100);
     const controller = simulation.enableFabio('blue', { platoons: true });
+    withTrainers(simulation);
     simulation.enableAI('red', DEFAULT_STRATEGY);
     simulation.teams.blue.coins += 3000;
     expect(simulation.platoons.teams.has('blue')).toBe(true);

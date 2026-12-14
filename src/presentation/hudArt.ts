@@ -66,6 +66,8 @@ const buildings = (color: string): Record<string, Crop> => ({
   base: { file: `Buildings/${color} Buildings/Castle.png` },
   house: { file: `Buildings/${color} Buildings/House1.png` },
   barracks: { file: `Buildings/${color} Buildings/Barracks.png` },
+  archery: { file: `Buildings/${color} Buildings/Archery.png` },
+  stable: { file: `Buildings/${color} Buildings/Barracks.png` },
   tower: { file: `Buildings/${color} Buildings/Tower.png` },
   barricade: { file: 'Terrain/Resources/Wood/Wood Resource/Wood Resource.png' },
 });

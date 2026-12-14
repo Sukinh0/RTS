@@ -131,6 +131,9 @@ export const BUILDING_VISUALS: Record<BuildingKind, DisplayMetrics> = {
   base: { width: 54, height: 44, visibleWidth: 52.6, visibleHeight: 35.8, originX: 0.5, originY: 0.973 },
   house: { width: 22, height: 33, visibleWidth: 19.3, visibleHeight: 27, originX: 0.5, originY: 0.901 },
   barracks: { width: 36, height: 48, visibleWidth: 34.5, visibleHeight: 35.1, originX: 0.5, originY: 0.957 },
+  // The archery uses the pack's Archery sheet; the pack has no stable, so it borrows the barracks art for now.
+  archery: { width: 36, height: 48, visibleWidth: 34.5, visibleHeight: 35.1, originX: 0.5, originY: 0.957 },
+  stable: { width: 36, height: 48, visibleWidth: 34.5, visibleHeight: 35.1, originX: 0.5, originY: 0.957 },
   tower: { width: 24, height: 48, visibleWidth: 22.5, visibleHeight: 34.5, originX: 0.5, originY: 0.898 },
   barricade: { width: 16, height: 18.67, visibleWidth: 15, visibleHeight: 11, originX: 0.5, originY: 0.839 },
   // Composed by worksArt.ts. Without the pack it borrows the house art, tinted and marked with a coin.
@@ -266,7 +269,7 @@ const staticAssets = {
 } as const;
 
 const buildingFiles: Record<BuildingKind, string> = {
-  base: 'Castle', house: 'House1', barracks: 'Barracks', tower: 'Tower',
+  base: 'Castle', house: 'House1', barracks: 'Barracks', archery: 'Archery', stable: 'Barracks', tower: 'Tower',
   // No wall/fence/palisade exists in this free pack. A rock keeps the 1x1 footprint legible.
   barricade: '', village: 'House1', goldmine: 'House1',
 };

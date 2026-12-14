@@ -3,6 +3,7 @@ import { TICKS_PER_SECOND } from '../../config/runtime';
 import type { Point, Team } from '../../map/MapGrid';
 import type { CommandResult, ProduceCommand, SetRallyPointCommand } from '../commands/MoveCommand';
 import { EntityStore, type BuildingEntity, type UnitEntity, type UnitKind } from '../entities/EntityStore';
+import { buildingTrains, isTrainingKind } from '../entities/training';
 import type { TeamStock } from './EconomySystem';
 import { FogOfWar } from './FogOfWar';
 
@@ -77,7 +78,7 @@ export class ProductionSystem {
     const building = this.entities.get(command.buildingId);
     if (!building || building.category !== 'building') return { accepted: false, reason: 'unknown-building' };
     if (building.team !== command.team) return { accepted: false, reason: 'wrong-owner' };
-    if (building.kind !== 'house' && building.kind !== 'barracks' && building.kind !== 'village') {
+    if (building.kind !== 'house' && !isTrainingKind(building.kind) && building.kind !== 'village') {
       return { accepted: false, reason: 'unsupported-building' };
     }
     if (command.point !== null) {
@@ -184,11 +185,13 @@ export class ProductionSystem {
 
     if (building.kind === 'house') {
       if (command.unitKind !== 'worker' && command.unitKind !== 'builder') return { accepted: false, reason: 'invalid-unit-kind' };
-    } else if (building.kind === 'barracks') {
-      if (!['soldier', 'archer', 'shieldbearer', 'scout', 'knight'].includes(command.unitKind)
-        && command.unitKind !== this.uniqueUnit(command.team)) {
-        return { accepted: false, reason: 'invalid-unit-kind' };
-      }
+    } else if (isTrainingKind(building.kind)) {
+      // A village's barracks trains every troop; the base's buildings each train their own.
+      const trains = building.kind === 'barracks' && building.outpost !== undefined
+        ? ['soldier', 'archer', 'shieldbearer', 'scout', 'knight'].includes(command.unitKind)
+          || command.unitKind === this.uniqueUnit(command.team)
+        : buildingTrains(building.kind, command.unitKind, this.uniqueUnit(command.team));
+      if (!trains) return { accepted: false, reason: 'invalid-unit-kind' };
     } else {
       return { accepted: false, reason: 'invalid-unit-kind' };
     }

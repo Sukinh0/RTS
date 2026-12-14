@@ -5,6 +5,7 @@ import { findPath } from '../../map/findPath';
 import type { Point, Team } from '../../map/MapGrid';
 import type { BuildCommand, BuildLineCommand, CommandFailureReason, CommandResult, RepairCommand } from '../commands/MoveCommand';
 import { EntityStore, type BuildingKind, type BuildingEntity, type UnitEntity } from '../entities/EntityStore';
+import { isTrainingKind } from '../entities/training';
 import type { TeamStock } from './EconomySystem';
 import { FogOfWar } from './FogOfWar';
 import { MovementSystem } from './MovementSystem';
@@ -182,7 +183,7 @@ export class ConstructionSystem {
     }
     if (currentTick < builder.cooldownUntilTick) return { accepted: false, reason: 'cooldown' };
 
-    if (command.buildingKind !== 'house' && command.buildingKind !== 'barracks' && command.buildingKind !== 'barricade' && command.buildingKind !== 'tower') {
+    if (command.buildingKind !== 'house' && !isTrainingKind(command.buildingKind) && command.buildingKind !== 'barricade' && command.buildingKind !== 'tower') {
       return { accepted: false, reason: 'invalid-unit-kind' };
     }
 
