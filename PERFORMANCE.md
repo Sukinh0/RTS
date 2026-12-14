@@ -14,6 +14,7 @@ Relato: o jogo esquenta celulares e computadores. A simulação já roda a 30 pa
 - Simulação, sem mudar regras (checksums idênticos nos cenários medidos): heap do A* em typed arrays sem alocação, ocupação por célula em `EntityStore`, ordem de turno de movimento em cache, assinatura numérica e `visibleEntities` memoizado em `VisualFog`.
 - Medição (100 unidades, formação, 60 passos, Node): p95 do passo 3,3 ms → 0,6 ms; máximo 5 → 2 ms. O ganho de calor vem do limite de quadros e não pode ser medido em SwiftShader: valide em celular real com `?perf=1`.
 - `scripts/performance.mjs` escolhe a célula livre mais próxima, pois o mapa agora varia por partida.
+- Segunda rodada: a névoa de guerra virou uma textura de 1 pixel por célula (`fog-mask`, filtro nearest) em vez de milhares de `fillRect` no `Graphics`; o painel de seleção e os recursos/população atualizam a cada 150 ms em vez de a cada quadro (chamadas diretas após comandos continuam imediatas).
 
 ## Problema e auditoria
 

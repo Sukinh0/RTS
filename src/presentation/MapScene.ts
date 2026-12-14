@@ -266,6 +266,9 @@ function chooseMapLayout(search: string): number {
   return resolveMatchSeed(search, room ? () => roomSeed(room) / 1_000_000 : undefined);
 }
 
+/** Minimum time between per-frame HUD refreshes (selection panel, resources, population). */
+const HUD_REFRESH_INTERVAL_MS = 150;
+
 export class MapScene extends Phaser.Scene {
   // All DOM controls are scoped to this scene instance and removed on shutdown.
   private readonly domListeners = new AbortController();
@@ -325,7 +328,9 @@ export class MapScene extends Phaser.Scene {
   private selectionBoxGraphics!: Phaser.GameObjects.Graphics;
   private entityGraphics!: Phaser.GameObjects.Graphics;
   private worldGraphics!: Phaser.GameObjects.Graphics;
-  private fogGraphics!: Phaser.GameObjects.Graphics;
+  private fogTexture!: Phaser.Textures.CanvasTexture;
+  private fogPixels!: Uint32Array;
+  private fogImageData!: ImageData;
   private groundGraphics!: Phaser.GameObjects.Graphics;
   private contour: ContourLayer | null = null;
   private placementGhostGraphics!: Phaser.GameObjects.Graphics;
@@ -370,6 +375,7 @@ export class MapScene extends Phaser.Scene {
   private resultShown = false;
   /** Takes the race a running room match already had, closing the race choice. */
   private rejoinAs: (race: Race | null) => void = () => {};
+  private nextHudRefreshAt = 0;
   private lastVisibleCount = -1;
   private lastExploredCount = -1;
   private lastCamX = '';
@@ -679,7 +685,14 @@ export class MapScene extends Phaser.Scene {
     this.contour = this.textures.exists('tiny-terrain')
       ? new ContourLayer(this, this.map.width, this.map.height, CELL_SIZE, WORLD_LAYER_DEPTHS.contour) : null;
     this.drawMap();
-    this.fogGraphics = this.add.graphics();
+    // One pixel per cell, stretched with nearest filtering: a single textured quad
+    // instead of thousands of rectangles re-tessellated on every vision change.
+    if (this.textures.exists('fog-mask')) this.textures.remove('fog-mask');
+    this.fogTexture = this.textures.createCanvas('fog-mask', this.map.width, this.map.height)!;
+    this.fogTexture.setFilter(Phaser.Textures.FilterMode.NEAREST);
+    this.fogImageData = this.fogTexture.getContext().createImageData(this.map.width, this.map.height);
+    this.fogPixels = new Uint32Array(this.fogImageData.data.buffer);
+    this.add.image(0, 0, 'fog-mask').setOrigin(0, 0).setScale(CELL_SIZE);
     this.drawFog();
     this.groundGraphics = this.add.graphics().setDepth(WORLD_LAYER_DEPTHS.ground);
     this.entityGraphics = this.add.graphics();
@@ -2104,7 +2117,9 @@ export class MapScene extends Phaser.Scene {
       this.drawEntities();
       this.drawSelectionVisuals();
     }
-    if (ticks > 0 || combatEvents.length > 0) {
+    // HUD text does not need 30 updates a second; direct calls after commands stay immediate.
+    if ((ticks > 0 || combatEvents.length > 0) && this.time.now >= this.nextHudRefreshAt) {
+      this.nextHudRefreshAt = this.time.now + HUD_REFRESH_INTERVAL_MS;
       this.refreshSelectionDOM();
       this.refreshTeamStatus();
     }
@@ -3605,27 +3620,22 @@ export class MapScene extends Phaser.Scene {
   }
 
   private drawFog(): void {
-    const graphics = this.fogGraphics;
-    graphics.clear();
     let visibleCount = 0;
     let exploredCount = 0;
+    const pixels = this.fogPixels;
+    // Desaturada e translúcida: a névoa cobre o terreno sem virar um bloco preto.
+    const FOG_PIXEL = ((Math.round(0.74 * 255) << 24) | (0x5c << 16) | (0x50 << 8) | 0x24) >>> 0;
+    let ptr = 0;
     for (let y = 0; y < this.map.height; y += 1) {
-      let runState = this.visualFog.rawState(0, y);
-      let runStart = 0;
-      for (let x = 0; x <= this.map.width; x += 1) {
-        const state = x < this.map.width ? this.visualFog.rawState(x, y) : -1;
+      for (let x = 0; x < this.map.width; x += 1, ptr += 1) {
+        const state = this.visualFog.rawState(x, y);
         if (state === 2) visibleCount += 1;
-        if (state === 1) exploredCount += 1;
-        if (state === runState) continue;
-        if (runState === 0) {
-          // Desaturada e translúcida: a névoa cobre o terreno sem virar um bloco preto.
-          graphics.fillStyle(0x24505c, 0.74)
-            .fillRect(runStart * CELL_SIZE, y * CELL_SIZE, (x - runStart) * CELL_SIZE, CELL_SIZE);
-        }
-        runStart = x;
-        runState = state;
+        else if (state === 1) exploredCount += 1;
+        pixels[ptr] = state === 0 ? FOG_PIXEL : 0;
       }
     }
+    this.fogTexture.getContext().putImageData(this.fogImageData, 0, 0);
+    this.fogTexture.refresh();
     if (visibleCount !== this.lastVisibleCount || exploredCount !== this.lastExploredCount) {
       this.lastVisibleCount = visibleCount;
       this.lastExploredCount = exploredCount;
