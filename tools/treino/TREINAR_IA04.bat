@@ -4,13 +4,13 @@ cd /d "%~dp0..\rts_v1_pack"
 if errorlevel 1 goto sem_projeto
 where npm >nul 2>nul
 if errorlevel 1 goto sem_node
-if not exist node_modules\esbuild (
+if not exist node_modules\vite-plugin-pwa (
   echo Instalando dependencias, so na primeira vez...
   call npm ci
   if errorlevel 1 goto fim
 )
 if not exist "%~dp0resultados-ia-03\campea.json" (
-  echo Nao achei resultados-ia-03\campea.json: a nova IA parte da campea do treino anterior (resultados-ia-03).
+  echo Nao achei resultados-ia-03\campea.json: a nova IA parte da campea do treino anterior, em resultados-ia-03.
   goto fim
 )
 set "HORAS=2"
