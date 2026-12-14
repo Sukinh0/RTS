@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 export interface PauseActions {
   onResume: () => void;
   onToggleSound: () => void;
@@ -27,11 +28,11 @@ export function openPauseMenu(actions: PauseActions): () => void {
   overlay.id = 'pause-menu';
   overlay.setAttribute('role', 'dialog');
   overlay.setAttribute('aria-modal', 'true');
-  overlay.setAttribute('aria-label', 'Jogo pausado');
+  overlay.setAttribute('aria-label', tr('Jogo pausado', 'Game paused'));
 
   const card = add(overlay, 'div', 'pause-card');
-  add(card, 'h2', 'pause-title', 'Jogo pausado');
-  add(card, 'p', 'pause-note', 'A partida está parada. Nada acontece até você continuar.');
+  add(card, 'h2', 'pause-title', tr('Jogo pausado', 'Game paused'));
+  add(card, 'p', 'pause-note', tr('A partida está parada. Nada acontece até você continuar.', 'The match is stopped. Nothing happens until you continue.'));
   const list = add(card, 'div', 'pause-actions');
 
   const button = (id: string, text: string, className: string, onClick: () => void) => {
@@ -42,17 +43,17 @@ export function openPauseMenu(actions: PauseActions): () => void {
     return element;
   };
 
-  const resume = button('pause-resume', 'Continuar', 'primary', actions.onResume);
-  button('pause-sound', 'Som ligado/desligado', '', actions.onToggleSound);
-  const restart = button('pause-restart', 'Reiniciar partida', 'danger', () => {
+  const resume = button('pause-resume', tr('Continuar', 'Continue'), 'primary', actions.onResume);
+  button('pause-sound', tr('Som ligado/desligado', 'Sound on/off'), '', actions.onToggleSound);
+  const restart = button('pause-restart', tr('Reiniciar partida', 'Restart match'), 'danger', () => {
     if (restart.dataset.confirm === 'true') {
       actions.onRestart();
       return;
     }
     restart.dataset.confirm = 'true';
-    restart.textContent = 'Confirmar: perder esta partida';
+    restart.textContent = tr('Confirmar: perder esta partida', 'Confirm: lose this match');
   });
-  add(card, 'p', 'pause-foot', 'Esc continua o jogo.');
+  add(card, 'p', 'pause-foot', tr('Esc continua o jogo.', 'Esc resumes the game.'));
   resume.focus();
   return () => overlay.remove();
 }

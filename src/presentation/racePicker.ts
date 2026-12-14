@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import { raceEmblem } from './raceEmblems';
 import { parseRace, RACE_CONFIG, RACE_NAMES, RACES, type Race } from '../core/races/races';
 
@@ -18,28 +19,28 @@ const signed = (ratio: number) => `${ratio >= 0 ? '+' : '−'}${percent(Math.abs
 /** What the player compares before choosing; percentages come from config/races.v1.json. */
 export const RACE_SHEETS: Record<Race, RaceSheet> = {
   raffitz: {
-    epithet: 'Herdeiros da sobrevivência',
-    stats: [{ icon: 'gold', glyph: '✦', value: signed(RACE_CONFIG.raffitz.economyMultiplier - 1), label: 'coleta e mina' }],
-    unit: { kind: 'ambusher', name: 'Emboscador', text: 'Se esconde e golpeia em dobro' },
-    villages: [{ name: 'Escavação', text: 'mais renda' }, { name: 'Bando', text: 'mais tropas' }],
+    epithet: tr('Herdeiros da sobrevivência', 'Heirs of survival'),
+    stats: [{ icon: 'gold', glyph: '✦', value: signed(RACE_CONFIG.raffitz.economyMultiplier - 1), label: tr('coleta e mina', 'gathering and mining') }],
+    unit: { kind: 'ambusher', name: tr('Emboscador', 'Ambusher'), text: tr('Se esconde e golpeia em dobro', 'Hides and strikes for double') },
+    villages: [{ name: tr('Escavação', 'Excavation'), text: tr('mais renda', 'more income') }, { name: tr('Bando', 'Gang'), text: tr('mais tropas', 'more troops') }],
   },
   tengui: {
-    epithet: 'Exilados da paz',
+    epithet: tr('Exilados da paz', 'Exiles of peace'),
     stats: [
-      { icon: 'shield', glyph: '♥', value: signed(RACE_CONFIG.tengui.hpMultiplier - 1), label: 'vida das tropas' },
-      { icon: 'gold', glyph: '✦', value: signed(RACE_CONFIG.tengui.costMultiplier - 1), label: 'custo das tropas' },
+      { icon: 'shield', glyph: '♥', value: signed(RACE_CONFIG.tengui.hpMultiplier - 1), label: tr('vida das tropas', 'troop health') },
+      { icon: 'gold', glyph: '✦', value: signed(RACE_CONFIG.tengui.costMultiplier - 1), label: tr('custo das tropas', 'troop cost') },
     ],
-    unit: { kind: 'hypnotist', name: 'Hipnotizador', text: 'Toma um inimigo para sempre' },
-    villages: [{ name: 'Santuário', text: 'cura em área' }, { name: 'Discípulos', text: 'poucos e fortes' }],
+    unit: { kind: 'hypnotist', name: tr('Hipnotizador', 'Hypnotist'), text: tr('Toma um inimigo para sempre', 'Takes an enemy for good') },
+    villages: [{ name: tr('Santuário', 'Sanctuary'), text: tr('cura em área', 'area healing') }, { name: tr('Discípulos', 'Disciples'), text: tr('poucos e fortes', 'few and strong') }],
   },
   puggnas: {
-    epithet: 'Arquitetos da guerra',
+    epithet: tr('Arquitetos da guerra', 'Architects of war'),
     stats: [
-      { icon: 'hammer', glyph: '⚒', value: signed(RACE_CONFIG.puggnas.buildingCostMultiplier - 1), label: 'custo das obras' },
-      { icon: 'info', glyph: '◉', value: signed(RACE_CONFIG.puggnas.buildingVisionMultiplier - 1), label: 'visão das obras' },
+      { icon: 'hammer', glyph: '⚒', value: signed(RACE_CONFIG.puggnas.buildingCostMultiplier - 1), label: tr('custo das obras', 'building cost') },
+      { icon: 'info', glyph: '◉', value: signed(RACE_CONFIG.puggnas.buildingVisionMultiplier - 1), label: tr('visão das obras', 'building vision') },
     ],
-    unit: { kind: 'strategist', name: 'Estrategista', text: 'Aliados próximos atacam mais rápido' },
-    villages: [{ name: 'Tributo', text: 'mais ouro' }, { name: 'Vassalos', text: 'veem mais longe' }],
+    unit: { kind: 'strategist', name: tr('Estrategista', 'Strategist'), text: tr('Aliados próximos atacam mais rápido', 'Nearby allies attack faster') },
+    villages: [{ name: tr('Tributo', 'Tribute'), text: tr('mais ouro', 'more gold') }, { name: tr('Vassalos', 'Vassals'), text: tr('veem mais longe', 'see farther') }],
   },
 };
 
@@ -61,7 +62,7 @@ export function openRacePicker(onPick: (race: Race | null) => void, onBack?: () 
   overlay.id = 'race-picker';
   overlay.setAttribute('role', 'dialog');
   overlay.setAttribute('aria-modal', 'true');
-  overlay.setAttribute('aria-label', 'Escolha sua raça');
+  overlay.setAttribute('aria-label', tr('Escolha sua raça', 'Choose your race'));
   const card = document.createElement('div');
   card.className = 'race-card';
   const add = <K extends keyof HTMLElementTagNameMap>(parent: HTMLElement, tag: K, className: string, text = '') => {
@@ -71,8 +72,8 @@ export function openRacePicker(onPick: (race: Race | null) => void, onBack?: () 
     parent.append(element);
     return element;
   };
-  add(card, 'h1', 'race-title', 'Escolha sua raça');
-  add(card, 'p', 'race-hint', 'A escolha vale para a partida inteira.');
+  add(card, 'h1', 'race-title', tr('Escolha sua raça', 'Choose your race'));
+  add(card, 'p', 'race-hint', tr('A escolha vale para a partida inteira.', 'The choice lasts the whole match.'));
   const list = add(card, 'div', 'race-list');
   const option = (parent: HTMLElement, race: Race | null, className: string) => {
     const button = add(parent, 'button', className);
@@ -124,12 +125,12 @@ export function openRacePicker(onPick: (race: Race | null) => void, onBack?: () 
       add(chip, 'strong', 'race-chip-name', village.name);
       add(chip, 'span', 'race-chip-text', village.text);
     }
-    add(button, 'span', 'race-choose', `Jogar de ${RACE_NAMES[race]}`);
+    add(button, 'span', 'race-choose', tr(`Jogar de ${RACE_NAMES[race]}`, `Play as ${RACE_NAMES[race]}`));
   }
   const detail = twoSteps ? add(card, 'div', 'race-detail') : null;
   if (detail) {
     detail.setAttribute('aria-live', 'polite');
-    detail.textContent = 'Toque numa raça para ver os detalhes.';
+    detail.textContent = tr('Toque numa raça para ver os detalhes.', 'Tap a race to see the details.');
   }
   const footer = add(card, 'div', 'race-footer');
   if (onBack) {
@@ -141,9 +142,9 @@ export function openRacePicker(onPick: (race: Race | null) => void, onBack?: () 
       onBack();
     });
   }
-  option(footer, null, 'race-none').textContent = 'Jogar sem raça (o jogo como era antes)';
+  option(footer, null, 'race-none').textContent = tr('Jogar sem raça (o jogo como era antes)', 'Play without a race (the game as it was)');
   let selected: Race | null = null;
-  const confirm = twoSteps ? add(footer, 'button', 'race-confirm', 'Escolha uma raça') : null;
+  const confirm = twoSteps ? add(footer, 'button', 'race-confirm', tr('Escolha uma raça', 'Choose a race')) : null;
   if (confirm) {
     confirm.type = 'button';
     confirm.id = 'btn-race-confirm';
@@ -159,7 +160,7 @@ export function openRacePicker(onPick: (race: Race | null) => void, onBack?: () 
     detail.replaceChildren(...['.race-motto', '.race-stats', '.race-unit', '.race-villages']
       .map((part) => button.querySelector(part)!.cloneNode(true)));
     confirm.disabled = false;
-    confirm.textContent = `Jogar como ${RACE_NAMES[race]}`;
+    confirm.textContent = tr(`Jogar como ${RACE_NAMES[race]}`, `Play as ${RACE_NAMES[race]}`);
   }
   overlay.append(card);
   document.body.append(overlay);

@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 /**
  * A parte visual da tela de resultado: o duelo dos castelos, os destaques e as barras de disputa.
  * Os números completos continuam na tabela recolhida do index.html.
@@ -24,11 +25,11 @@ export function duels(stats: MatchStatsSnapshot, player: Team = 'blue'): Duel[] 
   const row = (id: Duel['id'], label: string, icon: string, glyph: string, field: keyof TeamMatchStats): Duel =>
     ({ id, label, icon, glyph, you: Math.floor(stats[player][field]), enemy: Math.floor(stats[foe][field]) });
   return [
-    row('kills', 'Tropas abatidas', 'sword', '⚔', 'troopsKilled'),
-    row('army', 'Tropas treinadas', 'shield', '♜', 'troopsProduced'),
-    row('gold', 'Ouro coletado', 'gold', '✦', 'coinsCollected'),
-    row('wood', 'Madeira coletada', 'wood', '▰', 'woodCollected'),
-    row('stone', 'Pedra coletada', 'stone', '◆', 'stoneCollected'),
+    row('kills', tr('Tropas abatidas', 'Troops killed'), 'sword', '⚔', 'troopsKilled'),
+    row('army', tr('Tropas treinadas', 'Troops trained'), 'shield', '♜', 'troopsProduced'),
+    row('gold', tr('Ouro coletado', 'Gold collected'), 'gold', '✦', 'coinsCollected'),
+    row('wood', tr('Madeira coletada', 'Wood collected'), 'wood', '▰', 'woodCollected'),
+    row('stone', tr('Pedra coletada', 'Stone collected'), 'stone', '◆', 'stoneCollected'),
   ];
 }
 
@@ -47,13 +48,13 @@ export function highlights(stats: MatchStatsSnapshot, player: Team = 'blue'): Hi
   const foe = otherSide(player);
   const gathered = (team: Team) => stats[team].coinsCollected + stats[team].woodCollected + stats[team].stoneCollected;
   return [
-    { title: 'Combate', icon: 'sword', glyph: '⚔', side: lead(stats[player].troopsKilled, stats[foe].troopsKilled) },
-    { title: 'Exército', icon: 'shield', glyph: '♜', side: lead(stats[player].troopsProduced, stats[foe].troopsProduced) },
-    { title: 'Economia', icon: 'gold', glyph: '✦', side: lead(gathered(player), gathered(foe)) },
+    { title: tr('Combate', 'Combat'), icon: 'sword', glyph: '⚔', side: lead(stats[player].troopsKilled, stats[foe].troopsKilled) },
+    { title: tr('Exército', 'Army'), icon: 'shield', glyph: '♜', side: lead(stats[player].troopsProduced, stats[foe].troopsProduced) },
+    { title: tr('Economia', 'Economy'), icon: 'gold', glyph: '✦', side: lead(gathered(player), gathered(foe)) },
   ];
 }
 
-const SIDE_TEXT: Record<Side, string> = { you: 'Você', enemy: 'Inimigo', tie: 'Empate' };
+const SIDE_TEXT: Record<Side, string> = { you: tr('Você', 'You'), enemy: tr('Inimigo', 'Enemy'), tie: tr('Empate', 'Tie') };
 
 const CROWN = '<svg viewBox="0 0 64 40" aria-hidden="true" focusable="false">'
   + '<path d="M8 34L4 8L20 20L32 3L44 20L60 8L56 34Z" fill="#f6cf52" stroke="#161c2e" stroke-width="4" stroke-linejoin="round"/>'
@@ -85,7 +86,7 @@ function castle(parent: Element, team: Team, race: Race | null, won: boolean, mi
   if (!won) for (let i = 0; i < 4; i += 1) add(stage, 'span', 'result-smoke').setAttribute('aria-hidden', 'true');
   const name = add(side, 'div', 'result-name');
   if (race) name.append(raceEmblem(race));
-  add(name, 'strong', '', mine ? 'Você' : 'Inimigo');
+  add(name, 'strong', '', mine ? tr('Você', 'You') : tr('Inimigo', 'Enemy'));
   if (race) add(name, 'small', '', RACE_NAMES[race]);
 }
 
@@ -110,7 +111,7 @@ export function renderResult(container: HTMLElement, { winner, stats, races, dur
   add(middle, 'span', 'result-hourglass', '⌛').setAttribute('aria-hidden', 'true');
   const time = add(middle, 'strong', '', duration);
   time.id = 'result-duration';
-  time.setAttribute('aria-label', `Duração: ${duration}`);
+  time.setAttribute('aria-label', tr(`Duração: ${duration}`, `Duration: ${duration}`));
   castle(field, foe, races[foe], winner === foe, false);
 
   const medals = add(container, 'ul', 'result-medals');
@@ -127,7 +128,7 @@ export function renderResult(container: HTMLElement, { winner, stats, races, dur
     const item = add(list, 'li', 'result-duel');
     item.dataset.duel = duel.id;
     item.title = duel.label;
-    item.setAttribute('aria-label', `${duel.label}: você ${duel.you}, inimigo ${duel.enemy}`);
+    item.setAttribute('aria-label', tr(`${duel.label}: você ${duel.you}, inimigo ${duel.enemy}`, `${duel.label}: you ${duel.you}, enemy ${duel.enemy}`));
     add(item, 'span', 'result-count', String(duel.you));
     const track = add(item, 'span', 'result-track');
     if (duel.you + duel.enemy === 0) track.classList.add('is-empty');

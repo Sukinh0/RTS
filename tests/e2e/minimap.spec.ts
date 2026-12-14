@@ -19,13 +19,20 @@ test('minimap renders in HUD, reflects camera viewport, and clicking/dragging na
   const initialCamCenter = await minimap.getAttribute('data-camera-center');
   const initialCamX = await page.locator('#game').getAttribute('data-camera-x');
 
-  // Clique no minimapa em direção ao centro-leste do mapa (ex: pixel 150, 100 no canvas de 200x200)
-  // No mapa 200x200, pixel 150 equivale à célula 150
-  const minimapBounds = await minimap.boundingBox();
-  if (!minimapBounds) throw new Error('Minimap bounding box missing');
-  await minimap.click({ position: { x: minimapBounds.width * 0.75, y: minimapBounds.height * 0.5 } });
+  const section = page.locator('#minimap-section');
+  // Um clique no minimapa pequeno abre o mapa grande e não move a câmera.
+  const thumb = await minimap.boundingBox();
+  if (!thumb) throw new Error('Minimap bounding box missing');
+  await minimap.click({ position: { x: thumb.width * 0.75, y: thumb.height * 0.5 } });
+  await expect(section).toHaveClass(/minimap-open/);
+  expect(await page.locator('#game').getAttribute('data-camera-x')).toBe(initialCamX);
+  const large = await minimap.boundingBox();
+  if (!large) throw new Error('Minimap bounding box missing');
+  expect(large.width).toBeGreaterThan(thumb.width * 2);
 
-  // A câmera deve ter se movido para a nova região
+  // Um clique no mapa grande leva a câmera para lá (centro-leste: célula ~150 do mapa de 200) e fecha.
+  await minimap.click({ position: { x: large.width * 0.75, y: large.height * 0.5 } });
+  await expect(section).not.toHaveClass(/minimap-open/);
   await expect.poll(async () => page.locator('#game').getAttribute('data-camera-x')).not.toBe(initialCamX);
   await expect.poll(async () => minimap.getAttribute('data-camera-center')).not.toBe(initialCamCenter);
 
@@ -34,14 +41,16 @@ test('minimap renders in HUD, reflects camera viewport, and clicking/dragging na
   // O centro reportado pode deslocar alguns tiles devido ao arredondamento da worldView da câmera.
   expect(Math.abs(afterClickY - 100)).toBeLessThanOrEqual(10);
 
-  // Arrastar pelo minimapa deve continuar movendo a câmera dinamicamente
+  // Arrastar pelo mapa grande continua movendo a câmera; ao soltar, o mapa fecha.
+  await minimap.click({ position: { x: thumb.width * 0.5, y: thumb.height * 0.5 } });
+  await expect(section).toHaveClass(/minimap-open/);
   const bounds = await minimap.boundingBox();
   if (!bounds) throw new Error('Minimap bounding box missing');
-
   await page.mouse.move(bounds.x + bounds.width * 0.75, bounds.y + bounds.height * 0.5);
   await page.mouse.down({ button: 'left' });
   await page.mouse.move(bounds.x + bounds.width * 0.25, bounds.y + bounds.height * 0.25, { steps: 5 });
   await page.mouse.up({ button: 'left' });
+  await expect(section).not.toHaveClass(/minimap-open/);
 
   // O centro da câmera deve agora refletir a região noroeste (próximo a 50, 50)
   await expect.poll(async () => {
@@ -49,6 +58,38 @@ test('minimap renders in HUD, reflects camera viewport, and clicking/dragging na
     const [cx] = (center ?? '').split(',').map(Number);
     return cx;
   }).toBeLessThan(80);
+});
+
+test('minimap opens with M, closes with Esc or a click outside, and Shift+click jumps without opening', async ({ page }) => {
+  await page.goto('/?noai=1');
+  await expect(page.locator('#game')).toHaveAttribute('data-ready', 'true');
+  const section = page.locator('#minimap-section');
+  const minimap = page.locator('#minimap');
+  await expect.poll(async () => minimap.getAttribute('data-camera-center')).toBeTruthy();
+
+  await page.keyboard.press('m');
+  await expect(section).toHaveClass(/minimap-open/);
+  await page.keyboard.press('m');
+  await expect(section).not.toHaveClass(/minimap-open/);
+
+  await page.keyboard.press('m');
+  await expect(section).toHaveClass(/minimap-open/);
+  await page.keyboard.press('Escape');
+  await expect(section).not.toHaveClass(/minimap-open/);
+  // Esc that closed the map must not also pause the game.
+  await expect(page.locator('#game')).toHaveAttribute('data-ready', 'true');
+
+  await page.keyboard.press('m');
+  await expect(section).toHaveClass(/minimap-open/);
+  await page.mouse.click(5, 300);
+  await expect(section).not.toHaveClass(/minimap-open/);
+
+  const before = await minimap.getAttribute('data-camera-center');
+  const thumb = await minimap.boundingBox();
+  if (!thumb) throw new Error('Minimap bounding box missing');
+  await minimap.click({ position: { x: thumb.width * 0.8, y: thumb.height * 0.5 }, modifiers: ['Shift'] });
+  await expect(section).not.toHaveClass(/minimap-open/);
+  await expect.poll(async () => minimap.getAttribute('data-camera-center')).not.toBe(before);
 });
 
 test('minimap reflects fog, hides enemies under fog/stealth, and displays visible enemies and tower vision', async ({ page }) => {

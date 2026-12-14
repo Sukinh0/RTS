@@ -3,6 +3,7 @@ import { MapScene } from './presentation/MapScene';
 import { VisualCalibrationScene } from './presentation/VisualCalibrationScene';
 import { applyUiArtVariables } from './presentation/uiArt';
 import { applyHudArt } from './presentation/hudArt';
+import { translateStaticPage } from './presentation/staticText';
 import { installPwa } from './pwa';
 import { frameCapPolicy } from './presentation/frameGovernor';
 import './style.css';
@@ -14,6 +15,7 @@ if (__TINY_SWORDS_INSTALLED__) {
   void applyHudArt(document.documentElement, import.meta.env.BASE_URL);
 }
 
+translateStaticPage();
 installPwa();
 
 const params = new URLSearchParams(window.location.search);
