@@ -1864,3 +1864,22 @@ html:not(.has-hud-art) #help-dialog .help-art { background: #8a653f33; border-ra
   #hud #action-bar .ab-formation .fmt-art { width: 24px; height: 20px; background-size: 24px 20px; }
   #hud #action-bar .ab-formation .act-name { font-size: 9px; }
 }
+
+/* Celular na horizontal: o painel de comandos em grupos lado a lado, cabendo na altura da doca */
+@media (pointer: coarse) and (max-height: 520px) {
+  #hud #bottom-command-hud #action-bar:has(.ab-group) { flex-wrap: nowrap; align-items: flex-start; gap: 8px; overflow: auto hidden; }
+  #hud #bottom-command-hud #action-bar .ab-group { gap: 4px; }
+  #hud #bottom-command-hud #action-bar .ab-row { height: 72px; gap: 4px; }
+  #hud #bottom-command-hud #action-bar .ab-orders .btn-attack-move { width: 60px; height: 72px; }
+  #hud #bottom-command-hud #action-bar .ab-orders .stance-buttons { display: flex; flex-direction: column; justify-content: space-between; gap: 2px; }
+  #hud #bottom-command-hud #action-bar .ab-orders .stance-buttons button { width: 64px; height: 22px; padding: 0 4px; }
+  #hud #bottom-command-hud #action-bar .platoon-members { grid-template-columns: repeat(12, 26px); gap: 2px; }
+  #hud #bottom-command-hud #action-bar .platoon-member { width: 26px; height: 34px; padding: 1px; }
+  #hud #bottom-command-hud #action-bar .platoon-actions { flex-wrap: nowrap; gap: 3px; }
+  #hud #bottom-command-hud #action-bar .platoon-actions button { width: auto; height: 32px; padding: 0 6px; font-size: 10px; white-space: nowrap; }
+  #hud #bottom-command-hud #action-bar .platoon-warn { display: none; }
+  #hud #bottom-command-hud #action-bar .ab-formation .formation-buttons button { width: 38px; height: 72px; }
+  #hud #bottom-command-hud #action-bar .ab-formation .act-name { font-size: 8px; }
+  #hud #bottom-command-hud #action-bar .ab-safe .ab-row button { width: 66px; height: 72px; }
+  #hud #bottom-command-hud #action-bar .action-hint-line { flex: 0 0 120px; font-size: 11px; }
+}
