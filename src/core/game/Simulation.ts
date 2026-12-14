@@ -35,6 +35,8 @@ export interface GameResult {
   winner: Team;
   loser: Team;
   elapsedTicks: number;
+  /** Set when the match ended without a base falling. */
+  reason?: 'surrender' | 'abandon';
   blueUnits: number;
   redUnits: number;
   blueCoins: number;
@@ -220,20 +222,7 @@ export class Simulation extends SeededMatch {
       this.production.cancel(entity.id);
       this.engagements.cancel(entity.id);
       if (entity.category === 'building' && entity.kind === 'base' && !this.result) {
-        const winner: Team = entity.team === 'blue' ? 'red' : 'blue';
-        const units = this.entities.all().filter((item) => item.category === 'unit');
-        this.result = {
-          winner, loser: entity.team as Team, elapsedTicks: this.clock.ticks,
-          blueUnits: units.filter((item) => item.team === 'blue').length,
-          redUnits: units.filter((item) => item.team === 'red').length,
-          blueCoins: Math.round(this.teams.blue.coins),
-          redCoins: Math.round(this.teams.red.coins),
-          blueWood: Math.round(this.teams.blue.wood),
-          redWood: Math.round(this.teams.red.wood),
-          blueStone: Math.round(this.teams.blue.stone),
-          redStone: Math.round(this.teams.red.stone),
-          stats: this.stats.snapshot(),
-        };
+        this.finish(entity.team === 'blue' ? 'red' : 'blue');
       }
     }, () => this.result !== null);
     this.combat.setAttackSpeedRule((unit) => this.abilities.attackSpeed(unit));
@@ -367,6 +356,27 @@ export class Simulation extends SeededMatch {
       this.tick();
       return this.result === null;
     }, maxSteps);
+  }
+
+  /** Ends the match against `team`: it gave up, or left and did not come back. */
+  surrender(team: Team, reason: 'surrender' | 'abandon' = 'surrender'): void {
+    if (!this.result) this.finish(team === 'blue' ? 'red' : 'blue', reason);
+  }
+
+  private finish(winner: Team, reason?: GameResult['reason']): void {
+    const units = this.entities.all().filter((item) => item.category === 'unit');
+    this.result = {
+      winner, loser: winner === 'blue' ? 'red' : 'blue', elapsedTicks: this.clock.ticks, ...(reason ? { reason } : {}),
+      blueUnits: units.filter((item) => item.team === 'blue').length,
+      redUnits: units.filter((item) => item.team === 'red').length,
+      blueCoins: Math.round(this.teams.blue.coins),
+      redCoins: Math.round(this.teams.red.coins),
+      blueWood: Math.round(this.teams.blue.wood),
+      redWood: Math.round(this.teams.red.wood),
+      blueStone: Math.round(this.teams.blue.stone),
+      redStone: Math.round(this.teams.red.stone),
+      stats: this.stats.snapshot(),
+    };
   }
 
   issueCommand(command: GameCommand): CommandResult {

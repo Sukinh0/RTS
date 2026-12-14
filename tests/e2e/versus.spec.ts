@@ -80,3 +80,22 @@ test('a room is created from the menu and the invitation takes the friend to the
   await page.locator('#btn-room-join').click();
   await page.waitForURL(`**/?sala=${code}&lado=vermelho`);
 });
+
+test('a reloaded page returns to the match, and giving up ends it on both screens', async ({ context }) => {
+  const [blue, red] = [await context.newPage(), await context.newPage()];
+  await blue.goto('/?sala=volta&mapa=fixo&raca=raffitz');
+  await red.goto('/?sala=volta&mapa=fixo&lado=vermelho&raca=tengui');
+  await expect.poll(() => ticks(red), { timeout: 15_000 }).toBeGreaterThan(90);
+  const before = await ticks(red);
+  await red.reload();
+  await expect.poll(() => ticks(red), { timeout: 20_000 }).toBeGreaterThan(before + 90);
+  await expect(red.locator('#versus-status')).toBeHidden();
+  await expect(blue.locator('#versus-status')).toBeHidden();
+
+  await red.locator('#btn-surrender').click();
+  await expect(red.locator('#btn-surrender')).toHaveText('Desistir mesmo?');
+  await red.screenshot({ path: 'test-results/desistir.png' });
+  await red.locator('#btn-surrender').click();
+  await expect(red.locator('#result-summary')).toHaveText('Você desistiu.');
+  await expect(blue.locator('#result-summary')).toHaveText('O adversário desistiu.');
+});

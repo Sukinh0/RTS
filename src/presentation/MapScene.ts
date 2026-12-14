@@ -368,6 +368,8 @@ export class MapScene extends Phaser.Scene {
   private readonly debug = new URLSearchParams(window.location.search).has('debug');
   private readonly fxDebug = new URLSearchParams(window.location.search).has('fxdebug');
   private resultShown = false;
+  /** Takes the race a running room match already had, closing the race choice. */
+  private rejoinAs: (race: Race | null) => void = () => {};
   private lastVisibleCount = -1;
   private lastExploredCount = -1;
   private lastCamX = '';
@@ -473,12 +475,17 @@ export class MapScene extends Phaser.Scene {
       if (label) label.textContent = race ? RACE_NAMES[race] : '';
       this.room?.ready(race);
     };
+    let close = () => {};
+    this.rejoinAs = (race) => {
+      close();
+      close = () => {};
+      pick(race);
+    };
     if (!shouldAskRace(window.location.search, navigator.webdriver)) {
       pick(wantedRace(window.location.search) ?? null);
       return;
     }
     this.simulation.gameSpeed = 0;
-    let close = () => {};
     const askRace = () => { close = openRacePicker(pick, showMenu); };
     const showMenu = () => {
       close = openMainMenu(askRace);
@@ -498,6 +505,11 @@ export class MapScene extends Phaser.Scene {
       onStart: (race) => {
         this.simulation.setRace(this.foe, race);
         registerRaceVariants(this, race);
+      },
+      onResume: (own, theirs) => {
+        this.simulation.setRace(this.foe, theirs);
+        registerRaceVariants(this, theirs);
+        this.rejoinAs(own);
       },
       onApplied: (order, result) => this.reportRefusal(order, result),
     });
@@ -526,7 +538,40 @@ export class MapScene extends Phaser.Scene {
       badge.append(invite);
       badge.style.zIndex = '130';
     }
+    const claim = document.createElement('button');
+    claim.type = 'button';
+    claim.id = 'btn-room-claim';
+    claim.textContent = 'Encerrar e ficar com a vitória';
+    claim.hidden = true;
+    claim.style.cssText = 'margin-top:4px;padding:4px 10px;pointer-events:auto;cursor:pointer';
+    claim.addEventListener('click', () => room.claim(performance.now()));
+    badge.append(claim);
     document.body.append(badge);
+    // Giving up takes a second click, so that a stray one does not end the match.
+    const surrender = document.createElement('button');
+    surrender.type = 'button';
+    surrender.id = 'btn-surrender';
+    surrender.textContent = 'Desistir';
+    surrender.hidden = true;
+    let disarm = 0;
+    surrender.addEventListener('click', () => {
+      window.clearTimeout(disarm);
+      if (surrender.dataset.armed) {
+        this.room?.queue({ type: 'surrender', team: this.side });
+        delete surrender.dataset.armed;
+        surrender.textContent = 'Desistir';
+        return;
+      }
+      surrender.dataset.armed = '1';
+      surrender.textContent = 'Desistir mesmo?';
+      disarm = window.setTimeout(() => {
+        delete surrender.dataset.armed;
+        surrender.textContent = 'Desistir';
+      }, 3000);
+    });
+    const pause = document.querySelector('#btn-pause');
+    surrender.className = pause?.className ?? '';
+    pause?.after(surrender);
     const stop = steadyTimer(() => {
       const now = performance.now();
       room.pump(now);
@@ -535,6 +580,9 @@ export class MapScene extends Phaser.Scene {
       text.textContent = ROOM_TEXT[status];
       if (invite) invite.hidden = status !== 'choosing' && status !== 'waiting';
       badge.hidden = status === 'playing' || Boolean(this.simulation.result);
+      claim.hidden = !room.canClaim(now);
+      if (!claim.hidden) badge.style.zIndex = '130';
+      surrender.hidden = (status !== 'playing' && status !== 'stalled') || Boolean(this.simulation.result);
     });
     // Neither side can stop the other's clock, and test tools would break the match.
     document.querySelector('#btn-pause')?.setAttribute('hidden', '');
@@ -543,6 +591,7 @@ export class MapScene extends Phaser.Scene {
       stop();
       room.close();
       badge.remove();
+      surrender.remove();
     });
   }
 
@@ -1835,7 +1884,8 @@ export class MapScene extends Phaser.Scene {
       if (timer) timer.textContent = formatMatchTime(this.simulation.clock.ticks);
     }
     if (this.simulation.result && !this.resultShown) this.showResult();
-    this.promptVillageChoice();
+    // While a reloaded match is played again, its old choices are not asked anew.
+    if (this.room?.status(performance.now()) !== 'resuming') this.promptVillageChoice();
     const movementEvents = this.simulation.movement.drainEvents();
     const movementFailures = this.simulation.movement.drainFailures().filter((event) => this.simulation.entities.get(event.unitId)?.team === this.side);
     if (movementFailures.length > 0) {
@@ -2186,7 +2236,11 @@ export class MapScene extends Phaser.Scene {
     const stats = document.querySelector('#result-stats tbody');
     const panel = document.querySelector('#game-result');
     if (title) title.textContent = victory ? 'Vitória!' : 'Derrota';
-    if (summary) summary.textContent = victory ? 'Você destruiu a base inimiga.' : 'Sua base foi destruída.';
+    if (summary) {
+      summary.textContent = result.reason === 'surrender' ? (victory ? 'O adversário desistiu.' : 'Você desistiu.')
+        : result.reason === 'abandon' ? 'O adversário abandonou a partida.'
+          : victory ? 'Você destruiu a base inimiga.' : 'Sua base foi destruída.';
+    }
     const visualReport = document.querySelector<HTMLElement>('#result-visual');
     if (visualReport) {
       const seconds = Math.floor(result.elapsedTicks / TICKS_PER_SECOND);

@@ -30,25 +30,85 @@ export function roomSeed(code: string): number {
   return (hash >>> 0) % 1_000_000;
 }
 
-/** The connection to the room server, on the same address the game came from. */
+/** Tells the server that a reloaded page is the same player, so it gets its side back. */
+function pageKey(code: string, side: string): string {
+  const name = `ermalem-sala-${code}-${side}`;
+  const fresh = Math.random().toString(36).slice(2);
+  try {
+    const saved = sessionStorage.getItem(name);
+    if (saved) return saved;
+    sessionStorage.setItem(name, fresh);
+  } catch { /* without storage the old line has to die first */ }
+  return fresh;
+}
+
+/** The server pings every 15 s: this long in silence means the line is dead. */
+const SILENCE_MS = 40_000;
+const RETRY_MS = [500, 1000, 2000, 4000, 5000];
+
+/**
+ * The connection to the room server, on the same address the game came from. It comes back by
+ * itself; what was said while it was down is lost, and the room asks for it again.
+ */
 export function serverChannel(base: string, code: string, side: 'blue' | 'red'): Channel {
   const url = new URL('salas', base);
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
-  url.search = new URLSearchParams({ sala: code, lado: side }).toString();
-  const socket = new WebSocket(url);
-  const early: string[] = [];
-  socket.onopen = () => { for (const text of early.splice(0)) socket.send(text); };
+  url.search = new URLSearchParams({ sala: code, lado: side, k: pageKey(code, side) }).toString();
+  let socket: WebSocket;
+  let receive: (message: RoomMessage) => void = () => {};
+  let lost: (reason: 'side-taken' | 'offline') => void = () => {};
+  let link: (up: boolean) => void = () => {};
+  let retry: ReturnType<typeof setTimeout>;
+  let silence: ReturnType<typeof setTimeout>;
+  let failures = 0;
+  let over = false;
+
+  const drop = () => {
+    socket.onopen = socket.onmessage = socket.onclose = null;
+    socket.close();
+    clearTimeout(silence);
+  };
+  const again = () => {
+    drop();
+    link(false);
+    retry = setTimeout(connect, RETRY_MS[Math.min(failures++, RETRY_MS.length - 1)]);
+  };
+  const watch = () => {
+    clearTimeout(silence);
+    silence = setTimeout(again, SILENCE_MS);
+  };
+  function connect(): void {
+    socket = new WebSocket(url);
+    socket.onopen = () => {
+      failures = 0;
+      link(true);
+      watch();
+    };
+    socket.onmessage = (event) => {
+      watch();
+      const message = JSON.parse(String(event.data)) as RoomMessage | { type: 'ping' };
+      if (message.type !== 'ping') receive(message);
+    };
+    socket.onclose = (event) => {
+      // The server refused: trying again would not help.
+      if (event.code >= 4000 && event.code < 5000) {
+        over = true;
+        drop();
+        lost(event.code === 4001 || event.code === 4003 ? 'side-taken' : 'offline');
+      } else again();
+    };
+  }
+  connect();
   return {
-    post: (message) => {
-      const text = JSON.stringify(message);
-      if (socket.readyState === WebSocket.CONNECTING) early.push(text);
-      else if (socket.readyState === WebSocket.OPEN) socket.send(text);
-    },
-    listen: (receive) => { socket.onmessage = (event) => receive(JSON.parse(String(event.data)) as RoomMessage); },
-    lost: (report) => { socket.onclose = (event) => report(event.code === 4001 ? 'side-taken' : 'offline'); },
+    post: (message) => { if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message)); },
+    listen: (handler) => { receive = handler; },
+    lost: (report) => { lost = report; },
+    link: (report) => { link = report; },
     close: () => {
-      socket.onclose = null;
-      socket.close();
+      if (over) return;
+      over = true;
+      clearTimeout(retry);
+      drop();
     },
   };
 }
@@ -72,8 +132,11 @@ export const ROOM_TEXT: Record<RoomStatus, string> = {
   waiting: 'Esperando o outro jogador entrar na sala…',
   playing: '',
   stalled: 'Esperando o outro jogador…',
+  away: 'O outro jogador caiu. Esperando ele voltar…',
+  reconnecting: 'Conexão perdida. Reconectando…',
+  resuming: 'Voltando à partida…',
   'side-taken': 'Esse lado da sala já está ocupado.',
   'other-map': 'Os dois jogos não são iguais. Atualizem a página e criem uma sala nova.',
-  offline: 'Sem conexão com o servidor de salas. Recarregue a página.',
+  offline: 'O servidor de salas não aceitou a entrada. Tente mais tarde.',
   desync: 'As duas partidas deixaram de ser iguais. Recarreguem as duas telas.',
 };
