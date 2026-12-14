@@ -10,7 +10,7 @@ if not exist node_modules\vite-plugin-pwa (
   if errorlevel 1 goto fim
 )
 if not exist "%~dp0resultados-ia-03\campea.json" (
-  echo Nao achei resultados-ia-03\campea.json: a nova IA parte da campea do treino anterior (resultados-ia-03).
+  echo Nao achei resultados-ia-03\campea.json: a nova IA parte da campea do treino anterior, em resultados-ia-03.
   goto fim
 )
 set "HORAS=2"
