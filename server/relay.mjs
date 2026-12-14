@@ -4,10 +4,12 @@ import { WebSocketServer } from 'ws';
 
 const MAX_ROOMS = 500;
 const HEARTBEAT_MS = 15_000;
+// A reloaded page gets every order of the match in one message, which grows with the match.
+const MAX_MESSAGE = 4 * 1024 * 1024;
 
-export function attachRooms(httpServer) {
+export function attachRooms(httpServer, log = () => {}) {
   const rooms = new Map();
-  const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
+  const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE });
 
   httpServer.on('upgrade', (request, socket, head) => {
     const url = new URL(request.url ?? '/', 'http://localhost');
@@ -18,7 +20,8 @@ export function attachRooms(httpServer) {
   function join(client, query) {
     const code = query.get('sala');
     const side = query.get('lado');
-    client.on('error', () => client.terminate());
+    const since = Date.now();
+    client.on('error', (error) => { log(`sala ${code} ${side}: erro ${error.message}`); client.terminate(); });
     if (!code || code.length > 32 || (side !== 'blue' && side !== 'red')) return client.close(4000, 'bad-request');
     if (!rooms.has(code) && rooms.size >= MAX_ROOMS) return client.close(4002, 'server-full');
     const room = rooms.get(code) ?? {};
@@ -38,7 +41,9 @@ export function attachRooms(httpServer) {
     tell(client, presence(Boolean(room[opposite])));
     tell(room[opposite], presence(true));
     client.on('message', (data) => tell(room[opposite], data.toString()));
-    client.on('close', () => {
+    client.on('close', (status) => {
+      // The code and the time tell a proxy cutting the line from a phone that went to sleep.
+      log(`sala ${code} ${side}: saiu (código ${status}) após ${((Date.now() - since) / 60_000).toFixed(1)} min`);
       if (room[side] !== client) return;
       delete room[side];
       tell(room[opposite], presence(false));
@@ -49,7 +54,10 @@ export function attachRooms(httpServer) {
   // A connection that died without saying so would hold its side of the room for ever.
   const heartbeat = setInterval(() => {
     for (const client of wss.clients) {
-      if (!client.alive) client.terminate();
+      if (!client.alive) {
+        log('conexão sem resposta: encerrada');
+        client.terminate();
+      }
       else {
         client.alive = false;
         client.ping();

@@ -77,4 +77,14 @@ describe('room server', () => {
     expect(said.filter((text) => text.includes('false'))).toHaveLength(1);
     red.close();
   });
+
+  it('carries the history of a long match in one message', async () => {
+    const [blue, red] = await Promise.all([open('sala=e&lado=blue'), open('sala=e&lado=red')]);
+    const history = 'x'.repeat(1_000_000);
+    const atRed = next(red);
+    blue.send(history);
+    expect((await atRed).length).toBe(history.length);
+    blue.close();
+    red.close();
+  });
 });
