@@ -1737,6 +1737,15 @@ html:not(.has-hud-art) #help-dialog .help-art { background: #8a653f33; border-ra
 #main-menu .menu-code { padding: 8px 12px; border: 3px solid var(--timber-dark); border-radius: 8px; background: #fff8e6; color: var(--ink); font: 700 16px Georgia, serif; text-align: center; user-select: text; }
 
 /* Phone held sideways: the map owns the screen; everything else floats at its edges. */
+/* Computer: a click on the minimap opens the whole map, a click on the large map takes the camera there. */
+@media not all and (pointer: coarse) and (max-height: 520px) {
+  #minimap-shade { position: fixed; inset: 0; z-index: 34; background: #07151acc; }
+  #hud .minimap-open #minimap-container { position: fixed; z-index: 106; top: 50%; left: 50%; width: min(80vh, 88vw); height: min(80vh, 88vw); max-width: none; max-height: none; transform: translate(-50%, -46%); padding: 6px; }
+  body:has(.minimap-open) #hud { z-index: 105; }
+  #minimap { cursor: zoom-in; }
+  .minimap-open #minimap { cursor: crosshair; }
+}
+
 @media (pointer: coarse) and (max-height: 520px) {
   .top-hud { top: max(4px, env(safe-area-inset-top)); gap: 4px; min-height: 0; }
   .top-hud .resource-pill { min-height: 30px; padding-block: 2px; }
