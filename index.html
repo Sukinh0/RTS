@@ -28,6 +28,11 @@
           <button id="btn-toggle-sandbox" type="button" class="btn-sandbox-toggle" aria-label="Sandbox" data-tooltip-title="Sandbox" data-tooltip-description="Abre ferramentas de teste. Elas não fazem parte da partida normal.">🧪</button>
         </div>
       </div>
+      <div id="idle-chips" aria-label="Avisos de ociosos">
+        <button id="btn-idle-workers" type="button" class="idle-chip" hidden><span class="chip-icon" aria-hidden="true">⚒</span><span class="chip-label">Ocioso</span><b class="chip-count">0</b><kbd>.</kbd></button>
+        <button id="btn-idle-barracks" type="button" class="idle-chip" hidden><span class="chip-icon" aria-hidden="true">⚔</span><span class="chip-label">Quartel parado</span><b class="chip-count">0</b><kbd>,</kbd></button>
+      </div>
+      <button id="alert-banner" type="button" role="alert" hidden><span class="alert-icon" aria-hidden="true">⚠</span><span id="alert-text"></span><kbd>Espaço</kbd></button>
       <section class="hud-section sandbox-panel" id="sandbox-section" aria-label="Ambiente de Testes / Sandbox" hidden>
         <div class="sandbox-header">
           <h2>🧪 Ambiente de Testes</h2>
@@ -130,6 +135,9 @@
             <ul class="help-keys">
               <li><kbd>Ctrl</kbd><kbd>1–9</kbd><span>Gravar grupo</span></li>
               <li><kbd>1–9</kbd><span>Chamar grupo</span></li>
+              <li><kbd>.</kbd><span>Próximo trabalhador ocioso</span></li>
+              <li><kbd>,</kbd><span>Quartel parado</span></li>
+              <li><kbd>Espaço</kbd><span>Ir ao último ataque</span></li>
               <li><kbd>Roda</kbd><span>Zoom</span></li>
               <li><kbd>Esc</kbd><span>Cancelar ação</span></li>
             </ul>

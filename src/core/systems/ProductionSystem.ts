@@ -117,6 +117,11 @@ export class ProductionSystem {
     this.isIdle = predicate;
   }
 
+  /** Whether this building is standing and able to train units (not a ruin, a site or an allied village's). */
+  trains(building: BuildingEntity): boolean {
+    return !building.underConstruction && building.hp > 0 && !this.isIdle(building);
+  }
+
   getCapacity(team: Team): TeamCapacity {
     let civilianUnits = 0;
     let militaryUnits = 0;

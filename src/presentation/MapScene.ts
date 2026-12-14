@@ -36,6 +36,7 @@ import { drawSanctuary } from './sanctuaryArt';
 import { CLICK_SLOP, pickEntity } from './pointerPicking';
 import { TouchGestures, type TouchButton } from '../input/TouchGestures';
 import { mountMinimapZoom } from './mobileMinimap';
+import { HudAlerts } from './hudAlertsView';
 import { mountTouchBar, type TouchBar } from './touchBar';
 import { TOWER_GARRISON } from '../core/systems/GarrisonSystem';
 import { recordMatch } from '../recording/MatchRecorder';
@@ -363,6 +364,7 @@ export class MapScene extends Phaser.Scene {
   private readonly projectilePool: Phaser.GameObjects.Image[] = [];
   private lastAmbientSecond = 0;
   private readonly soundSystem = new SoundSystem();
+  private hudAlerts: HudAlerts | null = null;
   private lastOwnWood = BALANCE.startingState.wood;
   private lastOwnCoins = BALANCE.startingState.coins;
   private lastOwnStone = BALANCE.startingState.stone ?? 0;
@@ -709,6 +711,12 @@ export class MapScene extends Phaser.Scene {
     this.placementGhostGraphics.setDepth(WORLD_LAYER_DEPTHS.interaction);
     this.formationPreviewGraphics = this.add.graphics();
     this.formationPreviewGraphics.setDepth(WORLD_LAYER_DEPTHS.interaction);
+    this.hudAlerts = new HudAlerts({
+      simulation: this.simulation, side: this.side, signal: this.domListeners.signal,
+      focus: (cellX, cellY) => this.centerCameraOn(cellX, cellY),
+      select: (ids) => { this.selection.selectIds(ids); this.refreshSelection(); },
+      alarm: (kind) => this.soundSystem.play(kind === 'units' ? 'enemySpotted' : 'baseUnderAttack'),
+    });
     this.refreshSelection();
     this.refreshTeamStatus();
     this.input.mouse?.disableContextMenu();
@@ -1483,6 +1491,7 @@ export class MapScene extends Phaser.Scene {
     this.input.keyboard?.on('keydown', (event: KeyboardEvent) => {
       if (this.simulation.result) return;
       const key = event.key;
+      if (this.handleAlertKey(event)) return;
       if (key >= '1' && key <= '9') {
         const digit = parseInt(key, 10);
         if (event.ctrlKey) {
@@ -1936,6 +1945,7 @@ export class MapScene extends Phaser.Scene {
 
     const combatEvents = this.simulation.combat.drainEvents();
     for (const event of combatEvents) {
+      this.hudAlerts?.onHit(event);
       const target = this.simulation.entities.get(event.targetId);
       if (event.targetId === `${this.side}-base`) {
         this.soundSystem.play('baseUnderAttack');
@@ -2123,6 +2133,7 @@ export class MapScene extends Phaser.Scene {
       this.nextHudRefreshAt = this.time.now + HUD_REFRESH_INTERVAL_MS;
       this.refreshSelectionDOM();
       this.refreshTeamStatus();
+      this.hudAlerts?.refresh();
     }
     this.refreshFirstSteps();
     this.minimap.render(this.cameras.main.worldView, CELL_SIZE, this.displayPositions, visionChanged);
@@ -4269,6 +4280,27 @@ export class MapScene extends Phaser.Scene {
     document.querySelectorAll<HTMLElement>('#action-bar .cost').forEach((badge) => {
       badge.classList.toggle('short', owned[badge.dataset.res ?? ''] < Number(badge.dataset.amount));
     });
+  }
+
+  /** `.` next idle worker, `,` idle barracks, Space last attack. Returns true when the key was ours. */
+  private handleAlertKey(event: KeyboardEvent): boolean {
+    const wanted = event.key === '.' ? 'worker' : event.key === ',' ? 'barracks' : event.key === ' ' ? 'alert' : null;
+    if (!wanted || event.ctrlKey || event.metaKey || event.altKey || event.repeat) return false;
+    const target = event.target as HTMLElement | null;
+    if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return false;
+    if (isPauseOpen() || document.querySelector<HTMLDialogElement>('#help-dialog')?.open || !this.hudAlerts) return false;
+    event.preventDefault();
+    if (wanted === 'alert') (document.activeElement as HTMLElement | null)?.blur?.();
+    const feedback = document.querySelector('#command-feedback');
+    const done = wanted === 'worker' ? this.hudAlerts.jumpToIdleWorker()
+      : wanted === 'barracks' ? this.hudAlerts.jumpToIdleBarracks() : this.hudAlerts.jumpToAlert();
+    if (done) this.soundSystem.play('click');
+    else if (feedback) {
+      feedback.textContent = wanted === 'worker' ? tr('Nenhum trabalhador ocioso.', 'No idle workers.')
+        : wanted === 'barracks' ? tr('Nenhum quartel parado.', 'No idle barracks.')
+          : tr('Nenhum ataque recente.', 'No recent attacks.');
+    }
+    return true;
   }
 
   private refreshSelection(): void {
