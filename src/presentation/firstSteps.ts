@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 /**
  * "Primeiros passos": a small card with icons that walks a new player through the first
  * minutes (select a worker, gather, build, train, win a fight) and ticks each step by itself.
@@ -16,11 +17,11 @@ export interface Step {
 }
 
 export const STEPS: readonly Step[] = [
-  { id: 'select', icon: 'blue-worker', glyph: '☝', title: 'Selecione um operário', hint: 'Clique nele no mapa.' },
-  { id: 'gather', icon: 'gold', glyph: '✦', title: 'Colete ouro ou madeira', hint: 'Botão direito no recurso.' },
-  { id: 'build', icon: 'hammer', glyph: '⚒', title: 'Construa um quartel', hint: 'Escolha um construtor e use as ações.' },
-  { id: 'train', icon: 'blue-soldier', glyph: '⚔', title: 'Treine tropas', hint: 'Selecione o quartel e treine.' },
-  { id: 'fight', icon: 'shield', glyph: '♜', title: 'Vença um combate', hint: 'Mande as tropas contra o inimigo.' },
+  { id: 'select', icon: 'blue-worker', glyph: '☝', title: tr('Selecione um operário', 'Select a worker'), hint: tr('Clique nele no mapa.', 'Click it on the map.') },
+  { id: 'gather', icon: 'gold', glyph: '✦', title: tr('Colete ouro ou madeira', 'Gather gold or wood'), hint: tr('Botão direito no recurso.', 'Right-click the resource.') },
+  { id: 'build', icon: 'hammer', glyph: '⚒', title: tr('Construa um quartel', 'Build a barracks'), hint: tr('Escolha um construtor e use as ações.', 'Pick a builder and use the actions.') },
+  { id: 'train', icon: 'blue-soldier', glyph: '⚔', title: tr('Treine tropas', 'Train troops'), hint: tr('Selecione o quartel e treine.', 'Select the barracks and train.') },
+  { id: 'fight', icon: 'shield', glyph: '♜', title: tr('Vença um combate', 'Win a fight'), hint: tr('Mande as tropas contra o inimigo.', 'Send your troops at the enemy.') },
 ];
 
 /** What the card looks at; every field comes straight from the running match. */
@@ -86,24 +87,24 @@ export function mountFirstSteps(parent: HTMLElement): FirstStepsCard {
   parent.querySelector('#first-steps')?.remove();
   const root = document.createElement('aside');
   root.id = 'first-steps';
-  root.setAttribute('aria-label', 'Primeiros passos');
+  root.setAttribute('aria-label', tr('Primeiros passos', 'First steps'));
 
   const head = document.createElement('div');
   head.className = 'first-steps-head';
   const title = document.createElement('strong');
-  title.textContent = 'Primeiros passos';
+  title.textContent = tr('Primeiros passos', 'First steps');
   const close = document.createElement('button');
   close.type = 'button';
   close.className = 'first-steps-close';
-  close.setAttribute('aria-label', 'Fechar primeiros passos');
-  close.title = 'Fechar (não aparece de novo)';
+  close.setAttribute('aria-label', tr('Fechar primeiros passos', 'Close first steps'));
+  close.title = tr('Fechar (não aparece de novo)', 'Close (will not show again)');
   close.textContent = '×';
   const minimize = document.createElement('button');
   minimize.type = 'button';
   minimize.className = 'first-steps-min';
-  minimize.setAttribute('aria-label', 'Minimizar primeiros passos');
+  minimize.setAttribute('aria-label', tr('Minimizar primeiros passos', 'Minimize first steps'));
   minimize.setAttribute('aria-expanded', 'true');
-  minimize.title = 'Minimizar';
+  minimize.title = tr('Minimizar', 'Minimize');
   minimize.textContent = '–';
   const actions = document.createElement('div');
   actions.className = 'first-steps-actions';

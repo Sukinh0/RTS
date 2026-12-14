@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import type { Channel, RoomMessage, RoomStatus } from '../core/net/room';
 
 /** `?sala=codigo` plays against whoever opens the same code on the other side. */
@@ -128,15 +129,15 @@ export function steadyTimer(run: () => void, everyMs = 16): () => void {
 }
 
 export const ROOM_TEXT: Record<RoomStatus, string> = {
-  choosing: 'Escolha a sua raça para entrar na sala.',
-  waiting: 'Esperando o outro jogador entrar na sala…',
+  choosing: tr('Escolha a sua raça para entrar na sala.', 'Choose your race to enter the room.'),
+  waiting: tr('Esperando o outro jogador entrar na sala…', 'Waiting for the other player to join the room…'),
   playing: '',
-  stalled: 'Esperando o outro jogador…',
-  away: 'O outro jogador caiu. Esperando ele voltar…',
-  reconnecting: 'Conexão perdida. Reconectando…',
-  resuming: 'Voltando à partida…',
-  'side-taken': 'Esse lado da sala já está ocupado.',
-  'other-map': 'Os dois jogos não são iguais. Atualizem a página e criem uma sala nova.',
-  offline: 'O servidor de salas não aceitou a entrada. Tente mais tarde.',
-  desync: 'As duas partidas deixaram de ser iguais. Recarreguem as duas telas.',
+  stalled: tr('Esperando o outro jogador…', 'Waiting for the other player…'),
+  away: tr('O outro jogador caiu. Esperando ele voltar…', 'The other player dropped. Waiting for them to return…'),
+  reconnecting: tr('Conexão perdida. Reconectando…', 'Connection lost. Reconnecting…'),
+  resuming: tr('Voltando à partida…', 'Returning to the match…'),
+  'side-taken': tr('Esse lado da sala já está ocupado.', 'That side of the room is already taken.'),
+  'other-map': tr('Os dois jogos não são iguais. Atualizem a página e criem uma sala nova.', 'The two games do not match. Reload the page and create a new room.'),
+  offline: tr('O servidor de salas não aceitou a entrada. Tente mais tarde.', 'The room server refused the connection. Try again later.'),
+  desync: tr('As duas partidas deixaram de ser iguais. Recarreguem as duas telas.', 'The two matches are no longer the same. Reload both screens.'),
 };
