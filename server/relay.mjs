@@ -22,17 +22,26 @@ export function attachRooms(httpServer) {
     if (!code || code.length > 32 || (side !== 'blue' && side !== 'red')) return client.close(4000, 'bad-request');
     if (!rooms.has(code) && rooms.size >= MAX_ROOMS) return client.close(4002, 'server-full');
     const room = rooms.get(code) ?? {};
-    if (room[side]) return client.close(4001, 'side-taken');
+    const key = query.get('k');
+    const old = room[side];
+    // The same page coming back takes its place again, without waiting for the old line to die.
+    if (old && (!key || old.key !== key)) return client.close(4001, 'side-taken');
+    old?.close(4003, 'replaced');
+    client.key = key;
     room[side] = client;
     rooms.set(code, room);
     client.alive = true;
     client.on('pong', () => { client.alive = true; });
-    client.on('message', (data) => {
-      const other = room[side === 'blue' ? 'red' : 'blue'];
-      if (other?.readyState === other?.OPEN) other?.send(data.toString());
-    });
+    const opposite = side === 'blue' ? 'red' : 'blue';
+    const tell = (to, message) => { if (to && to.readyState === to.OPEN) to.send(message); };
+    const presence = (present) => JSON.stringify({ type: 'peer', present });
+    tell(client, presence(Boolean(room[opposite])));
+    tell(room[opposite], presence(true));
+    client.on('message', (data) => tell(room[opposite], data.toString()));
     client.on('close', () => {
+      if (room[side] !== client) return;
       delete room[side];
+      tell(room[opposite], presence(false));
       if (!room.blue && !room.red && rooms.get(code) === room) rooms.delete(code);
     });
   }
@@ -44,6 +53,8 @@ export function attachRooms(httpServer) {
       else {
         client.alive = false;
         client.ping();
+        // The browser does not see pings: this is how it notices that its own line went dead.
+        if (client.readyState === client.OPEN) client.send('{"type":"ping"}');
       }
     }
   }, HEARTBEAT_MS);

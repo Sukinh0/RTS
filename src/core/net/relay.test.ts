@@ -22,7 +22,16 @@ const open = (query: string) => new Promise<WebSocket>((done) => {
   const socket = new WebSocket(`${address}?${query}`);
   socket.on('open', () => done(socket));
 });
-const next = (socket: WebSocket) => new Promise<string>((done) => socket.once('message', (data) => done(String(data))));
+/** The next message from the other player, past what the server says by itself. */
+const next = (socket: WebSocket) => new Promise<string>((done) => {
+  const hear = (data: unknown) => {
+    const text = String(data);
+    if (text.startsWith('{"type":"peer"')) return;
+    socket.off('message', hear);
+    done(text);
+  };
+  socket.on('message', hear);
+});
 const closed = (socket: WebSocket) => new Promise<number>((done) => socket.once('close', done));
 
 describe('room server', () => {
@@ -30,7 +39,7 @@ describe('room server', () => {
     const [blue, red, other] = await Promise.all(
       [open('sala=a&lado=blue'), open('sala=a&lado=red'), open('sala=b&lado=red')]);
     const heard: string[] = [];
-    other.on('message', (data) => heard.push(String(data)));
+    other.on('message', (data) => { if (!String(data).includes('"peer"')) heard.push(String(data)); });
     const atRed = next(red);
     blue.send('ola');
     expect(await atRed).toBe('ola');
@@ -52,5 +61,20 @@ describe('room server', () => {
     await new Promise((done) => setTimeout(done, 50));
     expect(third.readyState).toBe(WebSocket.OPEN);
     third.close();
+  });
+
+  it('gives a returning page its side back and tells the other who is there', async () => {
+    const red = await open('sala=d&lado=red&k=r');
+    const said: string[] = [];
+    red.on('message', (data) => said.push(String(data)));
+    const first = await open('sala=d&lado=blue&k=abc');
+    const gone = closed(first);
+    const again = await open('sala=d&lado=blue&k=abc');
+    expect(await gone).toBe(4003);
+    again.close();
+    await new Promise((done) => setTimeout(done, 100));
+    // The replaced line leaving says nothing: only the last one does.
+    expect(said.filter((text) => text.includes('false'))).toHaveLength(1);
+    red.close();
   });
 });

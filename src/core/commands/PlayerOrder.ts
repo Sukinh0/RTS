@@ -37,17 +37,22 @@ export interface FirstAcceptedOrder {
   orders: GameCommand[];
 }
 
+export interface SurrenderOrder {
+  type: 'surrender';
+  team: Team;
+}
+
 export type GroupOrder = GroupMoveOrder | GroupAttackOrder | ReleaseFormationOrder;
 
 /**
  * Everything a player can ask of the match, as plain data: what a multiplayer game sends over
  * the wire and what a replay is made of.
  */
-export type PlayerOrder = GameCommand | GroupOrder | FirstAcceptedOrder;
+export type PlayerOrder = GameCommand | GroupOrder | FirstAcceptedOrder | SurrenderOrder;
 
 export type GroupResult = GroupMoveResult | GroupAttackResult;
 
-export function applyOrder(simulation: Simulation, order: GameCommand | FirstAcceptedOrder): CommandResult;
+export function applyOrder(simulation: Simulation, order: GameCommand | FirstAcceptedOrder | SurrenderOrder): CommandResult;
 export function applyOrder(simulation: Simulation, order: GroupOrder): GroupResult[];
 export function applyOrder(simulation: Simulation, order: PlayerOrder): CommandResult | GroupResult[];
 export function applyOrder(simulation: Simulation, order: PlayerOrder): CommandResult | GroupResult[] {
@@ -59,6 +64,11 @@ export function applyOrder(simulation: Simulation, order: PlayerOrder): CommandR
       if (result.accepted) break;
     }
     return result;
+  }
+  if (order.type === 'surrender') {
+    if (simulation.result) return { accepted: false, reason: 'game-over' };
+    simulation.surrender(order.team);
+    return { accepted: true };
   }
   if (order.type !== 'group-move' && order.type !== 'group-attack' && order.type !== 'release-formation') {
     return simulation.issueCommand(order);

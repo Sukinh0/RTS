@@ -14,7 +14,10 @@ Desenho: **lockstep**. As duas máquinas rodam a mesma simulação e trocam só 
 4. **Servidor de salas (feita)** — `server/relay.mjs` repassa as mensagens entre os dois lados de uma sala. No
    Docker (Coolify) ele roda ao lado do nginx, em `/salas`; em `npm run dev` roda junto do Vite. No menu:
    "Jogar com um amigo". No online a ordem roda 6 passos (~200 ms) à frente. O GitHub Pages não tem salas.
-5. Queda, reconexão e desistência.
+5. **Queda, volta e desistência (feita)** — o cliente reconecta sozinho e os dois lados reenviam os turnos
+   perdidos; uma página recarregada recebe o histórico de ordens e refaz a partida. "Desistir" é uma ordem como
+   as outras. Depois de 60 s sem o adversário, quem ficou pode encerrar com vitória. Se as duas páginas forem
+   recarregadas, a partida se perde.
 
 ## Pendências conhecidas
 

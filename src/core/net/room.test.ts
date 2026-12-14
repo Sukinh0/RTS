@@ -126,3 +126,143 @@ describe('two-player room', () => {
     }
   });
 });
+
+/** The room server in memory: it says who is there, and drops what is said to someone who is not. */
+function server() {
+  type Side = { receive: (message: RoomMessage) => void; link: (up: boolean) => void };
+  const sides: Partial<Record<Team, Side>> = {};
+  const inbox: [Team, string][] = [];
+  const other = (side: Team): Team => (side === 'blue' ? 'red' : 'blue');
+  const tell = (side: Team, message: RoomMessage) => { if (sides[side]) inbox.push([side, JSON.stringify(message)]); };
+  const connect = (side: Team) => {
+    let receive: (message: RoomMessage) => void = () => {};
+    let link: (up: boolean) => void = () => {};
+    let joined: Side | null = null;
+    const join = () => {
+      joined = { receive: (message) => receive(message), link: (up) => link(up) };
+      sides[side] = joined;
+      tell(side, { type: 'peer', present: Boolean(sides[other(side)]) });
+      tell(other(side), { type: 'peer', present: true });
+    };
+    const leave = () => {
+      if (!joined || sides[side] !== joined) return;
+      delete sides[side];
+      joined = null;
+      tell(other(side), { type: 'peer', present: false });
+    };
+    join();
+    return {
+      channel: {
+        post: (message: RoomMessage) => { if (joined) tell(other(side), message); },
+        listen: (handler: (message: RoomMessage) => void) => { receive = handler; },
+        link: (handler: (up: boolean) => void) => { link = handler; },
+        close: leave,
+      },
+      drop: () => { leave(); link(false); },
+      restore: () => { link(true); join(); },
+    };
+  };
+  const deliver = () => {
+    for (const [side, text] of inbox.splice(0)) sides[side]?.receive(JSON.parse(text) as RoomMessage);
+  };
+  return { connect, deliver };
+}
+
+function match() {
+  const net = server();
+  let time = 0;
+  let frame = 0;
+  const lines = { blue: net.connect('blue'), red: net.connect('red') };
+  const players: Player[] = [player('blue', 'raffitz', lines.blue.channel), player('red', 'tengui', lines.red.channel)];
+  const run = (frames: number, ms = 40) => {
+    for (let i = 0; i < frames; i += 1, frame += 1) {
+      time += ms;
+      net.deliver();
+      for (const p of players) {
+        orders(p, frame);
+        p.room.pump(time);
+      }
+    }
+  };
+  const settle = () => {
+    const [a, b] = players;
+    for (let i = 0; i < 2000 && a.simulation.clock.ticks !== b.simulation.clock.ticks; i += 1) {
+      time += FIXED_STEP_MS;
+      net.deliver();
+      (a.simulation.clock.ticks < b.simulation.clock.ticks ? a : b).room.pump(time);
+    }
+  };
+  return { net, lines, players, run, settle, now: () => time };
+}
+
+describe('losing and finding the other side', () => {
+  it('carries on after a dropped connection', () => {
+    const { lines, players, run, settle, now } = match();
+    run(300);
+    lines.red.drop();
+    run(100);
+    expect(players[0].room.status(now())).toBe('away');
+    expect(players[1].room.status(now())).toBe('reconnecting');
+    const stopped = players[0].simulation.clock.ticks;
+    lines.red.restore();
+    run(300);
+    settle();
+    expect(players[0].simulation.clock.ticks).toBeGreaterThan(stopped + 200);
+    expect(players.map((p) => p.room.status(now()))).toEqual(['playing', 'playing']);
+    expect(stateHash(players[0].simulation)).toBe(stateHash(players[1].simulation));
+  });
+
+  it('gives a reloaded page the whole match back, either side', () => {
+    for (const side of ['red', 'blue'] as const) {
+      const { net, lines, players, run, settle, now } = match();
+      run(500);
+      const index = side === 'blue' ? 0 : 1;
+      const before = players[index].simulation.clock.ticks;
+      lines[side].drop();
+      run(30);
+      // A new page: an empty simulation that has not chosen a race.
+      const simulation = new Simulation(7);
+      let resumed = false;
+      const room = new Room(simulation, {
+        channel: net.connect(side).channel, side, map: 'seed-7', id: `${side}-again`,
+        onStart: () => {},
+        onResume: (own, theirs) => {
+          resumed = true;
+          simulation.setRace(side, own);
+          simulation.setRace(side === 'blue' ? 'red' : 'blue', theirs);
+          simulation.platoons.enabled = true;
+        },
+      });
+      players[index] = { side, simulation, room, refused: [] };
+      run(400);
+      settle();
+      expect(resumed).toBe(true);
+      expect(simulation.clock.ticks).toBeGreaterThan(before + 100);
+      expect(players.map((p) => p.room.status(now()))).toEqual(['playing', 'playing']);
+      expect(stateHash(players[0].simulation)).toBe(stateHash(players[1].simulation));
+      expect(simulation.races).toEqual({ blue: 'raffitz', red: 'tengui' });
+    }
+  });
+
+  it('ends on both sides when one gives up', () => {
+    const { players, run } = match();
+    run(100);
+    players[1].room.queue({ type: 'surrender', team: 'red' });
+    run(50);
+    expect(players.map((p) => p.simulation.result?.winner)).toEqual(['blue', 'blue']);
+    expect(players[0].simulation.result?.reason).toBe('surrender');
+  });
+
+  it('lets the one who stayed claim the match after a minute', () => {
+    const { lines, players, run, now } = match();
+    run(100);
+    lines.red.drop();
+    run(10);
+    players[0].room.claim(now());
+    expect(players[0].simulation.result).toBeNull();
+    run(61, 1000);
+    expect(players[0].room.canClaim(now())).toBe(true);
+    players[0].room.claim(now());
+    expect(players[0].simulation.result).toMatchObject({ winner: 'blue', reason: 'abandon' });
+  });
+});
