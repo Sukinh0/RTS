@@ -170,6 +170,23 @@ describe('Fase 6 production', () => {
     expect(rejected).toEqual({ accepted: false, reason: 'unit-cap-reached' });
   });
 
+  it('waits instead of throwing when the cap fills after a unit was queued', () => {
+    const simulation = new Simulation(1);
+    simulation.teams.blue.coins = 10000;
+    simulation.teams.blue.wood = 5000;
+    simulation.issueCommand({ type: 'build', team: 'blue', builderId: 'blue-worker-1', buildingKind: 'house', position: [24, 96] });
+    advanceSeconds(simulation, 10);
+    const house = simulation.entities.all().find((e): e is BuildingEntity => e.category === 'building' && e.kind === 'house')!;
+    for (let i = 0; i < 57; i += 1) simulation.entities.spawnUnit('blue', 'soldier', 28 + (i % 10), 90 + Math.floor(i / 10));
+    expect(simulation.issueCommand({ type: 'produce', team: 'blue', buildingId: house.id, unitKind: 'worker' }).accepted).toBe(true);
+    // A village levy (or anything else) takes the last slot before the queued unit finishes.
+    simulation.entities.spawnUnit('blue', 'soldier', 40, 90);
+    expect(() => advanceSeconds(simulation, 60)).not.toThrow();
+    const count = () => simulation.entities.all().filter((e) => e.category === 'unit' && e.team === 'blue').length;
+    expect(count()).toBe(60);
+    expect(simulation.production.queueFor(house.id)).toHaveLength(1);
+  });
+
   it('base does not produce units (workers require houses)', () => {
     const simulation = new Simulation(1);
     simulation.teams.blue.coins = 500;
