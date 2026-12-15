@@ -51,6 +51,9 @@ export function habitsFor(seed: number, team: Team): FabioHabits {
 export type CompositionFloors = Partial<Record<UnitKind, number>>;
 
 /** The order the floors are filled in: the front line first, then the ranged, then the mobile. */
+/** Coins in the bank that count as piled up, and how many barracks that lets him add past the tuned number. */
+const SURPLUS_COINS = 300;
+const EXTRA_BARRACKS = 2;
 const FLOOR_ORDER: UnitKind[] = ['shieldbearer', 'archer', 'knight'];
 
 export interface FabioTuning {
@@ -396,6 +399,9 @@ export class FabioController implements TeamController {
   private nextGoal(tick: number, units: UnitEntity[], buildings: BuildingEntity[], army: number): Goal | null {
     const count = (kind: BuildingKind) => buildings.filter((b) => b.kind === kind).length;
     const trainers = () => count('barracks');
+    // Coins piling up while every barracks is full: allow two more than the tuned number.
+    const surplus = this.simulation.teams[this.team].coins >= SURPLUS_COINS ? EXTRA_BARRACKS : 0;
+    const barracksLimit = this.tuning.maxBarracks + surplus;
     const workers = units.filter((u) => u.kind === 'worker').length + this.queued(buildings, 'worker');
     const builders = units.filter((u) => u.kind === 'builder').length + this.queued(buildings, 'builder');
     const trained = this.trained();
@@ -422,7 +428,7 @@ export class FabioController implements TeamController {
     // He plays until the barracks are full and then adds one: a capped army with coins in the bank
     // is what stalled the opponent at five fighters while it kept hiring workers.
     const full = capacity.militaryUnits + capacity.militaryQueued >= capacity.militaryCapacity;
-    if (this.barracksWhenFull && full && builders > 0 && (trainers() < this.tuning.maxBarracks || this.missingTrainer(buildings))) {
+    if (this.barracksWhenFull && full && builders > 0 && (trainers() < barracksLimit || this.missingTrainer(buildings))) {
       return { type: 'building', kind: this.nextTrainingBuilding(buildings) };
     }
 
@@ -441,7 +447,7 @@ export class FabioController implements TeamController {
     if (towersHome > 0 && towersHome < towerCap && (stoneForTower || !militaryFull)) {
       return { type: 'building', kind: 'tower' };
     }
-    if (militaryFull && (trainers() < this.tuning.maxBarracks || this.missingTrainer(buildings))) return { type: 'building', kind: this.nextTrainingBuilding(buildings) };
+    if (militaryFull && (trainers() < barracksLimit || this.missingTrainer(buildings))) return { type: 'building', kind: this.nextTrainingBuilding(buildings) };
     return null;
   }
 

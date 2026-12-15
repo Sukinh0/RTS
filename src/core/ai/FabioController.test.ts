@@ -127,6 +127,28 @@ describe('Fabio opponent', () => {
     expect(secondAt).toBeLessThan(900);
   });
 
+  it('builds extra barracks past the tuned number when coins are piling up', () => {
+    const build = (coins: number) => {
+      const simulation = new Simulation(100);
+      simulation.enableFabio('blue', { tuning: { ...FABIO_ORIGINAL, maxBarracks: 1 } });
+      let most = 0;
+      for (let second = 0; second < 900 && !simulation.result; second += 1) {
+        // Keep the bank full (or empty) so only the coin level differs between the two runs.
+        simulation.teams.blue.coins = Math.max(simulation.teams.blue.coins, coins);
+        simulation.teams.blue.wood = Math.max(simulation.teams.blue.wood, 2000);
+        simulation.advance(1000);
+        simulation.movement.drainEvents();
+        simulation.movement.drainFailures();
+        simulation.map.drainDirtyCells();
+        simulation.combat.drainEvents();
+        most = Math.max(most, simulation.entities.all().filter((e) => e.team === 'blue' && e.kind === 'barracks').length);
+      }
+      return most;
+    };
+    expect(build(5000)).toBeGreaterThan(1);
+    expect(build(5000)).toBeLessThanOrEqual(3);
+  });
+
   it('trains knights only when tuned to, after it has a shieldbearer', () => {
     const count = (tuning: typeof FABIO_ORIGINAL) => {
       const simulation = new Simulation(100);
