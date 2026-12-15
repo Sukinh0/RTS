@@ -36,9 +36,10 @@ function pageKey(code: string, side: string): string {
   const name = `ermalem-sala-${code}-${side}`;
   const fresh = Math.random().toString(36).slice(2);
   try {
-    const saved = sessionStorage.getItem(name);
+    // Kept beyond the tab: the installed app opened again is the same player.
+    const saved = localStorage.getItem(name);
     if (saved) return saved;
-    sessionStorage.setItem(name, fresh);
+    localStorage.setItem(name, fresh);
   } catch { /* without storage the old line has to die first */ }
   return fresh;
 }
@@ -136,6 +137,7 @@ export const ROOM_TEXT: Record<RoomStatus, string> = {
   away: tr('O outro jogador caiu. Esperando ele voltar…', 'The other player dropped. Waiting for them to return…'),
   reconnecting: tr('Conexão perdida. Reconectando…', 'Connection lost. Reconnecting…'),
   resuming: tr('Voltando à partida…', 'Returning to the match…'),
+  error: tr('O jogo encontrou um erro e a partida parou.', 'The game hit an error and the match stopped.'),
   'side-taken': tr('Esse lado da sala já está ocupado.', 'That side of the room is already taken.'),
   'other-map': tr('Os dois jogos não são iguais. Atualizem a página e criem uma sala nova.', 'The two games do not match. Reload the page and create a new room.'),
   offline: tr('O servidor de salas não aceitou a entrada. Tente mais tarde.', 'The room server refused the connection. Try again later.'),

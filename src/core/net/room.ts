@@ -13,6 +13,8 @@ export interface Hello {
   map: string;
   /** False while this side is still choosing its race. */
   ready: boolean;
+  /** How much of a saved match this page holds; 0 with none. */
+  saved: number;
   /** True once this side has heard from the other: no answer is needed. */
   met: boolean;
 }
@@ -32,7 +34,25 @@ export interface Sync {
   heard: number;
 }
 
-export type PeerMessage = (Hello | Resume | Sync | LockstepMessage) & { from: string };
+/** For the server's log only: what a page saw when something went wrong. */
+export interface Report {
+  type: 'report';
+  text: string;
+}
+
+export type PeerMessage = (Hello | Resume | Sync | LockstepMessage | Report) & { from: string };
+
+/** What it takes to take a match up again. */
+export interface MatchSnapshot {
+  races: Record<Team, Race | null>;
+  history: MatchHistory;
+}
+
+/** An error in one line, with the first places it went through. */
+const describe = (error: unknown) => (error instanceof Error ? (error.stack ?? error.message) : String(error))
+  .split('\n').slice(0, 6).join(' <- ');
+
+const length = ({ history }: MatchSnapshot) => history.mine.upTo + history.theirs.upTo;
 
 /** Peer messages, and the server saying whether the other side is connected. */
 export type RoomMessage = PeerMessage | { type: 'peer'; present: boolean };
@@ -49,7 +69,7 @@ export interface Channel {
 }
 
 export type RoomStatus = 'choosing' | 'waiting' | 'playing' | 'stalled' | 'away' | 'reconnecting' | 'resuming'
-  | 'side-taken' | 'other-map' | 'offline' | 'desync';
+  | 'side-taken' | 'other-map' | 'offline' | 'desync' | 'error';
 
 export interface RoomOptions extends LockstepOptions {
   channel: Channel;
@@ -60,11 +80,15 @@ export interface RoomOptions extends LockstepOptions {
   onStart: (opponentRace: Race | null) => void;
   /** This page came back to a match already running, with these races. */
   onResume?: (ownRace: Race | null, opponentRace: Race | null) => void;
+  /** The match this side had running in this room when the game was closed. */
+  saved?: MatchSnapshot;
 }
 
 /** At most this much lost time is made up at once after a wait. */
 const CATCH_UP_TICKS = 10;
 const STALL_MS = 2000;
+/** A wait this long is worth a line in the server's log. */
+const REPORT_MS = 5000;
 const HELLO_EVERY_MS = 500;
 /** How long the other side may be gone before the match can be claimed. */
 export const ABANDON_MS = 60_000;
@@ -86,13 +110,22 @@ export class Room {
   private lastStepAt = 0;
   private budgetMs = 0;
   private ticksRun = 0;
-  private failure: 'side-taken' | 'other-map' | 'offline' | 'desync' | null = null;
+  private failure: 'side-taken' | 'other-map' | 'offline' | 'desync' | 'error' | null = null;
+  private reported = false;
 
   constructor(private readonly simulation: Simulation, private readonly options: RoomOptions) {
     this.id = options.id ?? Math.random().toString(36).slice(2, 10);
     this.lockstep = new Lockstep(simulation, options.side,
       (message) => this.options.channel.post({ ...message, from: this.id }),
-      { ...options, onDesync: (tick) => { this.failure = 'desync'; options.onDesync?.(tick); } });
+      {
+        ...options,
+        onDesync: (tick) => {
+          this.failure = 'desync';
+          this.report(`partidas diferentes no passo ${tick}`);
+          options.onDesync?.(tick);
+        },
+        onError: (error, order) => this.report(`erro na ordem ${order.type}: ${describe(error)}`),
+      });
     options.channel.listen((message) => this.receive(message));
     options.channel.lost?.((reason) => { this.failure ??= reason; });
     options.channel.link?.((up) => { this.linked = up; });
@@ -101,7 +134,7 @@ export class Room {
   /** This side has chosen its race and can start. */
   ready(race: Race | null): void {
     if (this.peer) return; // a match that came back already knows its races
-    this.hello = { type: 'hello', side: this.options.side, race, map: this.options.map, ready: true, met: false };
+    this.hello = { type: 'hello', side: this.options.side, race, map: this.options.map, ready: true, saved: 0, met: false };
   }
 
   queue(order: PlayerOrder): void {
@@ -111,7 +144,7 @@ export class Room {
   status(now: number): RoomStatus {
     if (this.failure) return this.failure;
     if (!this.linked) return 'reconnecting';
-    if (!this.hello) return 'choosing';
+    if (!this.hello && !(this.options.saved && !this.peer)) return this.peer ? 'playing' : 'choosing';
     if (!this.peer) return 'waiting';
     if (this.lockstep.replaying) return 'resuming';
     if (this.absent) return 'away';
@@ -123,6 +156,22 @@ export class Room {
     const ticks = this.ticksRun;
     this.ticksRun = 0;
     return ticks;
+  }
+
+  /** The match as it stands, for this device to keep; null when there is nothing worth keeping. */
+  snapshot(): MatchSnapshot | null {
+    if (!this.peer || this.failure || this.simulation.result || this.lockstep.replaying) return null;
+    const own = this.hello?.race ?? null;
+    const races = this.options.side === 'blue' ? { blue: own, red: this.opponent } : { blue: this.opponent, red: own };
+    return { races, history: this.lockstep.history() };
+  }
+
+  /** Writes a line in the server's log, with where this side was. */
+  report(what: string): void {
+    this.options.channel.post({
+      type: 'report', from: this.id,
+      text: `${what} | passo ${this.simulation.clock.ticks}, recebido até ${this.lockstep.heard}, outro ${this.absent ? 'fora' : 'presente'}`,
+    });
   }
 
   /** Call often (every frame, or from a timer while the tab is hidden) with the time in ms. */
@@ -147,6 +196,21 @@ export class Room {
       this.ticksRun += 1;
       this.lastStepAt = now;
     }
+    try {
+      this.run(now);
+    } catch (error) {
+      this.failure = 'error';
+      this.report(`erro no jogo: ${describe(error)}`);
+      return;
+    }
+    if (now - this.lastStepAt < REPORT_MS) this.reported = false;
+    else if (!this.reported && !this.simulation.result) {
+      this.reported = true;
+      this.report('parado há 5 s');
+    }
+  }
+
+  private run(now: number): void {
     while (this.budgetMs >= FIXED_STEP_MS && this.lockstep.step()) {
       this.budgetMs -= FIXED_STEP_MS;
       this.ticksRun += 1;
@@ -171,8 +235,10 @@ export class Room {
   }
 
   private greet(): void {
-    const hello = this.hello ?? { type: 'hello' as const, side: this.options.side, race: null, map: this.options.map, ready: false, met: false };
-    this.options.channel.post({ ...hello, met: this.peer !== null, from: this.id });
+    const hello = this.hello
+      ?? { type: 'hello' as const, side: this.options.side, race: null, map: this.options.map, ready: false, saved: 0, met: false };
+    const saved = !this.peer && this.options.saved ? length(this.options.saved) : 0;
+    this.options.channel.post({ ...hello, saved, met: this.peer !== null, from: this.id });
   }
 
   private receive(message: RoomMessage): void {
@@ -185,7 +251,7 @@ export class Room {
       }
     } else if (message.type === 'hello') this.meet(message);
     else if (message.type === 'resume') this.resume(message);
-    else if (message.from !== this.peer) return;
+    else if (message.type === 'report' || message.from !== this.peer) return;
     else if (message.type === 'sync') this.lockstep.resendAfter(message.heard);
     else this.lockstep.receive(message);
   }
@@ -197,6 +263,12 @@ export class Room {
       } else this.welcomeBack(message);
       return;
     }
+    const mine = this.options.saved ? length(this.options.saved) : 0;
+    if (mine > 0 || message.saved > 0) {
+      // Only one history counts, the longer one: its owner leads and hands it to the other.
+      if (mine > message.saved || (mine === message.saved && this.options.side === 'blue')) this.takeUp(message);
+      return;
+    }
     if (!this.hello || !message.ready) return;
     if (message.side === this.options.side) this.failure = 'side-taken';
     else if (message.map !== this.options.map) this.failure = 'other-map';
@@ -206,6 +278,21 @@ export class Room {
       this.greet(); // in case the other side has not heard from this one yet
       this.options.onStart(message.race);
     }
+  }
+
+  /** Both pages are new and this one kept the match: restore it and hand it over. */
+  private takeUp(message: Hello & { from: string }): void {
+    const saved = this.options.saved!;
+    if (message.side === this.options.side || message.map !== this.options.map) {
+      this.failure = message.side === this.options.side ? 'side-taken' : 'other-map';
+      return;
+    }
+    const own = saved.races[this.options.side];
+    this.opponent = saved.races[this.options.side === 'blue' ? 'red' : 'blue'];
+    this.hello = { type: 'hello', side: this.options.side, race: own, map: this.options.map, ready: true, saved: 0, met: false };
+    this.lockstep.restoreOwn(saved.history);
+    this.options.onResume?.(own, this.opponent);
+    this.welcomeBack(message);
   }
 
   /** A new page on the other side of a running match: hand it everything that happened. */
@@ -230,7 +317,7 @@ export class Room {
     const own = message.races[this.options.side];
     this.opponent = message.races[this.options.side === 'blue' ? 'red' : 'blue'];
     this.peer = message.from;
-    this.hello = { type: 'hello', side: this.options.side, race: own, map: this.options.map, ready: true, met: false };
+    this.hello = { type: 'hello', side: this.options.side, race: own, map: this.options.map, ready: true, saved: 0, met: false };
     this.lockstep.restore(message.history);
     this.options.onResume?.(own, this.opponent);
   }

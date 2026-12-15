@@ -40,7 +40,12 @@ export function attachRooms(httpServer, log = () => {}) {
     const presence = (present) => JSON.stringify({ type: 'peer', present });
     tell(client, presence(Boolean(room[opposite])));
     tell(room[opposite], presence(true));
-    client.on('message', (data) => tell(room[opposite], data.toString()));
+    client.on('message', (data) => {
+      const text = data.toString();
+      // What a page reports about itself goes to the log, not to the other player.
+      if (text.startsWith('{"type":"report"')) log(`sala ${code} ${side}: ${text.slice(0, 1500)}`);
+      else tell(room[opposite], text);
+    });
     client.on('close', (status) => {
       // The code and the time tell a proxy cutting the line from a phone that went to sleep.
       log(`sala ${code} ${side}: saiu (código ${status}) após ${((Date.now() - since) / 60_000).toFixed(1)} min`);

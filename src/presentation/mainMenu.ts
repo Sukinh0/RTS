@@ -3,6 +3,7 @@ import { RACE_NAMES, RACES, type Race } from '../core/races/races';
 import { languagePicker } from './languagePicker';
 import { raceEmblem } from './raceEmblems';
 import { RACE_SHEETS } from './racePicker';
+import { loadMatch } from './savedMatch';
 import { newRoomCode, roomAddress, wantedRoom } from './versus';
 
 export type MenuPage = 'home' | 'friend' | 'races' | 'help' | 'credits';
@@ -97,6 +98,12 @@ export function openMainMenu(onPlay: () => void): () => void {
       emblems.setAttribute('aria-hidden', 'true');
       for (const race of RACES) emblems.append(raceEmblem(race));
       const actions = add(stage, 'nav', 'menu-actions');
+      const saved = loadMatch();
+      if (saved) {
+        button(actions, 'btn-menu-resume', tr('Retomar partida online', 'Resume online match'), 'menu-button menu-primary', () => {
+          window.location.assign(roomAddress(window.location.href, saved.code, saved.side));
+        });
+      }
       button(actions, 'btn-menu-play', tr('Jogar', 'Play'), 'menu-button menu-primary', () => {
         overlay.remove();
         onPlay();

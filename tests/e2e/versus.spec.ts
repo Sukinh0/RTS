@@ -99,3 +99,32 @@ test('a reloaded page returns to the match, and giving up ends it on both screen
   await expect(red.locator('#result-summary')).toHaveText('Você desistiu.');
   await expect(blue.locator('#result-summary')).toHaveText('O adversário desistiu.');
 });
+
+test('both players close the game and take the match up again from the menu', async ({ context }) => {
+  const open = async (url: string) => {
+    const page = await context.newPage();
+    // The menu only shows to a person.
+    await page.addInitScript(() => Object.defineProperty(navigator, 'webdriver', { get: () => false }));
+    await page.goto(url);
+    return page;
+  };
+  // Each side on its own context, so that each device keeps its own match.
+  const other = await context.browser()!.newContext();
+  const blue = await context.newPage();
+  const red = await other.newPage();
+  await blue.goto('/?sala=guardada&mapa=fixo&raca=raffitz');
+  await red.goto('http://127.0.0.1:4173/?sala=guardada&mapa=fixo&lado=vermelho&raca=tengui');
+  await expect.poll(() => ticks(blue), { timeout: 15_000 }).toBeGreaterThan(200);
+  const before = await ticks(blue);
+  await blue.close();
+  await red.close();
+
+  const blueAgain = await open('/?mapa=fixo');
+  await blueAgain.locator('#btn-menu-resume').click();
+  const redAgain = await other.newPage();
+  await redAgain.goto('http://127.0.0.1:4173/?sala=guardada&mapa=fixo&lado=vermelho');
+  await expect.poll(() => ticks(blueAgain), { timeout: 20_000 }).toBeGreaterThan(before);
+  await expect.poll(() => ticks(redAgain), { timeout: 20_000 }).toBeGreaterThan(before);
+  await expect(blueAgain.locator('#versus-status')).toBeHidden();
+  await other.close();
+});

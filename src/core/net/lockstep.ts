@@ -30,6 +30,8 @@ export interface LockstepOptions {
   /** The outcome of one of this side's own orders, once it has run. */
   onApplied?: (order: PlayerOrder, result: CommandResult | GroupResult[]) => void;
   onDesync?: (tick: number) => void;
+  /** An order the game could not carry out. It fails the same way on both sides. */
+  onError?: (error: unknown, order: PlayerOrder) => void;
 }
 
 export const INPUT_DELAY_TICKS = 4;
@@ -119,6 +121,11 @@ export class Lockstep {
     if (check) this.remoteHashes.set(check.tick, check.hash);
   }
 
+  /** The history of this side's own save, turned round to be restored by the same side. */
+  restoreOwn({ mine, theirs, check }: MatchHistory): void {
+    this.restore({ mine: theirs, theirs: mine, check });
+  }
+
   /** Runs one tick if it can; false while the other side's orders for it have not arrived. */
   step(): boolean {
     if (this.desynced || this.simulation.result) return false;
@@ -130,8 +137,13 @@ export class Lockstep {
     if (tick === 0) this.check(0);
     const mine = this.local.get(tick) ?? [];
     for (const order of this.side === 'blue' ? [...mine, ...theirs] : [...theirs, ...mine]) {
-      const result = applyOrder(this.simulation, order);
-      if (order.team === this.side && !replayed) this.options.onApplied?.(order, result);
+      try {
+        const result = applyOrder(this.simulation, order);
+        if (order.team === this.side && !replayed) this.options.onApplied?.(order, result);
+      } catch (error) {
+        // Left to fly, it would be tried again on every turn and stop the match for good.
+        this.options.onError?.(error, order);
+      }
     }
     this.simulation.gameSpeed = 1; // the clock belongs to both sides: no pause, no fast forward
     this.simulation.advance(FIXED_STEP_MS);
