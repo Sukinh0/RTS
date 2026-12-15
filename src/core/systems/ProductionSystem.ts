@@ -251,7 +251,9 @@ export class ProductionSystem {
       const active = queue[0];
       active.progressTicks += this.instantProduction ? active.totalTicks : 1;
       if (active.progressTicks >= active.totalTicks) {
-        const spawnCell = this.findSpawnCell(building);
+        // Village levies can fill the team to its cap after this unit was queued: wait instead of throwing.
+        const owned = this.entities.all().filter((e) => e.category === 'unit' && e.team === building.team).length;
+        const spawnCell = owned >= BALANCE.map.unitCapPerTeam ? null : this.findSpawnCell(building);
         if (spawnCell) {
           const unit = this.entities.spawnUnit(building.team as Team, active.unitKind, spawnCell[0], spawnCell[1]);
           queue.shift();
