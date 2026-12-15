@@ -170,9 +170,10 @@ export type PopulationBlock = 'civilian' | 'military' | 'total';
 /** Which limits stop production right now (what a produce order would be refused for). */
 export function populationBlocks(cap: TeamCapacity): PopulationBlock[] {
   const blocks: PopulationBlock[] = [];
-  if (cap.totalUnits + cap.totalQueued >= cap.maxTotalUnits) blocks.push('total');
+  // The slots the player can fix by building come first; the overall limit last.
   if (cap.civilianCapacity > 0 && cap.civilianUnits + cap.civilianQueued >= cap.civilianCapacity) blocks.push('civilian');
   if (cap.militaryCapacity > 0 && cap.militaryUnits + cap.militaryQueued >= cap.militaryCapacity) blocks.push('military');
+  if (cap.totalUnits + cap.totalQueued >= cap.maxTotalUnits) blocks.push('total');
   return blocks;
 }
 

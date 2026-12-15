@@ -32,7 +32,10 @@
         <button id="btn-idle-workers" type="button" class="idle-chip" hidden><span class="chip-icon" aria-hidden="true">⚒</span><span class="chip-label">Ocioso</span><b class="chip-count">0</b><kbd>.</kbd></button>
         <button id="btn-idle-barracks" type="button" class="idle-chip" hidden><span class="chip-icon" aria-hidden="true">⚔</span><span class="chip-label">Quartel parado</span><b class="chip-count">0</b><kbd>,</kbd></button>
       </div>
-      <button id="alert-banner" type="button" role="alert" hidden><span class="alert-icon" aria-hidden="true">⚠</span><span id="alert-text"></span><kbd>Espaço</kbd></button>
+      <div id="alert-stack">
+        <button id="alert-banner" type="button" role="alert" hidden><span class="alert-icon" aria-hidden="true">⚠</span><span id="alert-text"></span><kbd>Espaço</kbd></button>
+        <div id="capacity-notice" role="status" hidden></div>
+      </div>
       <section class="hud-section sandbox-panel" id="sandbox-section" aria-label="Ambiente de Testes / Sandbox" hidden>
         <div class="sandbox-header">
           <h2>🧪 Ambiente de Testes</h2>

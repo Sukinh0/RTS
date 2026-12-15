@@ -60,6 +60,8 @@ export class HudAlerts {
   private readonly chipWorkers = document.querySelector<HTMLButtonElement>('#btn-idle-workers');
   private readonly chipBarracks = document.querySelector<HTMLButtonElement>('#btn-idle-barracks');
   private readonly banner = document.querySelector<HTMLButtonElement>('#alert-banner');
+  private readonly capacityNotice = document.querySelector<HTMLElement>('#capacity-notice');
+  private noticeTimer: number | null = null;
 
   constructor(private readonly deps: HudAlertsDeps) {
     this.attacks = new AttackAlerts(deps.side);
@@ -117,10 +119,22 @@ export class HudAlerts {
     pill?.classList.toggle('is-full', blocks.length > 0);
     pill?.setAttribute('data-full-label', tr('cheia', 'full'));
     const fresh = this.population.update(blocks);
-    if (fresh.length > 0) {
-      const feedback = document.querySelector('#command-feedback');
-      if (feedback) feedback.textContent = POPULATION_TEXT[fresh[0]]();
-    }
+    if (fresh.length > 0) this.showCapacityNotice(POPULATION_TEXT[fresh[0]]());
+  }
+
+  /** Its own strip under the attack banner, so it never overwrites the dock's order feedback. */
+  private showCapacityNotice(text: string): void {
+    if (!this.capacityNotice) return;
+    this.capacityNotice.textContent = text;
+    this.capacityNotice.hidden = false;
+    if (this.noticeTimer !== null) window.clearTimeout(this.noticeTimer);
+    this.noticeTimer = window.setTimeout(() => this.hideCapacityNotice(), 5000);
+  }
+
+  private hideCapacityNotice(): void {
+    if (this.noticeTimer !== null) window.clearTimeout(this.noticeTimer);
+    this.noticeTimer = null;
+    if (this.capacityNotice) this.capacityNotice.hidden = true;
   }
 
   private showChip(chip: HTMLElement | null, count: number): void {
@@ -168,6 +182,7 @@ export class HudAlerts {
   }
 
   private reset(): void {
+    this.hideCapacityNotice();
     for (const chip of [this.chipWorkers, this.chipBarracks, this.banner]) if (chip) chip.hidden = true;
     document.querySelector('.population-pill')?.classList.remove('is-full');
   }

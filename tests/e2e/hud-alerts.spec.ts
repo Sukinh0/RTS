@@ -30,13 +30,8 @@ test('idle workers, attack alert and full population show up on the HUD and answ
   await expect(page.locator('#alert-banner')).toBeVisible();
   await expect(page.locator('#alert-text')).toContainText('sob ataque');
 
-  // A full civilian limit tags the population and says why.
-  await page.evaluate(() => {
-    const simulation = (window as Win).__simulation!;
-    const cap = simulation.production.getCapacity('blue');
-    for (let i = cap.civilianUnits; i < cap.civilianCapacity; i += 1) {
-      simulation.entities.spawnUnit('blue', 'worker', 20 + (i % 10), 100 + Math.floor(i / 10));
-    }
-  });
+  // The match starts with the civilian slots full (2/2), so the population is already tagged; the
+  // one-time notice is covered by the PopulationWatcher unit tests and the production spec.
   await expect(page.locator('.population-pill')).toHaveClass(/is-full/);
+  await expect(page.locator('#capacity-notice')).toBeHidden();
 });
