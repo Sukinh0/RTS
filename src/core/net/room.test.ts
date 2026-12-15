@@ -266,3 +266,54 @@ describe('losing and finding the other side', () => {
     expect(players[0].simulation.result).toMatchObject({ winner: 'blue', reason: 'abandon' });
   });
 });
+
+describe('taking a match up again after both closed the game', () => {
+  const fresh = (net: ReturnType<typeof server>, side: Team, saved?: ReturnType<Room['snapshot']>) => {
+    const simulation = new Simulation(7);
+    const room = new Room(simulation, {
+      channel: net.connect(side).channel, side, map: 'seed-7', id: `${side}-new`, saved: saved ?? undefined,
+      onStart: () => {},
+      onResume: (own, theirs) => {
+        simulation.setRace(side, own);
+        simulation.setRace(side === 'blue' ? 'red' : 'blue', theirs);
+        simulation.platoons.enabled = true;
+      },
+    });
+    return { side, simulation, room, refused: [] as string[] };
+  };
+
+  it('restores it from the longer save, or from the only one', () => {
+    for (const keepers of [['blue', 'red'], ['red'], ['blue']] as const) {
+      const { net, lines, players, run, settle, now } = match();
+      run(200);
+      const early = players[0].room.snapshot()!; // blue saved earlier than red
+      run(200);
+      const late = players[1].room.snapshot()!;
+      const before = players[1].simulation.clock.ticks;
+      lines.blue.drop();
+      lines.red.drop();
+      run(5);
+      const saves = { blue: early, red: late };
+      for (const [index, side] of (['blue', 'red'] as const).entries()) {
+        players[index] = fresh(net, side, (keepers as readonly string[]).includes(side) ? saves[side] : undefined);
+      }
+      run(500);
+      settle();
+      expect(players.map((p) => p.room.status(now()))).toEqual(['playing', 'playing']);
+      expect(stateHash(players[0].simulation)).toBe(stateHash(players[1].simulation));
+      expect(players[0].simulation.clock.ticks).toBeGreaterThan((keepers as readonly string[]).includes('red') ? before : 150);
+      expect(players[0].simulation.races).toEqual({ blue: 'raffitz', red: 'tengui' });
+    }
+  });
+
+  it('skips an order the game cannot carry out instead of stopping for good', () => {
+    const { players, run, now } = match();
+    run(50);
+    players[0].room.queue({ type: 'group-move', team: 'blue', unitIds: null as never, destination: [1, 1] });
+    run(100);
+    const ticks = players[0].simulation.clock.ticks;
+    run(50);
+    expect(players[0].simulation.clock.ticks).toBeGreaterThan(ticks);
+    expect(players.map((p) => p.room.status(now()))).toEqual(['playing', 'playing']);
+  });
+});

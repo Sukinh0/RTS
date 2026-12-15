@@ -9,6 +9,7 @@ import { otherSide, SIDE_NAMES, wantedSide } from './playerSide';
 import { applyOrder, type FirstAcceptedOrder, type GroupOrder, type GroupResult, type PlayerOrder } from '../core/commands/PlayerOrder';
 import { Room } from '../core/net/room';
 import { ROOM_TEXT, roomAddress, roomSeed, serverChannel, steadyTimer, wantedRoom } from './versus';
+import { forgetMatch, loadMatch, storeMatch } from './savedMatch';
 import { resolvePlayerDestination, type PlayerDestination } from '../core/commands/landNear';
 import { canBuildKind, pickBuilder } from '../core/commands/pickBuilder';
 import { canJoinPlatoon, PLATOON } from '../core/systems/PlatoonSystem';
@@ -379,6 +380,8 @@ export class MapScene extends Phaser.Scene {
   private resultShown = false;
   /** Takes the race a running room match already had, closing the race choice. */
   private rejoinAs: (race: Race | null) => void = () => {};
+  /** True when this device kept a match of this room. */
+  private savedRoom = false;
   private nextHudRefreshAt = 0;
   private lastVisibleCount = -1;
   private lastExploredCount = -1;
@@ -496,6 +499,8 @@ export class MapScene extends Phaser.Scene {
       return;
     }
     this.simulation.gameSpeed = 0;
+    // A match taken up again already has its races.
+    if (this.room && this.savedRoom) return;
     const askRace = () => { close = openRacePicker(pick, showMenu); };
     const showMenu = () => {
       close = openMainMenu(askRace);
@@ -507,11 +512,17 @@ export class MapScene extends Phaser.Scene {
 
   /** Joins the room: from here on the match only advances together with the other player's. */
   private openRoom(code: string): void {
+    const map = `${__RTS_BUILD__}:${this.simulation.seed}:${mapLayout.mode}:${mapLayout.water ?? ''}`;
+    const kept = loadMatch();
+    // A match of another version of the game could not be played again the same way.
+    const saved = kept && kept.code === code && kept.side === this.side && kept.map === map ? kept : undefined;
+    this.savedRoom = Boolean(saved);
     const room = new Room(this.simulation, {
+      saved,
       channel: serverChannel(document.baseURI, code, this.side),
       delay: ONLINE_DELAY_TICKS,
       side: this.side,
-      map: `${__RTS_BUILD__}:${this.simulation.seed}:${mapLayout.mode}:${mapLayout.water ?? ''}`,
+      map,
       onStart: (race) => {
         this.simulation.setRace(this.foe, race);
         registerRaceVariants(this, race);
@@ -582,6 +593,19 @@ export class MapScene extends Phaser.Scene {
     const pause = document.querySelector('#btn-pause');
     surrender.className = pause?.className ?? '';
     pause?.after(surrender);
+    const keep = () => {
+      const snapshot = room.snapshot();
+      if (snapshot) storeMatch({ ...snapshot, code, side: this.side, map, savedAt: Date.now() });
+      else if (this.simulation.result) forgetMatch(code);
+    };
+    // A phone may close the game without warning: keep it often, and again on the way out.
+    const keeping = window.setInterval(keep, 3000);
+    const onVisibility = () => {
+      keep();
+      room.report(document.hidden ? 'tela em segundo plano' : 'tela de volta');
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', keep);
     const stop = steadyTimer(() => {
       const now = performance.now();
       room.pump(now);
@@ -599,6 +623,9 @@ export class MapScene extends Phaser.Scene {
     document.querySelector('#btn-toggle-sandbox')?.setAttribute('hidden', '');
     this.events.once('shutdown', () => {
       stop();
+      window.clearInterval(keeping);
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', keep);
       room.close();
       badge.remove();
       surrender.remove();

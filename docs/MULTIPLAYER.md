@@ -16,8 +16,8 @@ Desenho: **lockstep**. As duas máquinas rodam a mesma simulação e trocam só 
    "Jogar com um amigo". No online a ordem roda 6 passos (~200 ms) à frente. O GitHub Pages não tem salas.
 5. **Queda, volta e desistência (feita)** — o cliente reconecta sozinho e os dois lados reenviam os turnos
    perdidos; uma página recarregada recebe o histórico de ordens e refaz a partida. "Desistir" é uma ordem como
-   as outras. Depois de 60 s sem o adversário, quem ficou pode encerrar com vitória. Se as duas páginas forem
-   recarregadas, a partida se perde.
+   as outras. Depois de 60 s sem o adversário, quem ficou pode encerrar com vitória. Cada aparelho guarda a última partida (12 h): se os dois fecharem o jogo, o menu mostra
+   "Retomar partida online". Travamentos, erros e tela em segundo plano aparecem no log do servidor.
 
 ## Pendências conhecidas
 
