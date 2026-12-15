@@ -42,6 +42,8 @@ export class PlatoonSystem {
   /** Sides that use platoons. The game gives them to the player only; the computer joins later. */
   teams = new Set<Team>(['blue', 'red']);
   private explicitTeams = false;
+  /** Sides whose small platoons at the base are merged on their own (the computer's; the player keeps what he formed). */
+  private readonly mergeTeams = new Set<Team>();
   private nextId = 1;
   private readonly platoons = new Map<number, Platoon>();
   private readonly platoonByUnit = new Map<string, number>();
@@ -72,6 +74,11 @@ export class PlatoonSystem {
       this.explicitTeams = true;
     }
     this.teams.add(team);
+  }
+
+  /** Makes the team's platoons that sit below six at the base gather into one, so they can leave together. */
+  mergeSmallFor(team: Team): void {
+    this.mergeTeams.add(team);
   }
 
   private on(team: Team): boolean {
@@ -135,6 +142,28 @@ export class PlatoonSystem {
         if (platoon.memberIds.length < PLATOON.max) this.receiving.set(platoon.team, platoon.id);
       }
     }
+    for (const team of this.mergeTeams) if (this.on(team)) this.mergeSmall(team);
+  }
+
+  /**
+   * Platoons below six that are all inside the base area fold into the biggest of them, up to twelve.
+   * Without this, units made while another platoon was out or retreating end up in groups of one to
+   * four that the lock never lets out: the army grows and never leaves.
+   */
+  private mergeSmall(team: Team): void {
+    const small = this.all(team)
+      .filter((p) => p.memberIds.length < PLATOON.minToLeave && !this.retreating.has(p.id) && this.isAtBase(p))
+      .sort((a, b) => b.memberIds.length - a.memberIds.length);
+    if (small.length < 2) return;
+    const target = small[0];
+    for (const other of small.slice(1)) {
+      for (const id of [...other.memberIds]) {
+        if (target.memberIds.length >= PLATOON.max) return;
+        this.remove(other, id);
+        this.add(target, id);
+      }
+    }
+    this.receiving.set(team, target.id);
   }
 
   /** Whether a cell lies inside the team's base area, the ground that is free to move on in any number. */

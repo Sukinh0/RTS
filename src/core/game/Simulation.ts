@@ -273,7 +273,10 @@ export class Simulation extends SeededMatch {
     { tuning, intervalTicks, startDelayTicks, platoons, floors }:
     { tuning?: Readonly<FabioTuning>; intervalTicks?: number; startDelayTicks?: number; platoons?: boolean; floors?: CompositionFloors } = {},
   ): FabioController {
-    if (platoons) this.platoons.useFor(team);
+    if (platoons) {
+      this.platoons.useFor(team);
+      this.platoons.mergeSmallFor(team);
+    }
     const controller = new FabioController(this, team, tuning, intervalTicks, startDelayTicks, floors);
     this.aiControllers.set(team, controller);
     if (this.diagnostics.enabled) this.diagnostics.watch(controller, 'update', 'ai');

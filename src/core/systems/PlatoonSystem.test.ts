@@ -281,3 +281,44 @@ describe('retreating', () => {
       .toEqual({ accepted: false, reason: 'wrong-owner' });
   });
 });
+
+describe('merging small platoons for the computer', () => {
+  function fragmented() {
+    const g = game();
+    const a = [g.make(), g.make()];
+    // Each of these opens a platoon of its own, as happens when the receiving platoon was out or retreating.
+    const b = g.make();
+    g.platoons.form({ type: 'form-platoon', team: 'blue', unitIds: [b.id] });
+    const c = [g.make(), g.make(), g.make()];
+    g.platoons.form({ type: 'form-platoon', team: 'blue', unitIds: c.map((u) => u.id) });
+    return { ...g, a, b, c };
+  }
+
+  it('keeps platoons as they are when merging is not asked for (the player)', () => {
+    const { platoons, simulation } = fragmented();
+    simulation.advance(100);
+    expect(platoons.all('blue').length).toBeGreaterThan(1);
+  });
+
+  it('folds the small platoons at the base into one that can leave', () => {
+    const { platoons, simulation, a, b, c } = fragmented();
+    platoons.mergeSmallFor('blue');
+    simulation.advance(100);
+    const all = platoons.all('blue');
+    expect(all).toHaveLength(1);
+    expect(all[0].memberIds.length).toBe(a.length + 1 + c.length);
+    expect(all[0].memberIds.length).toBeGreaterThanOrEqual(PLATOON.minToLeave);
+    expect(platoons.platoonOf(b.id)).toBe(all[0]);
+  });
+
+  it('never grows a platoon past the maximum', () => {
+    const { platoons, simulation } = game();
+    for (let i = 0; i < 4; i += 1) {
+      const ids = [simulation.entities.spawnUnit('blue', 'soldier', 40 + i, 60), simulation.entities.spawnUnit('blue', 'soldier', 40 + i, 61)].map((u) => u.id);
+      platoons.form({ type: 'form-platoon', team: 'blue', unitIds: ids });
+    }
+    platoons.mergeSmallFor('blue');
+    simulation.advance(100);
+    for (const platoon of platoons.all('blue')) expect(platoon.memberIds.length).toBeLessThanOrEqual(PLATOON.max);
+  });
+});
