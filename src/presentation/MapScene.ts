@@ -1975,8 +1975,17 @@ export class MapScene extends Phaser.Scene {
     for (const event of combatEvents) {
       this.hudAlerts?.onHit(event);
       const target = this.simulation.entities.get(event.targetId);
+      const attackerX = (event.attackerX + 0.5) * CELL_SIZE;
+      const attackerY = (event.attackerY + 0.5) * CELL_SIZE;
+      const targetX = (event.targetX + 0.5) * CELL_SIZE;
+      const targetY = (event.targetY + 0.5) * CELL_SIZE;
+      // A fight is heard only where it can be seen: a sound from the fog would tell where the other player is.
+      const heard = this.isWorldPointVisible(this.asTeam(event.attackerTeam), attackerX, attackerY)
+        || this.isWorldPointVisible(this.asTeam(event.targetTeam), targetX, targetY);
       if (event.targetId === `${this.side}-base`) {
-        this.soundSystem.play('baseUnderAttack');
+        this.soundSystem.play('baseUnderAttack'); // the player's own base: always known
+      } else if (!heard) {
+        // silence
       } else if (target?.category === 'building') {
         this.soundSystem.play('buildingAttack');
       } else if (event.attackerKind === 'archer') {
@@ -1984,11 +1993,6 @@ export class MapScene extends Phaser.Scene {
       } else {
         this.soundSystem.play('meleeAttack');
       }
-
-      const attackerX = (event.attackerX + 0.5) * CELL_SIZE;
-      const attackerY = (event.attackerY + 0.5) * CELL_SIZE;
-      const targetX = (event.targetX + 0.5) * CELL_SIZE;
-      const targetY = (event.targetY + 0.5) * CELL_SIZE;
       if (!this.isWorldPointVisible(this.asTeam(event.attackerTeam), attackerX, attackerY)
         || !this.isWorldPointVisible(this.asTeam(event.targetTeam), targetX, targetY)) continue;
 
@@ -2062,8 +2066,10 @@ export class MapScene extends Phaser.Scene {
     }
     for (const unitId of this.displayPositions.keys()) {
       if (!this.simulation.entities.get(unitId)) {
+        const last = this.displayPositions.get(unitId);
         this.displayPositions.delete(unitId);
-        this.soundSystem.play('unitDeath');
+        // Only a death in sight is heard.
+        if (last && this.visualFog.isRevealed(Math.round(last.x), Math.round(last.y))) this.soundSystem.play('unitDeath');
       }
     }
     for (const unitId of this.motionTracks.keys()) {
