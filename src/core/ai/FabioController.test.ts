@@ -149,6 +149,28 @@ describe('Fabio opponent', () => {
     expect(build(5000)).toBeLessThanOrEqual(3);
   });
 
+  it('builds the stable soon when a knight floor is set', () => {
+    const stableAt = (floors: { knight?: number }) => {
+      const simulation = new Simulation(100);
+      simulation.enableFabio('blue', { floors });
+      // Rich, so the only thing that decides when the stable comes is the rule, not the bank.
+      simulation.teams.blue.coins += 3000;
+      simulation.teams.blue.wood += 2000;
+      let at = -1;
+      for (let second = 0; second < 900 && at < 0 && !simulation.result; second += 1) {
+        simulation.advance(1000);
+        simulation.movement.drainEvents();
+        simulation.movement.drainFailures();
+        simulation.map.drainDirtyCells();
+        simulation.combat.drainEvents();
+        if (simulation.entities.all().some((e) => e.team === 'blue' && e.kind === 'stable')) at = second;
+      }
+      return at;
+    };
+    expect(stableAt({ knight: 2 })).toBeGreaterThan(0);
+    expect(stableAt({ knight: 2 })).toBeLessThan(400);
+  });
+
   it('trains knights only when tuned to, after it has a shieldbearer', () => {
     const count = (tuning: typeof FABIO_ORIGINAL) => {
       const simulation = new Simulation(100);

@@ -11,6 +11,8 @@ import { recordMatches, type MapStats, type TelemetrySink } from './telemetry';
 
 const SIDES = ['blue', 'red'] as const;
 const WEAK_SIDE_WEIGHT = 0.3;
+/** The smallest spread a gene keeps: below it the population stops exploring (the ia-05 run sat 18 generations without a promotion). */
+const MIN_SPREAD = 0.15;
 export { BENCHMARK_SEED };
 
 export interface FabioConfig {
@@ -160,7 +162,7 @@ export async function runFabioGeneration(
     + 0.7 * elites.reduce((sum, elite, i) => sum + elite.vector[gene] * weights[i], 0) / total);
   state.spread = state.spread.map((old, gene) => {
     const variance = elites.reduce((sum, elite, i) => sum + weights[i] * (elite.vector[gene] - state.mean[gene]) ** 2, 0) / total;
-    return Math.max(0.08, old * 0.4 + Math.sqrt(variance) * 0.6);
+    return Math.max(MIN_SPREAD, old * 0.4 + Math.sqrt(variance) * 0.6);
   });
 
   // New seeds decide the promotion. Beating the champion is not enough: it must
