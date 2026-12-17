@@ -6,57 +6,103 @@ import { tr } from '../i18n';
  * nothing here touches the match.
  */
 
-export interface TutorialSlide {
+/** One picture in a card: a game icon, a key, a mouse or a tap, with a word or two beneath. */
+export interface TutorialTile {
   /** Name of the `--art-*` icon published by hudArt.ts, with a glyph for when there is no pack. */
+  art?: string;
+  glyph?: string;
+  /** How many copies of the icon to draw side by side (a platoon). */
+  count?: number;
+  key?: string;
+  mouse?: 'left' | 'right' | 'wheel';
+  /** A finger on the screen, for phones. */
+  tap?: string;
+  label: string;
+}
+
+export type TutorialItem = TutorialTile | 'arrow' | 'versus';
+
+export interface TutorialSlide {
   icon: string;
   glyph: string;
   title: string;
-  text: string;
+  /** Rows of pictures; the words are kept to a short caption. */
+  rows: TutorialItem[][];
+  caption: string;
 }
 
 const touch = () => window.matchMedia?.('(pointer: coarse)').matches ?? false;
 
-/** Built on demand so the texts follow the device: keys on a computer, taps on a phone. */
+/** Built on demand so the pictures follow the device: keys and mouse on a computer, taps on a phone. */
 export function tutorialSlides(coarsePointer = touch()): TutorialSlide[] {
+  const point: TutorialTile = coarsePointer
+    ? { tap: '☝', label: tr('Toque', 'Tap') }
+    : { mouse: 'right', label: tr('Botão direito', 'Right-click') };
+  const pick: TutorialTile = coarsePointer
+    ? { tap: '☝', label: tr('Toque', 'Tap') }
+    : { mouse: 'left', label: tr('Clique', 'Click') };
+  const withKey = (tile: TutorialTile, key: string): TutorialTile => (coarsePointer ? tile : { ...tile, key });
   return [
     {
-      icon: 'red-base', glyph: '♜',
-      title: tr('O objetivo', 'The goal'),
-      text: tr('Destrua a base inimiga e proteja a sua. Quem derrubar a base do outro vence a partida.',
-        'Destroy the enemy base and protect yours. Whoever brings down the other base wins the match.'),
+      icon: 'red-base', glyph: '♜', title: tr('O objetivo', 'The goal'),
+      rows: [[
+        { art: 'blue-base', glyph: '♜', label: tr('Proteja a sua', 'Protect yours') },
+        'versus',
+        { art: 'red-base', glyph: '♜', label: tr('Destrua a inimiga', 'Destroy theirs') },
+      ]],
+      caption: tr('Quem derrubar a base do outro vence.', 'Whoever brings down the other base wins.'),
     },
     {
-      icon: 'gold', glyph: '✦',
-      title: tr('Coletar e construir', 'Gather and build'),
-      text: coarsePointer
-        ? tr('Toque num operário e depois no ouro, na madeira ou na pedra para coletar. Toque na sua vila para construir: casas dão vagas de operários e quartéis, vagas de tropas.',
-          'Tap a worker, then gold, wood or stone to gather. Tap your village to build: houses give worker slots and barracks give troop slots.')
-        : tr('Selecione um operário e clique com o botão direito no ouro, na madeira ou na pedra. Clique na sua vila para construir: casas dão vagas de operários e quartéis, vagas de tropas.',
-          'Select a worker and right-click gold, wood or stone. Click your village to build: houses give worker slots and barracks give troop slots.'),
+      icon: 'gold', glyph: '✦', title: tr('Coletar e construir', 'Gather and build'),
+      rows: [
+        [{ art: 'blue-worker', glyph: '☺', label: tr('Operário', 'Worker') }, 'arrow', point, 'arrow',
+          { art: 'gold', glyph: '✦', label: tr('Ouro', 'Gold') }, { art: 'wood', glyph: '▰', label: tr('Madeira', 'Wood') },
+          { art: 'stone', glyph: '◆', label: tr('Pedra', 'Stone') }],
+        [{ art: 'blue-base', glyph: '♜', label: tr('Sua vila', 'Your village') }, 'arrow', pick, 'arrow',
+          { art: 'blue-house', glyph: '⌂', label: tr('Casa: operários', 'House: workers') },
+          { art: 'blue-barracks', glyph: '⚔', label: tr('Quartel: tropas', 'Barracks: troops') },
+          { art: 'blue-tower', glyph: '♜', label: tr('Torre', 'Tower') }],
+      ],
+      caption: tr('Colete para ter recursos e construa para crescer.', 'Gather for resources and build to grow.'),
     },
     {
-      icon: 'blue-soldier', glyph: '⚔',
-      title: tr('Treinar tropas', 'Train troops'),
-      text: tr('Selecione o quartel e escolha a tropa. As tropas se organizam em pelotões de até 12, e um pelotão só sai da base com pelo menos 6.',
-        'Select the barracks and pick a troop. Troops form platoons of up to 12, and a platoon only leaves the base with at least 6.'),
+      icon: 'blue-soldier', glyph: '⚔', title: tr('Treinar tropas', 'Train troops'),
+      rows: [
+        [{ art: 'blue-barracks', glyph: '⚔', label: tr('Quartel', 'Barracks') }, 'arrow',
+          { art: 'blue-soldier', glyph: '⚔', label: tr('Soldado', 'Soldier') },
+          { art: 'blue-archer', glyph: '➶', label: tr('Arqueiro', 'Archer') },
+          { art: 'blue-shieldbearer', glyph: '⛨', label: tr('Escudeiro', 'Shieldbearer') }],
+        [{ art: 'blue-soldier', glyph: '⚔', count: 3, label: tr('Pelotão de 6 a 12', 'Platoon of 6 to 12') }, 'arrow',
+          { art: 'rally', glyph: '⚑', label: tr('Sai da base com 6 ou mais', 'Leaves base with 6 or more') }],
+      ],
+      caption: tr('Tropas novas se juntam em pelotões sozinhas.', 'New troops join platoons by themselves.'),
     },
     {
-      icon: 'shield', glyph: '☝',
-      title: tr('Dar ordens', 'Give orders'),
-      text: coarsePointer
-        ? tr('Toque nas tropas e depois no destino para mover, atacar ou coletar. Arraste para andar pelo mapa, use a pinça para zoom e toque no minimapa para ampliá-lo.',
-          'Tap your troops, then the destination to move, attack or gather. Drag to pan, pinch to zoom and tap the minimap to enlarge it.')
-        : tr('Clique ou arraste para selecionar e use o botão direito para mover, atacar ou coletar. A ativa o ataque em movimento; WASD anda pelo mapa e a roda do mouse dá zoom.',
-          'Click or drag to select and right-click to move, attack or gather. A turns on attack move; WASD pans the map and the mouse wheel zooms.'),
+      icon: 'shield', glyph: '☝', title: tr('Dar ordens', 'Give orders'),
+      rows: coarsePointer
+        ? [
+          [{ art: 'blue-soldier', glyph: '⚔', label: tr('Tropas', 'Troops') }, 'arrow', { tap: '☝', label: tr('Toque na tropa', 'Tap a troop') }, 'arrow',
+            { tap: '☝', label: tr('Toque no destino', 'Tap the destination') }],
+          [{ tap: '✥', label: tr('Arraste: câmera', 'Drag: camera') }, { tap: '⤢', label: tr('Pinça: zoom', 'Pinch: zoom') },
+            { art: 'blue-base', glyph: '▣', label: tr('Toque no minimapa', 'Tap the minimap') }],
+        ]
+        : [
+          [{ mouse: 'left', label: tr('Selecionar', 'Select') }, { mouse: 'right', label: tr('Mover / atacar', 'Move / attack') },
+            { key: 'A', label: tr('Ataque em movimento', 'Attack move') }],
+          [{ key: 'WASD', label: tr('Câmera', 'Camera') }, { mouse: 'wheel', label: tr('Zoom', 'Zoom') }, { key: 'Esc', label: tr('Cancelar / pausa', 'Cancel / pause') }],
+        ],
+      caption: tr('Selecione as tropas e mande-as para onde quiser.', 'Select your troops and send them where you want.'),
     },
     {
-      icon: 'info', glyph: '!',
-      title: tr('Fique de olho', 'Keep watch'),
-      text: coarsePointer
-        ? tr('Botões no topo avisam de operários ociosos e de quartel parado, e uma faixa vermelha avisa de ataques. O botão ? abre o guia completo.',
-          'Buttons at the top warn of idle workers and an idle barracks, and a red banner warns of attacks. The ? button opens the full guide.')
-        : tr('Os botões no topo avisam de operários ociosos (.) e de quartel parado (,). A faixa vermelha avisa de ataques, e Espaço leva até lá. O botão ? abre o guia completo.',
-          'The buttons at the top warn of idle workers (.) and an idle barracks (,). The red banner warns of attacks, and Space takes you there. The ? button opens the full guide.'),
+      icon: 'info', glyph: '!', title: tr('Fique de olho', 'Keep watch'),
+      rows: [[
+        withKey({ art: 'hammer', glyph: '⚒', label: tr('Operário ocioso', 'Idle worker') }, '.'),
+        withKey({ art: 'blue-barracks', glyph: '⚔', label: tr('Quartel parado', 'Idle barracks') }, ','),
+        withKey({ art: 'sword', glyph: '⚠', label: tr('Sob ataque', 'Under attack') }, tr('Espaço', 'Space')),
+        withKey({ art: 'info', glyph: '?', label: tr('Guia completo', 'Full guide') }, '?'),
+      ]],
+      caption: coarsePointer ? tr('Os botões no topo avisam o que precisa de você.', 'The buttons at the top warn you what needs attention.')
+        : tr('Os avisos no topo dizem o que precisa de você.', 'The warnings at the top tell you what needs attention.'),
     },
   ];
 }
@@ -81,6 +127,48 @@ export function shouldOfferTutorial(search: string, automated: boolean, skipped:
   if (flag === '1') return true;
   if (flag === '0') return false;
   return !automated && !skipped;
+}
+
+const INVITE_PICTURES: TutorialItem[] = [
+  { art: 'blue-worker', glyph: '☺', label: '' }, { art: 'blue-soldier', glyph: '⚔', label: '' }, { art: 'blue-archer', glyph: '➶', label: '' },
+  'versus', { art: 'red-soldier', glyph: '⚔', label: '' }, { art: 'red-base', glyph: '♜', label: '' },
+];
+
+function span(className: string, text = ''): HTMLSpanElement {
+  const element = document.createElement('span');
+  element.className = className;
+  element.textContent = text;
+  return element;
+}
+
+/** One picture of a card. Everything here is decoration for the eye; the label says it in words. */
+export function itemElement(item: TutorialItem): HTMLElement {
+  if (item === 'arrow') return span('tutorial-arrow', '➜');
+  if (item === 'versus') return span('tutorial-versus', '⚔');
+  const tile = span('tutorial-tile');
+  const picture = span('tutorial-picture');
+  picture.setAttribute('aria-hidden', 'true');
+  if (item.art) {
+    for (let copy = 0; copy < (item.count ?? 1); copy += 1) {
+      const icon = span('tutorial-art');
+      icon.dataset.glyph = item.glyph ?? '';
+      icon.style.setProperty('--art', `var(--art-${item.art})`);
+      picture.append(icon);
+    }
+    if (item.count && item.count > 1) picture.classList.add('is-group');
+  } else if (item.mouse) {
+    const mouse = span('tutorial-mouse');
+    mouse.dataset.button = item.mouse;
+    picture.append(mouse);
+  } else if (item.tap) {
+    picture.append(span('tutorial-tap', item.tap));
+  } else if (item.key) {
+    picture.append(span('tutorial-key', item.key));
+  }
+  if (item.key && (item.art || item.mouse || item.tap)) picture.append(span('tutorial-key tutorial-key-small', item.key));
+  tile.append(picture);
+  if (item.label) tile.append(span('tutorial-label', item.label));
+  return tile;
 }
 
 /** Covers the match with the invitation, then the cards; `onDone` runs when the player moves on. */
@@ -118,7 +206,9 @@ export function openTutorial(onDone: () => void, onBack?: () => void): () => voi
   const invite = () => {
     card.replaceChildren();
     add(card, 'h1', 'tutorial-title', tr('Você deseja um breve tutorial?', 'Would you like a quick tutorial?'));
-    add(card, 'p', 'tutorial-text', tr('Leva menos de um minuto e explica o objetivo e o básico para começar.', 'It takes under a minute and covers the goal and the basics to get started.'));
+    const strip = add(card, 'div', 'tutorial-row tutorial-strip');
+    for (const item of INVITE_PICTURES) strip.append(itemElement(item));
+    add(card, 'p', 'tutorial-caption', tr('Menos de um minuto, só com imagens e o básico.', 'Under a minute, mostly pictures and the basics.'));
     const actions = add(card, 'div', 'tutorial-actions');
     const yes = button(actions, 'btn-tutorial-yes', tr('Sim, mostrar', 'Yes, show me'), 'tutorial-button tutorial-primary', () => {
       if (dontShow) rememberSkip();
@@ -156,7 +246,12 @@ export function openTutorial(onDone: () => void, onBack?: () => void): () => voi
     icon.style.setProperty('--art', `var(--art-${current.icon})`);
     const heading = add(head, 'h1', 'tutorial-title', current.title);
     heading.id = 'tutorial-step-title';
-    add(card, 'p', 'tutorial-text', current.text);
+    const scene = add(card, 'div', 'tutorial-scene');
+    for (const row of current.rows) {
+      const line = add(scene, 'div', 'tutorial-row');
+      for (const item of row) line.append(itemElement(item));
+    }
+    add(card, 'p', 'tutorial-caption', current.caption);
     const dots = add(card, 'div', 'tutorial-dots', '');
     dots.setAttribute('aria-label', tr(`Passo ${index + 1} de ${slides.length}`, `Step ${index + 1} of ${slides.length}`));
     slides.forEach((_, position) => add(dots, 'span', position === index ? 'tutorial-dot is-current' : 'tutorial-dot'));

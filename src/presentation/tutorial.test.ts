@@ -21,21 +21,29 @@ describe('when the tutorial is offered', () => {
 });
 
 describe('the cards', () => {
-  it('are short and each has a title and a text', () => {
+  const labels = (coarse: boolean) => tutorialSlides(coarse).flatMap((slide) => slide.rows.flat())
+    .filter((item): item is Exclude<typeof item, string> => typeof item !== 'string');
+
+  it('are few, and each has pictures and only a short caption', () => {
     const slides = tutorialSlides(false);
     expect(slides.length).toBeLessThanOrEqual(6);
     for (const slide of slides) {
       expect(slide.title.length).toBeGreaterThan(0);
-      expect(slide.text.length).toBeGreaterThan(20);
+      expect(slide.rows.flat().length).toBeGreaterThanOrEqual(2);
+      expect(slide.caption.length).toBeLessThanOrEqual(70);
+      for (const item of slide.rows.flat()) {
+        if (typeof item === 'string') continue;
+        expect(item.label.length).toBeLessThanOrEqual(30);
+        expect(Boolean(item.art || item.key || item.mouse || item.tap)).toBe(true);
+      }
     }
   });
 
-  it('talk about taps on a phone and keys on a computer', () => {
-    const phone = tutorialSlides(true).map((slide) => slide.text).join(' ');
-    const computer = tutorialSlides(false).map((slide) => slide.text).join(' ');
-    expect(phone).toContain('Toque');
-    expect(phone).not.toContain('botão direito');
-    expect(computer).toContain('botão direito');
-    expect(computer).toContain('WASD');
+  it('show taps on a phone and keys and the mouse on a computer', () => {
+    expect(labels(true).some((item) => item.tap)).toBe(true);
+    expect(labels(true).some((item) => item.mouse || item.key)).toBe(false);
+    expect(labels(false).some((item) => item.mouse)).toBe(true);
+    expect(labels(false).some((item) => item.key === 'WASD')).toBe(true);
+    expect(labels(false).some((item) => item.tap)).toBe(false);
   });
 });
