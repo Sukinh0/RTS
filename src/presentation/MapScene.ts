@@ -31,6 +31,7 @@ import { openMainMenu } from './mainMenu';
 import { openRacePicker, shouldAskRace, wantedRace } from './racePicker';
 import { openTutorial, rememberSkip, shouldOfferTutorial, tutorialSkipped } from './tutorial';
 import { mountCoach, type Coach } from './coach';
+import { PRACTICE_ALLIES, PRACTICE_AREA, PRACTICE_FOES } from '../map/practiceMap';
 import { buildingCost, buildingSight, raceOf, RACE_CONFIG, RACE_NAMES, unitCost, unitMaxHp, uniqueUnitOf, type Race } from '../core/races/races';
 import type { UpgradeKind } from '../core/races/VillageUpgradeSystem';
 import { villageTexture } from './villageArt';
@@ -266,6 +267,8 @@ function chooseMapLayout(search: string): number {
   const asked = new URLSearchParams(search).get('mapa');
   const fallback = import.meta.env.VITE_MAP_LAYOUT === 'fixo' ? 'fixo' : 'sorteado';
   mapLayout.mode = (asked ?? fallback) === 'fixo' ? 'fixed' : 'random';
+  // The guided practice has a small map of its own.
+  if (new URLSearchParams(search).has('treino')) mapLayout.mode = 'practice';
   // ?agua=3C opens one water version for playtests; without it the seed draws one.
   mapLayout.water = new URLSearchParams(search).get('agua') ?? undefined;
   const room = wantedRoom(search);
@@ -274,6 +277,16 @@ function chooseMapLayout(search: string): number {
 
 /** Minimum time between per-frame HUD refreshes (selection panel, resources, population). */
 const HUD_REFRESH_INTERVAL_MS = 150;
+
+/** In the practice, a few seconds of gathering is lesson enough: the step ticks without waiting for a delivery. */
+const GATHER_LESSON_MS = 5000;
+
+/** The address of the practice: this page with `treino` added. */
+function practiceAddress(): string {
+  const query = new URLSearchParams(window.location.search);
+  query.set('treino', '1');
+  return `${window.location.pathname}?${query}`;
+}
 
 export class MapScene extends Phaser.Scene {
   // All DOM controls are scoped to this scene instance and removed on shutdown.
@@ -295,7 +308,7 @@ export class MapScene extends Phaser.Scene {
     const simulation = new Simulation(chooseMapLayout(window.location.search));
     // The default opponent; the others are set up later.
     if (!this.roomCode && !this.trainedAI && !this.fabio && !this.trainedFabio && !this.leagueProfile
-      && !new URLSearchParams(window.location.search).has('noai')) simulation.enableAI(this.foe);
+      && !new URLSearchParams(window.location.search).has('noai') && !new URLSearchParams(window.location.search).has('treino')) simulation.enableAI(this.foe);
     return simulation;
   })();
   private readonly map = this.simulation.map;
@@ -363,10 +376,14 @@ export class MapScene extends Phaser.Scene {
   private selectionVisualSignature = '';
   private firstSteps: FirstStepsCard | null = null;
   /** The guided practice match, when the player took the tutorial. */
-  private practice = false;
+  private readonly practice = new URLSearchParams(window.location.search).has('treino');
   private coach: Coach | null = null;
   private coachFoesSpawned = false;
   private coachNextAt = 0;
+  private woodLearned = false;
+  private goldLearned = false;
+  private woodSince: number | null = null;
+  private goldSince: number | null = null;
   private firstStepsNextAt = 0;
   private everSelectedWorker = false;
   private readonly effectPool: Phaser.GameObjects.Image[] = [];
@@ -513,7 +530,8 @@ export class MapScene extends Phaser.Scene {
     // Only a game against the computer passes through here: a room goes straight to the race choice.
     const afterPlay = () => {
       if (shouldOfferTutorial(window.location.search, navigator.webdriver, tutorialSkipped())) {
-        close = openTutorial((practice) => { this.practice = practice; askRace(); }, showMenu);
+        // The practice has a map of its own, so it is a fresh page with `?treino`.
+        close = openTutorial((practice) => { if (practice) window.location.assign(practiceAddress()); else askRace(); }, showMenu);
       }
       else askRace();
     };
@@ -521,14 +539,18 @@ export class MapScene extends Phaser.Scene {
       close = openMainMenu(afterPlay);
     };
     // Whoever opened a room has already chosen to play.
-    if (this.room) askRace(); else showMenu();
+    if (this.room) askRace();
+    else if (this.practice) close = openRacePicker(pick, () => window.location.assign(window.location.pathname));
+    else showMenu();
     this.events.once('shutdown', () => close());
   }
 
   /** Turns the match into the guided practice: nobody attacks, there is money to spend, the balloons guide. */
   private startPractice(): void {
-    this.simulation.aiControllers.delete(this.foe);
     this.simulation.addResources(this.side, 400, 400, 200);
+    // Nobody waits through training; the barracks and the gathering are the lesson.
+    this.simulation.production.instantProduction = true;
+    document.body.classList.add('practice-match');
     this.firstSteps?.remove();
     this.firstSteps = null;
     this.coach = mountCoach(document.body, (finished) => {
@@ -546,11 +568,20 @@ export class MapScene extends Phaser.Scene {
     if (this.selection.selectedEntities.some((entity) => entity.team === this.side && entity.category === 'unit' && entity.kind === 'worker')) {
       this.everSelectedWorker = true;
     }
+    const tasks = this.simulation.entities.all()
+      .filter((entity) => entity.team === this.side && entity.category === 'unit' && entity.kind === 'worker')
+      .map((entity) => this.simulation.economy.taskFor(entity.id));
+    const now = this.time.now;
+    if (tasks.some((task) => task?.kind === 'gather' && task.resourceKind === 'wood')) this.woodSince ??= now; else this.woodSince = null;
+    if (tasks.some((task) => task?.kind === 'mine')) this.goldSince ??= now; else this.goldSince = null;
+    // Once learned, a step stays learned even if the worker is later sent elsewhere.
+    if (own.woodCollected > 0 || (this.woodSince !== null && now - this.woodSince >= GATHER_LESSON_MS)) this.woodLearned = true;
+    if (own.coinsCollected > 0 || (this.goldSince !== null && now - this.goldSince >= GATHER_LESSON_MS)) this.goldLearned = true;
     const barracks = this.simulation.entities.all().filter((entity) => entity.team === this.side && entity.category === 'building' && entity.kind === 'barracks');
     const step = this.coach.update({
       selectedWorker: this.everSelectedWorker,
-      woodCollected: own.woodCollected,
-      coinsCollected: own.coinsCollected,
+      woodCollected: this.woodLearned ? 1 : 0,
+      coinsCollected: this.goldLearned ? 1 : 0,
       barracksPlaced: barracks.length > 0,
       barracksReady: barracks.some((entity) => entity.category === 'building' && !entity.underConstruction),
       troopsProduced: own.troopsProduced,
@@ -558,13 +589,9 @@ export class MapScene extends Phaser.Scene {
     });
     if (step === 'fight' && !this.coachFoesSpawned) {
       this.coachFoesSpawned = true;
-      const [baseX, baseY] = this.map.definition.teamStarts[this.side].base;
-      const toward = this.side === 'blue' ? 1 : -1;
-      this.simulation.instantSpawn(this.foe, 'soldier', baseX + toward * 14, baseY + 3);
-      this.simulation.instantSpawn(this.foe, 'soldier', baseX + toward * 15, baseY + 5);
-      this.simulation.instantSpawn(this.side, 'soldier', baseX + toward * 4, baseY + 6);
-      this.simulation.instantSpawn(this.side, 'soldier', baseX + toward * 5, baseY + 7);
-      this.centerCameraOn(baseX + toward * 8, baseY + 4);
+      for (const [x, y] of PRACTICE_FOES) this.simulation.instantSpawn(this.foe, 'soldier', x, y);
+      for (const [x, y] of PRACTICE_ALLIES) this.simulation.instantSpawn(this.side, 'soldier', x, y);
+      this.centerCameraOn(PRACTICE_FOES[0][0] - 6, PRACTICE_FOES[0][1]);
     }
   }
 
@@ -731,15 +758,16 @@ export class MapScene extends Phaser.Scene {
     this.chooseRace();
     if (__RTS_RECORD__ && !this.roomCode) this.startRecording();
     if (new URLSearchParams(window.location.search).has('perf')) this.events.once('create', () => this.installDiagnostics());
-    const worldWidth = this.map.width * CELL_SIZE;
-    const worldHeight = this.map.height * CELL_SIZE;
     this.cameras.main.setBackgroundColor('#47aaa7');
     registerBarricadeTextures(this);
     registerUnitVariants(this);
-    this.cameras.main.setBounds(0, 0, worldWidth, worldHeight);
-    this.cameras.main.setZoom(Math.max(START_ZOOM, this.getMapCoverZoom()));
+    const area = this.playArea();
+    this.cameras.main.setBounds(area.x, area.y, area.width, area.height);
+    // The practice island fits on one screen: the whole lesson is in view.
+    this.cameras.main.setZoom(this.practice ? this.getMapCoverZoom() : Math.max(START_ZOOM, this.getMapCoverZoom()));
     const [baseX, baseY] = this.map.definition.teamStarts[this.side].base;
-    this.cameras.main.centerOn((baseX + 6) * CELL_SIZE, (baseY + 2) * CELL_SIZE);
+    if (this.practice) this.cameras.main.centerOn((PRACTICE_AREA.x0 + PRACTICE_AREA.x1 + 1) / 2 * CELL_SIZE, (PRACTICE_AREA.y0 + PRACTICE_AREA.y1 + 1) / 2 * CELL_SIZE + (this.hudCover().bottom - this.hudCover().top) / 2 / this.cameras.main.zoom);
+    else this.cameras.main.centerOn((baseX + 6) * CELL_SIZE, (baseY + 2) * CELL_SIZE);
     const handleResize = () => {
       const camera = this.cameras.main;
       const minZoom = this.getMapCoverZoom();
@@ -4862,15 +4890,38 @@ export class MapScene extends Phaser.Scene {
     const key = `${camera.zoom.toFixed(3)}:${Math.round(topCovered)}:${Math.round(bottomCovered)}:${this.map.width}`;
     if (key === this.cameraBoundsKey) return;
     this.cameraBoundsKey = key;
-    const worldWidth = this.map.width * CELL_SIZE;
-    const worldHeight = this.map.height * CELL_SIZE;
-    camera.setBounds(0, -topCovered / camera.zoom, worldWidth, worldHeight + (topCovered + bottomCovered) / camera.zoom);
+    const area = this.playArea();
+    camera.setBounds(area.x, area.y - topCovered / camera.zoom, area.width, area.height + (topCovered + bottomCovered) / camera.zoom);
+  }
+
+  /** How much of the canvas the top and bottom HUD cover, in canvas pixels. */
+  private hudCover(): { top: number; bottom: number } {
+    const game = document.querySelector('#game')?.getBoundingClientRect();
+    if (!game || game.height <= 0) return { top: 0, bottom: 0 };
+    const top = document.querySelector('.top-hud')?.getBoundingClientRect();
+    const bottom = document.querySelector('#bottom-command-hud')?.getBoundingClientRect();
+    const toCanvas = this.scale.height / game.height;
+    return {
+      top: top ? Math.max(0, top.bottom - game.top) * toCanvas : 0,
+      bottom: bottom ? Math.max(0, game.bottom - bottom.top) * toCanvas : 0,
+    };
+  }
+
+  /** The part of the world the camera may show: all of it, or the island of the practice. */
+  private playArea(): { x: number; y: number; width: number; height: number } {
+    if (!this.practice) return { x: 0, y: 0, width: this.map.width * CELL_SIZE, height: this.map.height * CELL_SIZE };
+    // Padded, so the island can sit in the middle of a screen wider than itself.
+    const { x0, y0, x1, y1 } = PRACTICE_AREA;
+    const pad = 14;
+    return { x: (x0 - pad) * CELL_SIZE, y: (y0 - pad) * CELL_SIZE, width: (x1 - x0 + 1 + 2 * pad) * CELL_SIZE, height: (y1 - y0 + 1 + 2 * pad) * CELL_SIZE };
   }
 
   private getMapCoverZoom(): number {
-    const worldWidth = this.map.width * CELL_SIZE;
-    const worldHeight = this.map.height * CELL_SIZE;
-    const coverZoom = Math.max(this.scale.width / worldWidth, this.scale.height / worldHeight);
+    const { width: worldWidth, height: worldHeight } = this.playArea();
+    // The practice island shows whole, a little smaller than the screen if need be; the real map fills it.
+    const coverZoom = this.practice
+      ? Math.min(this.scale.width / ((PRACTICE_AREA.x1 - PRACTICE_AREA.x0 + 3) * CELL_SIZE), (this.scale.height - this.hudCover().top - this.hudCover().bottom) * 0.97 / ((PRACTICE_AREA.y1 - PRACTICE_AREA.y0 + 3) * CELL_SIZE))
+      : Math.max(this.scale.width / worldWidth, this.scale.height / worldHeight);
     return Math.max(MIN_ZOOM, coverZoom * 1.015);
   }
 }
