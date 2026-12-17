@@ -171,6 +171,26 @@ describe('Fabio opponent', () => {
     expect(stableAt({ knight: 2 })).toBeLessThan(400);
   });
 
+  it('puts most hands on wood when gold piles up and wood runs out', () => {
+    const simulation = new Simulation(100);
+    simulation.enableFabio('blue');
+    simulation.teams.blue.coins = 1500;
+    simulation.teams.blue.wood = 0;
+    simulation.entities.spawnUnit('blue', 'worker', 30, 160);
+    const gatherers = () => simulation.entities.all().filter((e) => e.team === 'blue' && e.kind === 'worker'
+      && simulation.economy.taskFor(e.id)?.kind === 'gather').length;
+    for (let second = 0; second < 40; second += 1) {
+      simulation.teams.blue.coins = 1500;
+      simulation.teams.blue.wood = 0;
+      simulation.advance(1000);
+      simulation.movement.drainEvents();
+      simulation.movement.drainFailures();
+      simulation.map.drainDirtyCells();
+      simulation.combat.drainEvents();
+    }
+    expect(gatherers()).toBeGreaterThanOrEqual(2);
+  });
+
   it('trains knights only when tuned to, after it has a shieldbearer', () => {
     const count = (tuning: typeof FABIO_ORIGINAL) => {
       const simulation = new Simulation(100);
