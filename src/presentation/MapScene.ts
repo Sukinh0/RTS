@@ -43,7 +43,7 @@ import { mountTouchBar, type TouchBar } from './touchBar';
 import { TOWER_GARRISON } from '../core/systems/GarrisonSystem';
 import { recordMatch } from '../recording/MatchRecorder';
 import { createBrowserSink, recordingId } from '../recording/browserSink';
-import { LEAGUE_KEY, readChampion, readFabioChampion, readLeagueOpponent, wantedProfile, TRAINED_AI_KEY, TRAINED_FABIO_KEY, wantsFabio, wantsTrainedAI, wantsTrainedFabio } from './trainedAI';
+import { IA02_FLOORS, IA02_KEY, LEAGUE_KEY, readChampion, readFabioChampion, readLeagueOpponent, wantedProfile, TRAINED_AI_KEY, TRAINED_FABIO_KEY, wantsFabio, wantsIa02, wantsTrainedAI, wantsTrainedFabio } from './trainedAI';
 import {
   assignFormationSlots,
   getMarchDirection,
@@ -288,11 +288,12 @@ export class MapScene extends Phaser.Scene {
   private readonly trainedAI = wantsTrainedAI(window.location.search);
   private readonly fabio = wantsFabio(window.location.search);
   private readonly trainedFabio = wantsTrainedFabio(window.location.search);
+  private readonly ia02 = wantsIa02(window.location.search);
   private readonly leagueProfile = wantedProfile(window.location.search);
   private readonly simulation = (() => {
     const simulation = new Simulation(chooseMapLayout(window.location.search));
     // The default opponent; the others are set up later.
-    if (!this.roomCode && !this.trainedAI && !this.fabio && !this.trainedFabio && !this.leagueProfile
+    if (!this.roomCode && !this.trainedAI && !this.fabio && !this.trainedFabio && !this.ia02 && !this.leagueProfile
       && !new URLSearchParams(window.location.search).has('noai')) simulation.enableAI(this.foe);
     return simulation;
   })();
@@ -438,6 +439,15 @@ export class MapScene extends Phaser.Scene {
       : tr('Fabio treinado não encontrado: rode o TREINAR_FABIO primeiro. Jogando contra o original.', 'Trained Fabio not found: run TREINAR_FABIO first. Playing against the original.'));
   }
 
+  /** `?ia=ia02`: the IA 0.2 champion, playing with platoons and the troop floors it was trained with. */
+  private enableIa02(): void {
+    const champion = readFabioChampion(this.cache.text.get(IA02_KEY));
+    this.simulation.enableFabio(this.foe, { tuning: champion?.tuning, platoons: true, floors: IA02_FLOORS });
+    this.showOpponentBadge(champion
+      ? tr(`Adversário: IA 0.2 (versão ${champion.version}, geração ${champion.generation})`, `Opponent: IA 0.2 (version ${champion.version}, generation ${champion.generation})`)
+      : tr('IA 0.2 não encontrada (public/ia-02.json). Jogando contra o Fabio original.', 'IA 0.2 not found (public/ia-02.json). Playing against the original Fabio.'));
+  }
+
   /** `?ia=lider` or a profile name: an opponent from the profile league. */
   private enableLeagueOpponent(wanted: string): void {
     const { profile, tuning, generation } = readLeagueOpponent(wanted, this.cache.text.get(LEAGUE_KEY));
@@ -480,7 +490,8 @@ export class MapScene extends Phaser.Scene {
       this.simulation.forestCover.enabled = true;
       this.simulation.platoons.enabled = true;
       // In a room both players command platoons; the computer does not.
-      this.simulation.platoons.teams = new Set(this.room ? ['blue', 'red'] : [this.side]);
+      // The IA 0.2 opponent plays with platoons too.
+      this.simulation.platoons.teams = new Set(this.room ? ['blue', 'red'] : this.ia02 ? [this.side, this.foe] : [this.side]);
       this.visualFog.setSightRule((building, radius) => buildingSight(raceOf(this.simulation.races, building.team), radius));
       this.simulation.gameSpeed = 1;
       document.querySelector('#game')?.setAttribute('data-player-race', race ?? 'none');
@@ -655,6 +666,7 @@ export class MapScene extends Phaser.Scene {
   preload(): void {
     preloadTinySwords(this);
     if (this.leagueProfile) this.load.text(LEAGUE_KEY, `${import.meta.env.BASE_URL}${LEAGUE_KEY}.json`);
+    if (this.ia02) this.load.text(IA02_KEY, `${import.meta.env.BASE_URL}${IA02_KEY}.json`);
     if (this.trainedFabio) this.load.text(TRAINED_FABIO_KEY, `${import.meta.env.BASE_URL}${TRAINED_FABIO_KEY}.json`);
     if (this.trainedAI) this.load.text(TRAINED_AI_KEY, `${import.meta.env.BASE_URL}${TRAINED_AI_KEY}.json`);
   }
@@ -668,6 +680,7 @@ export class MapScene extends Phaser.Scene {
       if (this.trainedAI) this.enableTrainedAI();
       if (this.fabio) this.enableFabio();
       if (this.trainedFabio) this.enableTrainedFabio();
+      if (this.ia02) this.enableIa02();
       if (this.leagueProfile) this.enableLeagueOpponent(this.leagueProfile);
     }
     this.chooseRace();

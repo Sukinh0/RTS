@@ -26,6 +26,18 @@ export const wantsTrainedFabio = (search: string): boolean => {
   return params.get('ia') === 'fabio-treinado' && !params.has('noai');
 };
 
+/** Cache key and file name of the champion written by `npm run train -- --ia02` (the game copy). */
+export const IA02_KEY = 'ia-02';
+
+/** `?ia=ia02`: the opponent plays the IA 0.2 champion, with platoons and the troop floors it was trained with. */
+export const wantsIa02 = (search: string): boolean => {
+  const params = new URLSearchParams(search);
+  return params.get('ia') === 'ia02' && !params.has('noai');
+};
+
+/** The troop minimums the IA 0.2 trainings use (shieldbearers, archers, knights). */
+export const IA02_FLOORS = { shieldbearer: 3, archer: 4, knight: 2 } as const;
+
 export function readFabioChampion(text: unknown): { version: number; generation: number; tuning: FabioTuning } | null {
   let data: unknown;
   try {

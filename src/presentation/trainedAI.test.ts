@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readChampion, readFabioChampion, readLeagueOpponent, wantedProfile, wantsFabio, wantsTrainedAI, wantsTrainedFabio } from './trainedAI';
+import { IA02_FLOORS, readChampion, readFabioChampion, readLeagueOpponent, wantedProfile, wantsFabio, wantsIa02, wantsTrainedAI, wantsTrainedFabio } from './trainedAI';
 
 describe('trained AI option', () => {
   it('is only used when asked for', () => {
@@ -47,5 +47,18 @@ describe('league opponents', () => {
     const fresh = readLeagueOpponent('muralha', '<!doctype html>');
     expect(fresh.generation).toBeNull();
     expect(fresh.tuning).toEqual(fresh.profile.start);
+  });
+});
+
+describe('?ia=ia02', () => {
+  it('is wanted only by that address, and never with noai', () => {
+    expect(wantsIa02('?ia=ia02')).toBe(true);
+    expect(wantsIa02('?ia=treinada')).toBe(false);
+    expect(wantsIa02('?ia=ia02&noai')).toBe(false);
+    expect(wantsIa02('')).toBe(false);
+  });
+
+  it('keeps the troop floors the trainings use', () => {
+    expect(IA02_FLOORS).toEqual({ shieldbearer: 3, archer: 4, knight: 2 });
   });
 });
