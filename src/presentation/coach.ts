@@ -32,22 +32,23 @@ export const COACH_STEPS: readonly CoachStep[] = [
   },
   {
     id: 'wood', icon: 'wood', glyph: '▰', title: tr('Mande coletar madeira', 'Send it to gather wood'),
-    text: tr('Você precisa de madeira para construir.', 'You need wood to build.'),
+    text: tr('Você precisa de madeira para construir. Basta uns 5 segundos.', 'You need wood to build. Just 5 seconds.'),
     hint: (coarse) => [{ art: 'blue-worker', glyph: '☺', label: tr('Operário', 'Worker') }, 'arrow', click(coarse, 'right', tr('Na árvore', 'On a tree')), 'arrow', { art: 'wood', glyph: '▰', label: tr('Madeira', 'Wood') }],
   },
   {
     id: 'gold', icon: 'gold', glyph: '✦', title: tr('Agora, ouro', 'Now, gold'),
-    text: tr('O ouro é o seu recurso mais valioso: paga as tropas e deixa você evoluir.', 'Gold is your most valuable resource: it pays for troops and lets you grow.'),
+    text: tr('O ouro é o seu recurso mais valioso: paga as tropas e deixa você evoluir. Basta uns 5 segundos.', 'Gold is your most valuable resource: it pays for troops and lets you grow. Just 5 seconds.'),
     hint: (coarse) => [{ art: 'blue-worker', glyph: '☺', label: tr('Outro operário', 'Another worker') }, 'arrow', click(coarse, 'right', tr('Na mina', 'On the mine')), 'arrow', { art: 'gold', glyph: '✦', label: tr('Ouro', 'Gold') }],
   },
   {
     id: 'build', icon: 'hammer', glyph: '⚒', title: tr('Construa um quartel', 'Build a barracks'),
-    text: tr('É no quartel que as tropas nascem. Escolha um construtor e use as ações.', 'Troops are made in the barracks. Pick a builder and use the actions.'),
-    hint: () => [{ art: 'hammer', glyph: '⚒', label: tr('Construtor', 'Builder') }, 'arrow', { art: 'blue-barracks', glyph: '⚔', label: tr('Quartel', 'Barracks') }],
+    text: tr('Clique na sua base, escolha o quartel e posicione. Um dos seus operários vai construir.', 'Click your base, choose the barracks and place it. One of your workers will build it.'),
+    hint: (coarse) => [{ art: 'blue-base', glyph: '♜', label: tr('Sua base', 'Your base') }, click(coarse, 'left', tr('Clique', 'Click')), 'arrow',
+      { art: 'blue-barracks', glyph: '⚔', label: tr('Quartel', 'Barracks') }, 'arrow', click(coarse, 'left', tr('Posicione', 'Place it'))],
   },
   {
     id: 'train', icon: 'blue-soldier', glyph: '⚔', title: tr('Treine um soldado', 'Train a soldier'),
-    text: tr('Espere o quartel ficar pronto, selecione-o e treine.', 'Wait for the barracks to finish, select it and train.'),
+    text: tr('Quando o quartel ficar pronto, selecione-o e treine. Aqui o treino é instantâneo.', 'When the barracks is ready, select it and train. Training is instant here.'),
     hint: (coarse) => [{ art: 'blue-barracks', glyph: '⚔', label: tr('Quartel', 'Barracks') }, 'arrow', click(coarse, 'left', tr('Selecione', 'Select')), 'arrow', { art: 'blue-soldier', glyph: '⚔', label: tr('Treinar', 'Train') }],
   },
   {

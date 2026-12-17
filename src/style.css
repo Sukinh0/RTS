@@ -2003,9 +2003,9 @@ html:not(.has-hud-art) :is(#tutorial, #coach) .tutorial-art::after { content: at
 }
 
 /* Treino guiado: balão do treinador durante a mini partida do tutorial */
-#coach { position: fixed; left: 14px; top: 70px; z-index: 40; width: min(330px, calc(100vw - 28px)); font-family: system-ui, sans-serif; pointer-events: none; }
+#coach { position: fixed; right: 14px; top: 70px; z-index: 40; width: min(330px, calc(100vw - 28px)); font-family: system-ui, sans-serif; pointer-events: none; }
 #coach .coach-balloon { position: relative; display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px 12px; border: 3px solid #6a4a2a; border-radius: 12px; background: #f4e3b8; color: #3a2a18; box-shadow: 0 5px 14px #0008; pointer-events: auto; animation: coach-pop 0.25s ease-out; }
-#coach .coach-balloon::after { content: ''; position: absolute; left: 28px; bottom: -13px; width: 20px; height: 20px; border-right: 3px solid #6a4a2a; border-bottom: 3px solid #6a4a2a; background: #f4e3b8; transform: rotate(45deg); }
+#coach .coach-balloon::after { content: ''; position: absolute; right: 28px; bottom: -13px; width: 20px; height: 20px; border-right: 3px solid #6a4a2a; border-bottom: 3px solid #6a4a2a; background: #f4e3b8; transform: rotate(45deg); }
 #coach .coach-icon { position: relative; flex: 0 0 52px; width: 52px; height: 52px; border: 2px solid #6a4a2a; border-radius: 10px; background: #e6cf9b; }
 #coach .coach-icon::after { content: ''; position: absolute; inset: 3px; background: var(--art) center / contain no-repeat; image-rendering: pixelated; }
 html:not(.has-hud-art) #coach .coach-icon::after { content: attr(data-glyph); display: grid; place-items: center; background: none; font: 700 30px Georgia, serif; }
@@ -2033,7 +2033,10 @@ html:not(.has-hud-art) #coach .coach-icon::after { content: attr(data-glyph); di
 #coach .coach-play { justify-self: start; margin-top: 4px; padding: 8px 16px; border: 3px solid #5c2418; border-radius: 8px; background: #a9432f; color: #fff6dc; font: 700 15px Georgia, serif; cursor: pointer; }
 @keyframes coach-pop { from { transform: scale(0.92); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (pointer: coarse), (max-height: 500px) {
-  #coach { top: auto; bottom: 12px; left: 50%; transform: translateX(-50%); width: min(520px, calc(100vw - 150px)); }
+  #coach { top: 64px; right: 70px; width: 270px; }
+  #coach .coach-balloon::after { display: none; }
   #coach .coach-text, #coach .coach-dots, #coach .coach-count { display: none; }
   #coach .coach-icon { flex-basis: 40px; width: 40px; height: 40px; }
 }
+/* O minimapa mostraria só mar: no treino ele fica escondido. */
+.practice-match #minimap-section { visibility: hidden; }
