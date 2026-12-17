@@ -3,7 +3,7 @@ import { COACH_STEPS, closingShortcuts, coachDone, currentCoachStep, type CoachP
 
 const start: CoachProgress = {
   selectedWorker: false, woodCollected: 0, coinsCollected: 0,
-  barracksReady: false, barracksPlaced: false, troopsProduced: 0, troopsKilled: 0,
+  barracksReady: false, barracksPlaced: false, troopsProduced: 0, enemyFound: false, enemyBaseDown: false,
 };
 
 describe('the practice coach', () => {
@@ -11,19 +11,19 @@ describe('the practice coach', () => {
     expect(currentCoachStep(start)).toBe('select');
   });
 
-  it('goes through select, wood, gold, build, train and fight in that order', () => {
+  it('goes through select, wood, gold, build, train, explore and attack in that order', () => {
     const order: string[] = [];
     let progress = { ...start };
     const advance: Partial<CoachProgress>[] = [
       { selectedWorker: true }, { woodCollected: 5 }, { coinsCollected: 5 },
-      { barracksPlaced: true }, { troopsProduced: 1 }, { troopsKilled: 1 },
+      { barracksPlaced: true }, { troopsProduced: 1 }, { enemyFound: true }, { enemyBaseDown: true },
     ];
     for (const change of advance) {
       order.push(currentCoachStep(progress));
       progress = { ...progress, ...change };
     }
     order.push(currentCoachStep(progress));
-    expect(order).toEqual(['select', 'wood', 'gold', 'build', 'train', 'fight', 'done']);
+    expect(order).toEqual(['select', 'wood', 'gold', 'build', 'train', 'explore', 'attack', 'done']);
   });
 
   it('waits on the first open step even if a later one is already done', () => {

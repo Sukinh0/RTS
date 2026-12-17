@@ -15,6 +15,8 @@ export interface TutorialTile {
   count?: number;
   key?: string;
   mouse?: 'left' | 'right' | 'wheel';
+  /** A dashed selection box, for dragging over the troops. */
+  box?: boolean;
   /** A finger on the screen, for phones. */
   tap?: string;
   label: string;
@@ -75,6 +77,8 @@ export function itemElement(item: TutorialItem): HTMLElement {
     const mouse = span('tutorial-mouse');
     mouse.dataset.button = item.mouse;
     picture.append(mouse);
+  } else if (item.box) {
+    picture.append(span('tutorial-box'));
   } else if (item.tap) {
     picture.append(span('tutorial-tap', item.tap));
   } else if (item.key) {

@@ -5,28 +5,26 @@ import { startFor } from './matchLayout';
 /**
  * The map of the guided practice: a small island (about 34 by 26 cells) inside the usual grid,
  * surrounded by water, with a forest, two gold mines and a stone deposit next to the player's
- * base and nothing else, so that everything the player needs is in view. No villages. The enemy
- * base is out at sea, where the camera never goes.
+ * base and nothing else. The enemy base is at the far end, hidden by the fog until the player
+ * explores to find it. No villages.
  */
+/** Buildings see this far at most, so that the enemy base on the island's far end stays in the dark. */
+export const PRACTICE_SIGHT = 12;
+
 export const PRACTICE_AREA = { x0: 8, y0: 8, x1: 41, y1: 33 } as const;
 
-export const PRACTICE_BASES: Record<'blue' | 'red', Point> = { blue: [11, 18], red: [100, 100] };
+export const PRACTICE_BASES: Record<'blue' | 'red', Point> = { blue: [11, 18], red: [36, 18] };
 
-/** Where the practice enemies appear: open ground in front of the base, in sight of it. */
-export const PRACTICE_FOES: readonly Point[] = [[25, 19], [25, 22]];
-/** Where the reinforcements appear, beside the base. */
-export const PRACTICE_ALLIES: readonly Point[] = [[17, 21], [17, 23]];
+/** The enemies stand guard beside their base, on open ground, from the first second. */
+export const PRACTICE_FOES: readonly Point[] = [[32, 21], [33, 24]];
+/** Where the reinforcements appear, beside the player's base. */
+export const PRACTICE_ALLIES: readonly Point[] = [[17, 21], [17, 23], [19, 21], [19, 23]];
 
 export function practiceMap(): MapDefinition {
   const { x0, y0, x1, y1 } = PRACTICE_AREA;
   const sea = `0-${BALANCE.map.width - 1}`;
-  const [redX, redY] = PRACTICE_BASES.red;
-  const water = Array.from({ length: BALANCE.map.height }, (_, y) => {
-    if (y >= y0 && y <= y1) return `0-${x0 - 1},${x1 + 1}-${BALANCE.map.width - 1}`;
-    // A speck of land far out at sea for the enemy base, which nobody ever reaches.
-    if (Math.abs(y - redY) <= 6) return `0-${redX - 8},${redX + 8}-${BALANCE.map.width - 1}`;
-    return sea;
-  });
+  const water = Array.from({ length: BALANCE.map.height }, (_, y) =>
+    (y < y0 || y > y1 ? sea : `0-${x0 - 1},${x1 + 1}-${BALANCE.map.width - 1}`));
   const patch = (terrain: 'forest' | 'mine' | 'stone', x: number, y: number, width: number, height: number) =>
     ({ terrain, x, y, width, height, mirrorX: false } as const);
   return {

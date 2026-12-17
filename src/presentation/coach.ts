@@ -3,11 +3,11 @@ import { itemElement, type TutorialItem } from './tutorial';
 
 /**
  * The practice match: a short guided game against nobody, where speech balloons ask the player to
- * do each basic thing once (select, gather wood, gather gold, build, train, fight). Each step ticks
+ * do each basic thing once (select, gather wood, gather gold, build, train, explore, destroy the enemy base). Each step ticks
  * by itself when the match numbers show it was done. Presentation only: it reads and never commands.
  */
 
-export type CoachId = 'select' | 'wood' | 'gold' | 'build' | 'train' | 'fight' | 'done';
+export type CoachId = 'select' | 'wood' | 'gold' | 'build' | 'train' | 'explore' | 'attack' | 'done';
 
 export interface CoachStep {
   id: Exclude<CoachId, 'done'>;
@@ -42,7 +42,7 @@ export const COACH_STEPS: readonly CoachStep[] = [
   },
   {
     id: 'build', icon: 'hammer', glyph: '⚒', title: tr('Construa um quartel', 'Build a barracks'),
-    text: tr('Clique na sua base, escolha o quartel e posicione. Um dos seus operários vai construir.', 'Click your base, choose the barracks and place it. One of your workers will build it.'),
+    text: tr('Clique na sua base, escolha o quartel e posicione perto dela. Um dos seus operários vai construir.', 'Click your base, choose the barracks and place it close by. One of your workers will build it.'),
     hint: (coarse) => [{ art: 'blue-base', glyph: '♜', label: tr('Sua base', 'Your base') }, click(coarse, 'left', tr('Clique', 'Click')), 'arrow',
       { art: 'blue-barracks', glyph: '⚔', label: tr('Quartel', 'Barracks') }, 'arrow', click(coarse, 'left', tr('Posicione', 'Place it'))],
   },
@@ -52,9 +52,15 @@ export const COACH_STEPS: readonly CoachStep[] = [
     hint: (coarse) => [{ art: 'blue-barracks', glyph: '⚔', label: tr('Quartel', 'Barracks') }, 'arrow', click(coarse, 'left', tr('Selecione', 'Select')), 'arrow', { art: 'blue-soldier', glyph: '⚔', label: tr('Treinar', 'Train') }],
   },
   {
-    id: 'fight', icon: 'sword', glyph: '⚠', title: tr('Derrote o inimigo', 'Defeat the enemy'),
-    text: tr('Há inimigos perto da sua base. Selecione as tropas e mande atacar.', 'Enemies are near your base. Select your troops and send them in.'),
-    hint: (coarse) => [{ art: 'blue-soldier', glyph: '⚔', count: 2, label: tr('Tropas', 'Troops') }, 'arrow', click(coarse, 'right', tr('No inimigo', 'On the enemy')), 'arrow', { art: 'red-soldier', glyph: '⚔', label: tr('Inimigo', 'Enemy') }],
+    id: 'explore', icon: 'blue-scout', glyph: '?', title: tr('Explore para achar o inimigo', 'Explore to find the enemy'),
+    text: tr('O mapa está escuro: é preciso explorar. Mande suas tropas para o leste até avistar a base inimiga.', 'The map is dark: you have to explore. Send your troops east until you spot the enemy base.'),
+    hint: (coarse) => [{ art: 'blue-soldier', glyph: '⚔', count: 2, label: tr('Tropas', 'Troops') }, 'arrow', click(coarse, 'right', tr('Para o leste', 'Go east')), 'arrow', { art: 'red-base', glyph: '♜', label: tr('Base inimiga', 'Enemy base') }],
+  },
+  {
+    id: 'attack', icon: 'sword', glyph: '⚔', title: tr('Destrua a base inimiga', 'Destroy the enemy base'),
+    text: tr('Este é o seu objetivo: derrubar a base dele. Selecione todas as tropas e mande atacar.', 'This is your goal: bring his base down. Select all your troops and send them in.'),
+    hint: (coarse) => [coarse ? { tap: '⬚', label: tr('Botão de seleção', 'Select button') } : { box: true, label: tr('Arraste sobre as tropas', 'Drag over your troops') }, 'arrow',
+      click(coarse, 'right', tr('Na base inimiga', 'On the enemy base')), 'arrow', { art: 'red-base', glyph: '♜', label: tr('Destruir', 'Destroy') }],
   },
 ];
 
@@ -68,7 +74,10 @@ export interface CoachProgress {
   /** Any own barracks, even if still being built. */
   barracksPlaced: boolean;
   troopsProduced: number;
-  troopsKilled: number;
+  /** The enemy base has been in sight at least once. */
+  enemyFound: boolean;
+  /** The enemy base has fallen: the match is won. */
+  enemyBaseDown: boolean;
 }
 
 export function coachDone(progress: CoachProgress): Record<Exclude<CoachId, 'done'>, boolean> {
@@ -78,7 +87,8 @@ export function coachDone(progress: CoachProgress): Record<Exclude<CoachId, 'don
     gold: progress.coinsCollected > 0,
     build: progress.barracksPlaced,
     train: progress.troopsProduced > 0,
-    fight: progress.troopsKilled > 0,
+    explore: progress.enemyFound,
+    attack: progress.enemyBaseDown,
   };
 }
 
@@ -136,8 +146,8 @@ export function mountCoach(parent: HTMLElement, onLeave: (finished: boolean) => 
     if (id === 'done') {
       art(balloon, 'shield', '♜');
       const body = add(balloon, 'div', 'coach-body');
-      add(body, 'strong', 'coach-title', tr('Treino concluído!', 'Practice complete!'));
-      add(body, 'p', 'coach-text', tr('Agora você sabe o essencial. Estes atalhos ajudam nas partidas de verdade:', 'You know the essentials now. These shortcuts help in real matches:'));
+      add(body, 'strong', 'coach-title', tr('Base destruída! Treino concluído!', 'Base destroyed! Practice complete!'));
+      add(body, 'p', 'coach-text', tr('Você sabe o essencial: coletar, construir, treinar, explorar e vencer. Estes atalhos ajudam nas partidas de verdade:', 'You know the essentials: gather, build, train, explore and win. These shortcuts help in real matches:'));
       const row = add(body, 'div', 'coach-hint');
       for (const item of closingShortcuts()) row.append(itemElement(item));
       const play = add(body, 'button', 'coach-play', tr('Jogar de verdade', 'Play for real'));

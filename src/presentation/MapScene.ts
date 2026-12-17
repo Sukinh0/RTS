@@ -31,7 +31,7 @@ import { openMainMenu } from './mainMenu';
 import { openRacePicker, shouldAskRace, wantedRace } from './racePicker';
 import { openTutorial, rememberSkip, shouldOfferTutorial, tutorialSkipped } from './tutorial';
 import { mountCoach, type Coach } from './coach';
-import { PRACTICE_ALLIES, PRACTICE_AREA, PRACTICE_FOES } from '../map/practiceMap';
+import { PRACTICE_ALLIES, PRACTICE_AREA, PRACTICE_FOES, PRACTICE_SIGHT } from '../map/practiceMap';
 import { buildingCost, buildingSight, raceOf, RACE_CONFIG, RACE_NAMES, unitCost, unitMaxHp, uniqueUnitOf, type Race } from '../core/races/races';
 import type { UpgradeKind } from '../core/races/VillageUpgradeSystem';
 import { villageTexture } from './villageArt';
@@ -380,6 +380,7 @@ export class MapScene extends Phaser.Scene {
   private coach: Coach | null = null;
   private coachFoesSpawned = false;
   private coachNextAt = 0;
+  private enemyFound = false;
   private woodLearned = false;
   private goldLearned = false;
   private woodSince: number | null = null;
@@ -551,8 +552,16 @@ export class MapScene extends Phaser.Scene {
     // Nobody waits through training; the barracks and the gathering are the lesson.
     this.simulation.production.instantProduction = true;
     document.body.classList.add('practice-match');
+    // On a map this small the bases would see each other: the enemy has to be found by exploring.
+    const near = (_owner: unknown, radius: number) => Math.min(radius, PRACTICE_SIGHT);
+    this.simulation.fog.setSightRule(near);
+    this.visualFog.setSightRule(near);
+    this.visualFog.forget();
+    this.simulation.fog.forget();
+    this.simulation.fog.update();
     this.firstSteps?.remove();
     this.firstSteps = null;
+    for (const [x, y] of PRACTICE_FOES) this.simulation.instantSpawn(this.foe, 'soldier', x, y);
     this.coach = mountCoach(document.body, (finished) => {
       if (finished) rememberSkip();
       window.location.assign(window.location.pathname);
@@ -560,7 +569,7 @@ export class MapScene extends Phaser.Scene {
     this.coachNextAt = 0;
   }
 
-  /** Feeds the practice balloons; at the fight step it brings in two enemies and two reinforcements. */
+  /** Feeds the practice balloons; at the explore step it brings in two reinforcements. */
   private refreshCoach(): void {
     if (!this.coach || this.time.now < this.coachNextAt) return;
     this.coachNextAt = this.time.now + 300;
@@ -568,6 +577,8 @@ export class MapScene extends Phaser.Scene {
     if (this.selection.selectedEntities.some((entity) => entity.team === this.side && entity.category === 'unit' && entity.kind === 'worker')) {
       this.everSelectedWorker = true;
     }
+    const enemyBase = this.simulation.entities.get(`${this.foe}-base`);
+    if (enemyBase && this.simulation.fog.isEntityVisible(this.side, enemyBase)) this.enemyFound = true;
     const tasks = this.simulation.entities.all()
       .filter((entity) => entity.team === this.side && entity.category === 'unit' && entity.kind === 'worker')
       .map((entity) => this.simulation.economy.taskFor(entity.id));
@@ -585,13 +596,13 @@ export class MapScene extends Phaser.Scene {
       barracksPlaced: barracks.length > 0,
       barracksReady: barracks.some((entity) => entity.category === 'building' && !entity.underConstruction),
       troopsProduced: own.troopsProduced,
-      troopsKilled: own.troopsKilled,
+      enemyFound: this.enemyFound,
+      enemyBaseDown: this.simulation.result?.winner === this.side,
     });
-    if (step === 'fight' && !this.coachFoesSpawned) {
+    if (step === 'explore' && !this.coachFoesSpawned) {
       this.coachFoesSpawned = true;
-      for (const [x, y] of PRACTICE_FOES) this.simulation.instantSpawn(this.foe, 'soldier', x, y);
+      // Reinforcements to go exploring with; the enemy has been waiting beside his base all along.
       for (const [x, y] of PRACTICE_ALLIES) this.simulation.instantSpawn(this.side, 'soldier', x, y);
-      this.centerCameraOn(PRACTICE_FOES[0][0] - 6, PRACTICE_FOES[0][1]);
     }
   }
 
@@ -2022,7 +2033,8 @@ export class MapScene extends Phaser.Scene {
       const timer = document.querySelector('#match-timer');
       if (timer) timer.textContent = formatMatchTime(this.simulation.clock.ticks);
     }
-    if (this.simulation.result && !this.resultShown) this.showResult();
+    // The practice ends with its own balloon, not the result screen.
+    if (this.simulation.result && !this.resultShown && !this.practice) this.showResult();
     // While a reloaded match is played again, its old choices are not asked anew.
     if (this.room?.status(performance.now()) !== 'resuming') this.promptVillageChoice();
     const movementEvents = this.simulation.movement.drainEvents();

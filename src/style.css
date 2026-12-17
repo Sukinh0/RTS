@@ -1978,6 +1978,7 @@ html:not(.has-hud-art) :is(#tutorial, #coach) .tutorial-art::after { content: at
 :is(#tutorial, #coach) .tutorial-mouse[data-button="right"]::before { right: 0; }
 :is(#tutorial, #coach) .tutorial-mouse[data-button="wheel"]::before { left: 40%; width: 20%; height: 14px; top: 4px; border-radius: 4px; }
 :is(#tutorial, #coach) .tutorial-mouse::after { content: ''; position: absolute; top: 20px; left: 0; right: 0; height: 3px; background: var(--timber-dark); }
+:is(#tutorial, #coach) .tutorial-box { display: block; width: 44px; height: 34px; border: 3px dashed #a9432f; border-radius: 4px; background: #a9432f22; }
 :is(#tutorial, #coach) .tutorial-tap { display: grid; place-items: center; width: 48px; height: 48px; border: 3px solid var(--timber-dark); border-radius: 50%; background: #fff6dc; color: #a9432f; font-size: 26px; }
 #tutorial .tutorial-caption { margin: 0; color: #f2e0bd; font-size: 15px; line-height: 1.4; }
 #tutorial .tutorial-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
