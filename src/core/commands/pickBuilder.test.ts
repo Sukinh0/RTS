@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Simulation } from '../game/Simulation';
 import { canBuildKind, pickBuilder } from './pickBuilder';
 
@@ -57,5 +57,55 @@ describe('picking who builds from the village centre', () => {
     const picked = pickBuilder(s, 'blue', 'house', [112, 70]);
     expect(picked?.team).toBe('blue');
     expect(picked?.id).not.toBe(enemy.id);
+  });
+
+  describe('gold miners are the last resort', () => {
+    // Builders and a tower, so the base's own idle workers never compete.
+    const working = (s: Simulation, kinds: Record<string, 'mine' | 'gather'>) => {
+      const real = s.economy.taskFor.bind(s.economy);
+      vi.spyOn(s.economy, 'taskFor').mockImplementation((id: string) =>
+        (kinds[id] ? ({ kind: kinds[id] } as ReturnType<typeof real>) : real(id)));
+    };
+
+    it('takes a wood or stone gatherer over a closer gold miner', () => {
+      const s = ground();
+      const miner = spawn(s, 'builder', 111);
+      const gatherer = spawn(s, 'builder', 95);
+      working(s, { [miner.id]: 'mine', [gatherer.id]: 'gather' });
+      expect(pickBuilder(s, 'blue', 'tower', [112, 70])?.id).toBe(gatherer.id);
+    });
+
+    it('takes the closest of the gatherers', () => {
+      const s = ground();
+      const far = spawn(s, 'builder', 95);
+      const near = spawn(s, 'builder', 108);
+      working(s, { [far.id]: 'gather', [near.id]: 'gather' });
+      expect(pickBuilder(s, 'blue', 'tower', [112, 70])?.id).toBe(near.id);
+    });
+
+    it('still takes a free unit before any gatherer', () => {
+      const s = ground();
+      const gatherer = spawn(s, 'builder', 110);
+      const free = spawn(s, 'builder', 95);
+      working(s, { [gatherer.id]: 'gather' });
+      expect(pickBuilder(s, 'blue', 'tower', [112, 70])?.id).toBe(free.id);
+    });
+
+    it('takes a gatherer on cooldown over a ready gold miner', () => {
+      const s = ground();
+      const miner = spawn(s, 'builder', 111);
+      const gatherer = spawn(s, 'builder', 95);
+      gatherer.cooldownUntilTick = s.clock.ticks + 50;
+      working(s, { [miner.id]: 'mine', [gatherer.id]: 'gather' });
+      expect(pickBuilder(s, 'blue', 'tower', [112, 70])?.id).toBe(gatherer.id);
+    });
+
+    it('uses a gold miner when nobody else can build, the closest one', () => {
+      const s = ground();
+      const far = spawn(s, 'builder', 95);
+      const near = spawn(s, 'builder', 110);
+      working(s, { [far.id]: 'mine', [near.id]: 'mine' });
+      expect(pickBuilder(s, 'blue', 'tower', [112, 70])?.id).toBe(near.id);
+    });
   });
 });
