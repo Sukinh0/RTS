@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MapGrid } from './MapGrid';
-import { PRACTICE_ALLIES, PRACTICE_AREA, PRACTICE_BASES, PRACTICE_FOES, practiceMap } from './practiceMap';
+import { PRACTICE_ALLIES, PRACTICE_AREA, PRACTICE_BASES, PRACTICE_FOES, PRACTICE_SIGHT, practiceMap } from './practiceMap';
 import { Simulation } from '../core/game/Simulation';
 import { mapLayout } from '../config/map';
 
@@ -28,16 +28,23 @@ describe('the practice map', () => {
     for (const [x, y] of [...PRACTICE_FOES, ...PRACTICE_ALLIES]) expect(grid.cellAt(x, y)?.terrain).toBe('plain');
   });
 
-  it('runs as a match: both bases exist, workers can walk to the resources, enemies are in sight', () => {
+  it('runs as a match: both bases exist, the enemy waits beside his base, out of sight', () => {
     mapLayout.mode = 'practice';
     try {
       const sim = new Simulation(1);
+      // What the practice does on start: short sight, and a map nobody has seen yet.
+      sim.fog.setSightRule((_owner, radius) => Math.min(radius, PRACTICE_SIGHT));
+      sim.fog.forget();
+      sim.fog.update();
       expect(sim.entities.get("blue-base")?.x).toBe(PRACTICE_BASES.blue[0]);
       expect(sim.entities.get("red-base")).toBeDefined();
       expect(sim.villages.all?.().length ?? 0).toBe(0);
       const foe = sim.instantSpawn('red', 'soldier', PRACTICE_FOES[0][0], PRACTICE_FOES[0][1]);
       expect(foe).not.toBeNull();
-      expect(sim.fog.isEntityVisible('blue', foe!)).toBe(true);
+      // They guard their own base, far from the player's, so they are found by exploring.
+      expect(Math.abs(foe!.x - PRACTICE_BASES.red[0])).toBeLessThan(8);
+      expect(sim.fog.isEntityVisible('blue', foe!)).toBe(false);
+      expect(sim.fog.isEntityVisible('blue', sim.entities.get('red-base')!)).toBe(false);
     } finally {
       mapLayout.mode = 'random';
     }

@@ -80,6 +80,17 @@ export class VisualFog {
     this.terrain = Array<Terrain | null>(map.width * map.height).fill(null);
   }
 
+  /** Back to a map nobody has seen: the next update paints it again from scratch. */
+  forget(): void {
+    this.states.fill(0);
+    this.visible.fill(0);
+    this.terrain.fill(null);
+    this.buildings.clear();
+    this.dirtyTerrain.length = 0;
+    this.visibleCache = null;
+    this.lastEntities = null;
+  }
+
   update(positions: ReadonlyMap<string, VisualPoint>, force = false): boolean {
     this.positions = positions;
     this.visibleCache = null;

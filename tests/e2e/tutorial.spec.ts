@@ -23,6 +23,12 @@ test('after Play the tutorial is offered and "Yes" leads to the race choice and 
     return { ai: sim.aiControllers.size, map: sim.map.definition.id, villages: sim.entities.all().filter((entity) => entity.kind === 'village').length };
   });
   expect(match).toEqual({ ai: 0, map: 'PRACTICE_ISLAND', villages: 0 });
+  // The enemy waits beside his base, in the dark until the player explores.
+  const enemy = await page.evaluate(() => {
+    const sim = (window as unknown as { __simulation: { entities: { get(id: string): unknown; all(): Array<{ team: string; kind: string }> }; fog: { isEntityVisible(team: string, entity: unknown): boolean } } }).__simulation;
+    return { soldiers: sim.entities.all().filter((entity) => entity.team === 'red' && entity.kind === 'soldier').length, seen: sim.fog.isEntityVisible('blue', sim.entities.get('red-base')) };
+  });
+  expect(enemy).toEqual({ soldiers: 2, seen: false });
 });
 
 test('leaving the practice reloads the game without the practice', async ({ page }) => {
