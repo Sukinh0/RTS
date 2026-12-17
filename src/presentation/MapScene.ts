@@ -29,6 +29,7 @@ import { TooltipManager } from './TooltipManager';
 import { resolveMatchSeed } from './matchSeed';
 import { openMainMenu } from './mainMenu';
 import { openRacePicker, shouldAskRace, wantedRace } from './racePicker';
+import { openTutorial, shouldOfferTutorial, tutorialSkipped } from './tutorial';
 import { buildingCost, buildingSight, raceOf, RACE_CONFIG, RACE_NAMES, unitCost, unitMaxHp, uniqueUnitOf, type Race } from '../core/races/races';
 import type { UpgradeKind } from '../core/races/VillageUpgradeSystem';
 import { villageTexture } from './villageArt';
@@ -502,8 +503,13 @@ export class MapScene extends Phaser.Scene {
     // A match taken up again already has its races.
     if (this.room && this.savedRoom) return;
     const askRace = () => { close = openRacePicker(pick, showMenu); };
+    // Only a game against the computer passes through here: a room goes straight to the race choice.
+    const afterPlay = () => {
+      if (shouldOfferTutorial(window.location.search, navigator.webdriver, tutorialSkipped())) close = openTutorial(askRace, showMenu);
+      else askRace();
+    };
     const showMenu = () => {
-      close = openMainMenu(askRace);
+      close = openMainMenu(afterPlay);
     };
     // Whoever opened a room has already chosen to play.
     if (this.room) askRace(); else showMenu();
