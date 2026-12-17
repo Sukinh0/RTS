@@ -29,7 +29,8 @@ import { TooltipManager } from './TooltipManager';
 import { resolveMatchSeed } from './matchSeed';
 import { openMainMenu } from './mainMenu';
 import { openRacePicker, shouldAskRace, wantedRace } from './racePicker';
-import { openTutorial, shouldOfferTutorial, tutorialSkipped } from './tutorial';
+import { openTutorial, rememberSkip, shouldOfferTutorial, tutorialSkipped } from './tutorial';
+import { mountCoach, type Coach } from './coach';
 import { buildingCost, buildingSight, raceOf, RACE_CONFIG, RACE_NAMES, unitCost, unitMaxHp, uniqueUnitOf, type Race } from '../core/races/races';
 import type { UpgradeKind } from '../core/races/VillageUpgradeSystem';
 import { villageTexture } from './villageArt';
@@ -361,6 +362,11 @@ export class MapScene extends Phaser.Scene {
   private readonly worldEffects: WorldEffect[] = [];
   private selectionVisualSignature = '';
   private firstSteps: FirstStepsCard | null = null;
+  /** The guided practice match, when the player took the tutorial. */
+  private practice = false;
+  private coach: Coach | null = null;
+  private coachFoesSpawned = false;
+  private coachNextAt = 0;
   private firstStepsNextAt = 0;
   private everSelectedWorker = false;
   private readonly effectPool: Phaser.GameObjects.Image[] = [];
@@ -484,6 +490,7 @@ export class MapScene extends Phaser.Scene {
       this.simulation.platoons.teams = new Set(this.room ? ['blue', 'red'] : [this.side]);
       this.visualFog.setSightRule((building, radius) => buildingSight(raceOf(this.simulation.races, building.team), radius));
       this.simulation.gameSpeed = 1;
+      if (this.practice) this.startPractice();
       document.querySelector('#game')?.setAttribute('data-player-race', race ?? 'none');
       const label = document.querySelector('#team-race');
       if (label) label.textContent = race ? RACE_NAMES[race] : '';
@@ -505,7 +512,9 @@ export class MapScene extends Phaser.Scene {
     const askRace = () => { close = openRacePicker(pick, showMenu); };
     // Only a game against the computer passes through here: a room goes straight to the race choice.
     const afterPlay = () => {
-      if (shouldOfferTutorial(window.location.search, navigator.webdriver, tutorialSkipped())) close = openTutorial(askRace, showMenu);
+      if (shouldOfferTutorial(window.location.search, navigator.webdriver, tutorialSkipped())) {
+        close = openTutorial((practice) => { this.practice = practice; askRace(); }, showMenu);
+      }
       else askRace();
     };
     const showMenu = () => {
@@ -514,6 +523,49 @@ export class MapScene extends Phaser.Scene {
     // Whoever opened a room has already chosen to play.
     if (this.room) askRace(); else showMenu();
     this.events.once('shutdown', () => close());
+  }
+
+  /** Turns the match into the guided practice: nobody attacks, there is money to spend, the balloons guide. */
+  private startPractice(): void {
+    this.simulation.aiControllers.delete(this.foe);
+    this.simulation.addResources(this.side, 400, 400, 200);
+    this.firstSteps?.remove();
+    this.firstSteps = null;
+    this.coach = mountCoach(document.body, (finished) => {
+      if (finished) rememberSkip();
+      window.location.assign(window.location.pathname);
+    });
+    this.coachNextAt = 0;
+  }
+
+  /** Feeds the practice balloons; at the fight step it brings in two enemies and two reinforcements. */
+  private refreshCoach(): void {
+    if (!this.coach || this.time.now < this.coachNextAt) return;
+    this.coachNextAt = this.time.now + 300;
+    const own = this.simulation.stats.snapshot()[this.side];
+    if (this.selection.selectedEntities.some((entity) => entity.team === this.side && entity.category === 'unit' && entity.kind === 'worker')) {
+      this.everSelectedWorker = true;
+    }
+    const barracks = this.simulation.entities.all().filter((entity) => entity.team === this.side && entity.category === 'building' && entity.kind === 'barracks');
+    const step = this.coach.update({
+      selectedWorker: this.everSelectedWorker,
+      woodCollected: own.woodCollected,
+      coinsCollected: own.coinsCollected,
+      barracksPlaced: barracks.length > 0,
+      barracksReady: barracks.some((entity) => entity.category === 'building' && !entity.underConstruction),
+      troopsProduced: own.troopsProduced,
+      troopsKilled: own.troopsKilled,
+    });
+    if (step === 'fight' && !this.coachFoesSpawned) {
+      this.coachFoesSpawned = true;
+      const [baseX, baseY] = this.map.definition.teamStarts[this.side].base;
+      const toward = this.side === 'blue' ? 1 : -1;
+      this.simulation.instantSpawn(this.foe, 'soldier', baseX + toward * 14, baseY + 3);
+      this.simulation.instantSpawn(this.foe, 'soldier', baseX + toward * 15, baseY + 5);
+      this.simulation.instantSpawn(this.side, 'soldier', baseX + toward * 4, baseY + 6);
+      this.simulation.instantSpawn(this.side, 'soldier', baseX + toward * 5, baseY + 7);
+      this.centerCameraOn(baseX + toward * 8, baseY + 4);
+    }
   }
 
   /** Joins the room: from here on the match only advances together with the other player's. */
@@ -769,6 +821,8 @@ export class MapScene extends Phaser.Scene {
       this.minimap.detach();
       this.firstSteps?.remove();
       this.firstSteps = null;
+      this.coach?.remove();
+      this.coach = null;
     });
 
     const soundBtn = document.querySelector<HTMLButtonElement>('#btn-sound-toggle');
@@ -2176,6 +2230,7 @@ export class MapScene extends Phaser.Scene {
       this.hudAlerts?.refresh();
     }
     this.refreshFirstSteps();
+    this.refreshCoach();
     this.minimap.render(this.cameras.main.worldView, CELL_SIZE, this.displayPositions, visionChanged);
     if (this.simulation.result) return;
     const camera = this.cameras.main;
