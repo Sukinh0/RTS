@@ -427,6 +427,10 @@ export class FabioController implements TeamController {
     if (trained < 3) return null;
     // He plays until the barracks are full and then adds one: a capped army with coins in the bank
     // is what stalled the opponent at five fighters while it kept hiring workers.
+    // The archery and the stable he is set to need are built after the first three troops, not only when
+    // the barracks fill: waiting for that left more than half of the matches without a single knight.
+    const lacking = this.missingTrainer(buildings);
+    if (lacking && builders > 0) return { type: 'building', kind: lacking };
     const full = capacity.militaryUnits + capacity.militaryQueued >= capacity.militaryCapacity;
     if (this.barracksWhenFull && full && builders > 0 && (trainers() < barracksLimit || this.missingTrainer(buildings))) {
       return { type: 'building', kind: this.nextTrainingBuilding(buildings) };
