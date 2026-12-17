@@ -91,10 +91,20 @@ describe('picking who builds from the village centre', () => {
       expect(pickBuilder(s, 'blue', 'tower', [112, 70])?.id).toBe(free.id);
     });
 
-    it('takes a gatherer on cooldown over a ready gold miner', () => {
+    it('takes a ready gold miner over a gatherer on cooldown, which would refuse the order', () => {
       const s = ground();
       const miner = spawn(s, 'builder', 111);
       const gatherer = spawn(s, 'builder', 95);
+      gatherer.cooldownUntilTick = s.clock.ticks + 50;
+      working(s, { [miner.id]: 'mine', [gatherer.id]: 'gather' });
+      expect(pickBuilder(s, 'blue', 'tower', [112, 70])?.id).toBe(miner.id);
+    });
+
+    it('keeps gold miners last among those on cooldown too', () => {
+      const s = ground();
+      const miner = spawn(s, 'builder', 111);
+      const gatherer = spawn(s, 'builder', 95);
+      miner.cooldownUntilTick = s.clock.ticks + 50;
       gatherer.cooldownUntilTick = s.clock.ticks + 50;
       working(s, { [miner.id]: 'mine', [gatherer.id]: 'gather' });
       expect(pickBuilder(s, 'blue', 'tower', [112, 70])?.id).toBe(gatherer.id);
