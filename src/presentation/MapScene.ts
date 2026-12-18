@@ -47,6 +47,7 @@ import { mountTouchBar, type TouchBar } from './touchBar';
 import { TOWER_GARRISON } from '../core/systems/GarrisonSystem';
 import { recordMatch } from '../recording/MatchRecorder';
 import { createBrowserSink, recordingId } from '../recording/browserSink';
+import { assignRaces } from '../core/ai/raceTactics';
 import { IA02_KEY, LEAGUE_KEY, readChampion, readIa02Champion, readFabioChampion, readLeagueOpponent, wantedProfile, TRAINED_AI_KEY, TRAINED_FABIO_KEY, wantsFabio, wantsTrainedAI, wantsTrainedFabio } from './trainedAI';
 import {
   assignFormationSlots,
@@ -481,9 +482,12 @@ export class MapScene extends Phaser.Scene {
    */
   private applyDifficulty(level: Difficulty | null): void {
     if (level === null || level === 'easy') return;
+    // Normal and relentless opponents play a race too, drawn from the match's seed.
+    const foeRace = assignRaces(this.simulation.seed)[this.foe];
+    this.simulation.setRace(this.foe, foeRace);
     if (level === 'normal') {
       this.simulation.enableFabio(this.foe);
-      this.showOpponentBadge(tr('Adversário: Normal ("Fabio", equilibrado)', 'Opponent: Normal ("Fabio", balanced)'));
+      this.showOpponentBadge(tr(`Adversário: Normal ("Fabio", ${RACE_NAMES[foeRace]})`, `Opponent: Normal ("Fabio", ${RACE_NAMES[foeRace]})`));
       return;
     }
     const champion = readIa02Champion(this.cache.text.get(IA02_KEY));
@@ -491,8 +495,8 @@ export class MapScene extends Phaser.Scene {
     controller.fortification.enabled = true;
     this.foePlatoons = champion.platoons;
     this.showOpponentBadge(champion.fromFile
-      ? tr(`Adversário: Implacável (IA 0.2, versão ${champion.version}, geração ${champion.generation})`, `Opponent: Relentless (IA 0.2, version ${champion.version}, generation ${champion.generation})`)
-      : tr('Adversário: Implacável (campeã embutida)', 'Opponent: Relentless (built-in champion)'));
+      ? tr(`Adversário: Implacável (IA 0.2, versão ${champion.version}, geração ${champion.generation}, ${RACE_NAMES[foeRace]})`, `Opponent: Relentless (IA 0.2, version ${champion.version}, generation ${champion.generation}, ${RACE_NAMES[foeRace]})`)
+      : tr(`Adversário: Implacável (campeã embutida, ${RACE_NAMES[foeRace]})`, `Opponent: Relentless (built-in champion, ${RACE_NAMES[foeRace]})`));
   }
 
   /** `?ia=lider` or a profile name: an opponent from the profile league. */

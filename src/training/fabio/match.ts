@@ -1,5 +1,6 @@
 import { DEFAULT_STRATEGY } from '../../core/ai/AIStrategy';
 import type { CompositionFloors, FabioTuning } from '../../core/ai/FabioController';
+import { assignRaces } from '../../core/ai/raceTactics';
 import { SeededRng } from '../../core/game/SeededRng';
 import { Simulation } from '../../core/game/Simulation';
 import type { Team } from '../../map/MapGrid';
@@ -18,6 +19,8 @@ export interface FabioJob {
   platoons?: boolean;
   /** Minimums of each troop the Fabios keep, whatever the genes say. */
   floors?: CompositionFloors;
+  /** Each side plays a race drawn from the seed (the same for both Fabios of a swapped pair). */
+  races?: boolean;
   /** Who is playing, for the league's records; not used by the match itself. */
   labels?: { challenger: string; opponent: string };
 }
@@ -47,10 +50,17 @@ export interface FabioOutcome {
 }
 
 /** One headless match between two Fabios, seen from the challenger. */
-export function playFabioMatch({ challenger, opponent, seed, side, maxSeconds, externalAI, platoons, floors }: FabioJob): FabioOutcome {
+export function playFabioMatch({ challenger, opponent, seed, side, maxSeconds, externalAI, platoons, floors, races }: FabioJob): FabioOutcome {
   const simulation = new Simulation(seed);
   // The game hides still units in forests; the Fabios train under the same rule.
   simulation.forestCover.enabled = true;
+  if (races) {
+    const drawn = assignRaces(seed);
+    for (const team of ['blue', 'red'] as const) {
+      // The old AI plays without a race.
+      if (!(externalAI && team !== side)) simulation.setRace(team, drawn[team]);
+    }
+  }
   const map = summarizeMap(simulation);
   // Small timing differences, tied to the colour, so seeds give different matches.
   const timing = new SeededRng((seed ^ 0x5ca1ab1e) >>> 0);
