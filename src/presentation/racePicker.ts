@@ -1,4 +1,5 @@
 import { tr } from '../i18n';
+import { DIFFICULTIES, difficultyLabel, type Difficulty } from './difficulty';
 import { raceEmblem } from './raceEmblems';
 import { parseRace, RACE_CONFIG, RACE_NAMES, RACES, type Race } from '../core/races/races';
 
@@ -57,7 +58,12 @@ export function shouldAskRace(search: string, automated: boolean): boolean {
 }
 
 /** Covers the match until the player picks a race. */
-export function openRacePicker(onPick: (race: Race | null) => void, onBack?: () => void): () => void {
+export function openRacePicker(
+  onPick: (race: Race | null) => void,
+  onBack?: () => void,
+  /** Solo matches also choose how hard the computer plays; the caller saves and applies it. */
+  difficulty?: { value: Difficulty; onChange: (level: Difficulty) => void },
+): () => void {
   const overlay = document.createElement('section');
   overlay.id = 'race-picker';
   overlay.setAttribute('role', 'dialog');
@@ -74,6 +80,29 @@ export function openRacePicker(onPick: (race: Race | null) => void, onBack?: () 
   };
   add(card, 'h1', 'race-title', tr('Escolha sua raça', 'Choose your race'));
   add(card, 'p', 'race-hint', tr('A escolha vale para a partida inteira.', 'The choice lasts the whole match.'));
+  if (difficulty) {
+    const row = add(card, 'div', 'difficulty-row');
+    row.setAttribute('role', 'group');
+    row.setAttribute('aria-label', tr('Dificuldade', 'Difficulty'));
+    add(row, 'span', 'difficulty-title', tr('Dificuldade', 'Difficulty'));
+    for (const level of DIFFICULTIES) {
+      const info = difficultyLabel(level);
+      const button = add(row, 'button', 'difficulty-option');
+      button.type = 'button';
+      button.id = `btn-difficulty-${level}`;
+      button.dataset.difficulty = level;
+      button.title = info.text;
+      add(button, 'strong', 'difficulty-name', info.name);
+      add(button, 'span', 'difficulty-text', info.text);
+      button.setAttribute('aria-pressed', String(level === difficulty.value));
+      button.addEventListener('click', () => {
+        difficulty.onChange(level);
+        for (const other of Array.from(row.querySelectorAll('.difficulty-option'))) {
+          other.setAttribute('aria-pressed', String(other === button));
+        }
+      });
+    }
+  }
   const list = add(card, 'div', 'race-list');
   const option = (parent: HTMLElement, race: Race | null, className: string) => {
     const button = add(parent, 'button', className);

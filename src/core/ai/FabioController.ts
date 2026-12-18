@@ -53,6 +53,9 @@ export type CompositionFloors = Partial<Record<UnitKind, number>>;
 /** The order the floors are filled in: the front line first, then the ranged, then the mobile. */
 /** Coins in the bank that count as piled up, and how many barracks that lets him add past the tuned number. */
 const SURPLUS_COINS = 300;
+/** Coins banked and wood below which the idle hands all go to wood, except one that keeps mining. */
+const WOOD_RUSH_COINS = 400;
+const WOOD_RUSH_BELOW = 60;
 const EXTRA_BARRACKS = 2;
 const FLOOR_ORDER: UnitKind[] = ['shieldbearer', 'archer', 'knight'];
 
@@ -332,6 +335,14 @@ export class FabioController implements TeamController {
       if (stock.wood < 300 && woodBusy) wood = hands;
       else stone = hands;
     } else if (stock.wood < 300) wood = hands;
+    // Housing is full, gold is piling up and wood is the thing missing (a house needs it): put the hands on wood.
+    // An opening where a worker was lost left one hand on wood and 1200 coins idle for ten minutes in a real game.
+    const housing = this.simulation.production.getCapacity(this.team);
+    const blockedOnHouse = housing.civilianUnits + housing.civilianQueued >= housing.civilianCapacity;
+    if (blockedOnHouse && stock.coins >= WOOD_RUSH_COINS && stock.wood < WOOD_RUSH_BELOW && free.length >= 2) {
+      wood = Math.max(wood, free.length - 1);
+      stone = 0;
+    }
     // With both piles full, every hand mines gold.
     if (stone > 0 && this.memory.discoveredStones.length === 0) {
       stone = 0;

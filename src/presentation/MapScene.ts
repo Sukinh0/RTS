@@ -28,6 +28,7 @@ import { registerBarricadeTextures } from './BarricadeVisuals';
 import { TooltipManager } from './TooltipManager';
 import { resolveMatchSeed } from './matchSeed';
 import { openMainMenu } from './mainMenu';
+import { difficultyFromSearch, loadDifficulty, resolveDifficulty, saveDifficulty, offersDifficulty, type Difficulty } from './difficulty';
 import { openRacePicker, shouldAskRace, wantedRace } from './racePicker';
 import { openTutorial, rememberSkip, shouldOfferTutorial, tutorialSkipped } from './tutorial';
 import { mountCoach, type Coach } from './coach';
@@ -46,7 +47,7 @@ import { mountTouchBar, type TouchBar } from './touchBar';
 import { TOWER_GARRISON } from '../core/systems/GarrisonSystem';
 import { recordMatch } from '../recording/MatchRecorder';
 import { createBrowserSink, recordingId } from '../recording/browserSink';
-import { LEAGUE_KEY, readChampion, readFabioChampion, readLeagueOpponent, wantedProfile, TRAINED_AI_KEY, TRAINED_FABIO_KEY, wantsFabio, wantsTrainedAI, wantsTrainedFabio } from './trainedAI';
+import { IA02_KEY, LEAGUE_KEY, readChampion, readIa02Champion, readFabioChampion, readLeagueOpponent, wantedProfile, TRAINED_AI_KEY, TRAINED_FABIO_KEY, wantsFabio, wantsTrainedAI, wantsTrainedFabio } from './trainedAI';
 import {
   assignFormationSlots,
   getMarchDirection,
@@ -303,6 +304,10 @@ export class MapScene extends Phaser.Scene {
   private readonly trainedAI = wantsTrainedAI(window.location.search);
   private readonly fabio = wantsFabio(window.location.search);
   private readonly trainedFabio = wantsTrainedFabio(window.location.search);
+  /** The level the player picked (or picked last time); an address or an automated browser may override it. */
+  private pickedDifficulty: Difficulty = loadDifficulty();
+  /** True when the computer plays with platoons (the hard level). */
+  private foePlatoons = false;
   private readonly leagueProfile = wantedProfile(window.location.search);
   private readonly simulation = (() => {
     const simulation = new Simulation(chooseMapLayout(window.location.search));
@@ -463,6 +468,33 @@ export class MapScene extends Phaser.Scene {
       : tr('Fabio treinado não encontrado: rode o TREINAR_FABIO primeiro. Jogando contra o original.', 'Trained Fabio not found: run TREINAR_FABIO first. Playing against the original.'));
   }
 
+  /** The level this match starts with; null keeps the usual AI (a room, `?noai`, another `?ia=`, automated browsers). */
+  private startingDifficulty(): Difficulty | null {
+    // The guided practice has nobody attacking: it keeps its own opponent.
+    if (this.practice) return null;
+    return resolveDifficulty(window.location.search, navigator.webdriver, Boolean(this.roomCode), this.pickedDifficulty);
+  }
+
+  /**
+   * Sets up the computer for the chosen level, before the first tick. Easy keeps the usual AI;
+   * normal is the Fabio of his own habits; hard is the IA 0.2 champion with platoons and troop floors.
+   */
+  private applyDifficulty(level: Difficulty | null): void {
+    if (level === null || level === 'easy') return;
+    if (level === 'normal') {
+      this.simulation.enableFabio(this.foe);
+      this.showOpponentBadge(tr('Adversário: Normal ("Fabio", equilibrado)', 'Opponent: Normal ("Fabio", balanced)'));
+      return;
+    }
+    const champion = readIa02Champion(this.cache.text.get(IA02_KEY));
+    const controller = this.simulation.enableFabio(this.foe, { tuning: champion.tuning, platoons: champion.platoons, floors: champion.floors });
+    controller.fortification.enabled = true;
+    this.foePlatoons = champion.platoons;
+    this.showOpponentBadge(champion.fromFile
+      ? tr(`Adversário: Implacável (IA 0.2, versão ${champion.version}, geração ${champion.generation})`, `Opponent: Relentless (IA 0.2, version ${champion.version}, generation ${champion.generation})`)
+      : tr('Adversário: Implacável (campeã embutida)', 'Opponent: Relentless (built-in champion)'));
+  }
+
   /** `?ia=lider` or a profile name: an opponent from the profile league. */
   private enableLeagueOpponent(wanted: string): void {
     const { profile, tuning, generation } = readLeagueOpponent(wanted, this.cache.text.get(LEAGUE_KEY));
@@ -499,13 +531,15 @@ export class MapScene extends Phaser.Scene {
   /** The player's race is set before the first tick; the AI always plays without one. */
   private chooseRace(): void {
     const pick = (race: Race | null) => {
+      this.applyDifficulty(this.startingDifficulty());
       this.simulation.setRace(this.side, race);
       registerRaceVariants(this, race);
       // The game hides still units in forests; training and headless matches keep the old rules.
       this.simulation.forestCover.enabled = true;
       this.simulation.platoons.enabled = true;
       // In a room both players command platoons; the computer does not.
-      this.simulation.platoons.teams = new Set(this.room ? ['blue', 'red'] : [this.side]);
+      // The hard computer opponent plays with platoons too.
+      this.simulation.platoons.teams = new Set(this.room ? ['blue', 'red'] : this.foePlatoons ? [this.side, this.foe] : [this.side]);
       this.visualFog.setSightRule((building, radius) => buildingSight(raceOf(this.simulation.races, building.team), radius));
       this.simulation.gameSpeed = 1;
       if (this.practice) this.startPractice();
@@ -527,7 +561,10 @@ export class MapScene extends Phaser.Scene {
     this.simulation.gameSpeed = 0;
     // A match taken up again already has its races.
     if (this.room && this.savedRoom) return;
-    const askRace = () => { close = openRacePicker(pick, showMenu); };
+    const choice = !this.room && !this.practice && offersDifficulty(window.location.search, navigator.webdriver, false) && !difficultyFromSearch(window.location.search)
+      ? { value: this.pickedDifficulty, onChange: (level: Difficulty) => { this.pickedDifficulty = level; saveDifficulty(level); } }
+      : undefined;
+    const askRace = () => { close = openRacePicker(pick, showMenu, choice); };
     // Only a game against the computer passes through here: a room goes straight to the race choice.
     const afterPlay = () => {
       if (shouldOfferTutorial(window.location.search, navigator.webdriver, tutorialSkipped())) {
@@ -751,6 +788,9 @@ export class MapScene extends Phaser.Scene {
   preload(): void {
     preloadTinySwords(this);
     if (this.leagueProfile) this.load.text(LEAGUE_KEY, `${import.meta.env.BASE_URL}${LEAGUE_KEY}.json`);
+    if (this.startingDifficulty() === 'hard' || (offersDifficulty(window.location.search, navigator.webdriver, Boolean(this.roomCode)))) {
+      this.load.text(IA02_KEY, `${import.meta.env.BASE_URL}${IA02_KEY}.json`);
+    }
     if (this.trainedFabio) this.load.text(TRAINED_FABIO_KEY, `${import.meta.env.BASE_URL}${TRAINED_FABIO_KEY}.json`);
     if (this.trainedAI) this.load.text(TRAINED_AI_KEY, `${import.meta.env.BASE_URL}${TRAINED_AI_KEY}.json`);
   }
