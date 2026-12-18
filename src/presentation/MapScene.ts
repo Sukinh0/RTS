@@ -419,6 +419,8 @@ export class MapScene extends Phaser.Scene {
   /** True when this device kept a match of this room. */
   private savedRoom = false;
   private nextHudRefreshAt = 0;
+  private fogMaskRevision = -1;
+  private fogMaskRevealAll = false;
   private lastVisibleCount = -1;
   private lastExploredCount = -1;
   private lastCamX = '';
@@ -3909,22 +3911,24 @@ export class MapScene extends Phaser.Scene {
   }
 
   private drawFog(): void {
-    let visibleCount = 0;
-    let exploredCount = 0;
-    const pixels = this.fogPixels;
-    // Desaturada e translúcida: a névoa cobre o terreno sem virar um bloco preto.
-    const FOG_PIXEL = ((Math.round(0.74 * 255) << 24) | (0x5c << 16) | (0x50 << 8) | 0x24) >>> 0;
-    let ptr = 0;
-    for (let y = 0; y < this.map.height; y += 1) {
-      for (let x = 0; x < this.map.width; x += 1, ptr += 1) {
-        const state = this.visualFog.rawState(x, y);
-        if (state === 2) visibleCount += 1;
-        else if (state === 1) exploredCount += 1;
-        pixels[ptr] = state === 0 ? FOG_PIXEL : 0;
+    // Only unknown cells are tinted, so the mask changes when a cell is first seen,
+    // when the memory is wiped or when full-map vision toggles; other updates skip the GPU upload.
+    if (this.fogMaskRevision !== this.visualFog.unknownRevision || this.fogMaskRevealAll !== this.visualFog.revealAll) {
+      this.fogMaskRevision = this.visualFog.unknownRevision;
+      this.fogMaskRevealAll = this.visualFog.revealAll;
+      const pixels = this.fogPixels;
+      // Desaturada e translúcida: a névoa cobre o terreno sem virar um bloco preto.
+      const FOG_PIXEL = ((Math.round(0.74 * 255) << 24) | (0x5c << 16) | (0x50 << 8) | 0x24) >>> 0;
+      let ptr = 0;
+      for (let y = 0; y < this.map.height; y += 1) {
+        for (let x = 0; x < this.map.width; x += 1, ptr += 1) {
+          pixels[ptr] = this.visualFog.rawState(x, y) === 0 ? FOG_PIXEL : 0;
+        }
       }
+      this.fogTexture.getContext().putImageData(this.fogImageData, 0, 0);
+      this.fogTexture.refresh();
     }
-    this.fogTexture.getContext().putImageData(this.fogImageData, 0, 0);
-    this.fogTexture.refresh();
+    const { visible: visibleCount, explored: exploredCount } = this.visualFog.countStates();
     if (visibleCount !== this.lastVisibleCount || exploredCount !== this.lastExploredCount) {
       this.lastVisibleCount = visibleCount;
       this.lastExploredCount = exploredCount;

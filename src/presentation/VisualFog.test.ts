@@ -79,3 +79,54 @@ describe('drawn fog and hiding in the forest', () => {
     expect(fog.isEntityVisible(red)).toBe(true);
   });
 });
+
+describe('fog bookkeeping used by the renderer', () => {
+  it('bumps unknownRevision only when new ground is discovered, not when sight merely shifts', () => {
+    const simulation = new Simulation(5);
+    const fog = new VisualFog(simulation.map, simulation.entities, 'blue');
+    fog.update(new Map(), true);
+    const first = fog.unknownRevision;
+    expect(first).toBeGreaterThan(0);
+    // Nothing changed: no new cells.
+    fog.update(new Map(), true);
+    expect(fog.unknownRevision).toBe(first);
+    // Moving a worker onto never-seen ground reveals cells.
+    const worker = simulation.entities.all().find((e) => e.category === 'unit' && e.team === 'blue')!;
+    const moved = new Map([[worker.id, { x: worker.x + 40, y: worker.y }]]);
+    fog.update(moved, true);
+    const second = fog.unknownRevision;
+    expect(second).toBeGreaterThan(first);
+    // Going back only turns visible cells into explored ones.
+    fog.update(new Map(), true);
+    fog.update(moved, true);
+    expect(fog.unknownRevision).toBe(second);
+  });
+
+  it('counts visible and explored cells from its state array', () => {
+    const simulation = new Simulation(5);
+    const fog = new VisualFog(simulation.map, simulation.entities, 'blue');
+    fog.update(new Map(), true);
+    const counts = fog.countStates();
+    let visible = 0, explored = 0;
+    for (let y = 0; y < simulation.map.height; y += 1) {
+      for (let x = 0; x < simulation.map.width; x += 1) {
+        const state = fog.rawState(x, y);
+        if (state === 2) visible += 1;
+        else if (state === 1) explored += 1;
+      }
+    }
+    expect(counts).toEqual({ visible, explored });
+    fog.revealAll = true;
+    expect(fog.countStates().visible).toBe(simulation.map.width * simulation.map.height);
+  });
+
+  it('forget() wipes memory and invalidates the mask', () => {
+    const simulation = new Simulation(5);
+    const fog = new VisualFog(simulation.map, simulation.entities, 'blue');
+    fog.update(new Map(), true);
+    const before = fog.unknownRevision;
+    fog.forget();
+    expect(fog.unknownRevision).toBeGreaterThan(before);
+    expect(fog.countStates()).toEqual({ visible: 0, explored: 0 });
+  });
+});
