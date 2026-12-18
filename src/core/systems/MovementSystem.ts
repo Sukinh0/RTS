@@ -46,6 +46,10 @@ const busyWhileWalking = (unit: UnitEntity) => unit.kind === 'worker' || unit.ki
  * Walks units one cell at a time: `movement` cells per `movementCooldownSeconds`.
  * Steps have their own timer (`moveReadyTick`), so troops are not held by the attack cooldown.
  */
+/** Groups at least this big, travelling farther than this, search with the terrain distance field. */
+const GUIDE_MIN_UNITS = 16;
+const GUIDE_MIN_DISTANCE = 16;
+
 export class MovementSystem {
   private readonly events: MovementEvent[] = [];
   private readonly failures: MovementFailureEvent[] = [];
@@ -252,23 +256,39 @@ export class MovementSystem {
         }
       }
     }
-    const useGuide = this.sortedUnits.length >= 32 && Math.max(Math.abs(goal[0] - unit.x), Math.abs(goal[1] - unit.y)) > 24
+    // The static distance field amortizes the many searches a group makes toward one region.
+    const useGuide = this.sortedUnits.length >= GUIDE_MIN_UNITS && Math.max(Math.abs(goal[0] - unit.x), Math.abs(goal[1] - unit.y)) > GUIDE_MIN_DISTANCE
       && this.entities.map.isPassable(unit.x, unit.y);
-    const path = findPath(this.entities.map, [unit.x, unit.y], goal,
-      (x, y) => {
-        if (!this.entities.map.isPassable(x, y)) return false;
-        const b = this.entities.atCell(x, y);
-        if (b && b.category === 'building') return false;
-        if (b && b.category === 'unit' && b.id !== unit.id) {
-          if (x === goal[0] && y === goal[1]) return false;
-          if (b.team !== unit.team) return false;
-          if (!b.moveTarget) return false;
-        }
-        return true;
-      },
-      useGuide ? terrainHeuristic(this.entities.map, goal) : undefined);
+    const canEnter = (x: number, y: number): boolean => {
+      if (!this.entities.map.isPassable(x, y)) return false;
+      const b = this.entities.atCell(x, y);
+      if (b && b.category === 'building') return false;
+      if (b && b.category === 'unit' && b.id !== unit.id) {
+        if (x === goal[0] && y === goal[1]) return false;
+        if (b.team !== unit.team) return false;
+        if (!b.moveTarget) return false;
+      }
+      return true;
+    };
+    // A goal whose eight neighbours are all closed to this unit cannot be reached; searching
+    // would only exhaust the expansion budget and return null, so answer null directly.
+    const path = this.goalSealed(unit, goal, canEnter) ? null
+      : findPath(this.entities.map, [unit.x, unit.y], goal, canEnter,
+        useGuide ? terrainHeuristic(this.entities.map, goal) : undefined);
     this.routes.set(unit, { goal: [goal[0], goal[1]], path, x: unit.x, y: unit.y, spatial, navigation, searchedAtTick: currentTick });
     return path;
+  }
+
+  /** True when the search from the unit to `goal` provably has no route: same result as running A* to its limit. */
+  private goalSealed(unit: UnitEntity, goal: Point, canEnter: (x: number, y: number) => boolean): boolean {
+    if (Math.max(Math.abs(goal[0] - unit.x), Math.abs(goal[1] - unit.y)) <= 1) return false;
+    if (!canEnter(goal[0], goal[1])) return false;
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        if ((dx !== 0 || dy !== 0) && canEnter(goal[0] + dx, goal[1] + dy)) return false;
+      }
+    }
+    return true;
   }
 
   private routeIsFree(unit: UnitEntity, path: Point[], start: number): boolean {

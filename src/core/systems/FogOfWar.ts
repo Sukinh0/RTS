@@ -21,6 +21,8 @@ interface TeamFog {
   buildings: Map<number, BuildingMemory>;
   /** The map revision the remembered terrain was last read at. */
   terrainRevision: number;
+  /** What the building memory was last rebuilt from; an identical signature means the rebuild would be a no-op. */
+  buildingSignature: number[] | null;
 }
 
 const TOWER_HALF_SPAN = 9;
@@ -38,10 +40,12 @@ export class FogOfWar {
       terrain: Array<Terrain | null>(map.width * map.height).fill(null),
       buildings: new Map(),
       terrainRevision: -1,
+      buildingSignature: null,
     });
     this.teams = { blue: makeFog(), red: makeFog() };
   }
 
+  private readonly buildingSignature: number[] = [];
   private sightRule: (owner: Owner, radius: number) => number = (_owner, radius) => radius;
 
   /** How far a side's buildings see, given the standard radius. */
@@ -61,6 +65,7 @@ export class FogOfWar {
       fog.terrain.fill(null);
       fog.buildings.clear();
       fog.terrainRevision = -1;
+      fog.buildingSignature = null;
     }
   }
 
@@ -186,18 +191,31 @@ export class FogOfWar {
     const mapChanged = fog.terrainRevision !== this.map.navigationRevision;
     fog.terrainRevision = this.map.navigationRevision;
     const state = fog.state;
+    let revealed = 0;
     for (let index = 0; index < visible.length; index += 1) {
       const before = state[index];
       if (visible[index]) state[index] = 2;
       else if (before !== 0) state[index] = 1;
       else continue;
+      revealed += 1;
       if (before === 0 || mapChanged) fog.terrain[index] = this.map.terrainAtIndex(index);
     }
-    this.rememberBuildings(fog);
+    this.rememberBuildings(fog, revealed);
   }
 
   /** Revealed cells remember exactly the buildings that stand on them now. */
-  private rememberBuildings(fog: TeamFog): void {
+  private rememberBuildings(fog: TeamFog, revealed: number): void {
+    // Memory depends only on the roster, each building's hp/owner and which cells are revealed
+    // (revealing is monotonic, so an equal count means the same cells). Unchanged: nothing to redo.
+    const signature = this.buildingSignature;
+    signature.length = 0;
+    signature.push(this.entities.revision, revealed);
+    for (const entity of this.entities.all()) {
+      if (entity.category === 'building') signature.push(entity.hp, entity.maxHp, entity.team === 'blue' ? 1 : entity.team === 'red' ? 2 : 0);
+    }
+    const previous = fog.buildingSignature;
+    if (previous && previous.length === signature.length && previous.every((value, i) => value === signature[i])) return;
+    fog.buildingSignature = signature.slice();
     for (const index of fog.buildings.keys()) {
       const occupant = this.entities.atCell(index % this.map.width, Math.floor(index / this.map.width));
       if (occupant?.category !== 'building') fog.buildings.delete(index);

@@ -93,3 +93,39 @@ describe('multiplayer determinism', () => {
     expect(stateHash(match)).toBe(before);
   });
 });
+
+describe('stateHash sensitivity', () => {
+  const setup: MatchSetup = { seed: 77, races: { blue: 'raffitz', red: 'tengui' } };
+
+  it('is equal for identical matches and changes with any divergence', () => {
+    const a = createVersusMatch(setup);
+    const b = createVersusMatch(setup);
+    expect(stateHash(a)).toBe(stateHash(b));
+    expect(stateHash(a)).toMatch(/^[0-9a-f]{8}$/);
+
+    // Hit points.
+    const unit = units(b, 'blue')[0];
+    unit.hp -= 1;
+    const hurt = stateHash(b);
+    expect(hurt).not.toBe(stateHash(a));
+    unit.hp += 1;
+    expect(stateHash(b)).toBe(stateHash(a));
+
+    // Position (through the store, so indexes stay consistent).
+    const spot = [unit.x + 1, unit.y] as const;
+    if (b.entities.moveUnit(unit.id, spot[0], spot[1])) {
+      expect(stateHash(b)).not.toBe(stateHash(a));
+      b.entities.moveUnit(unit.id, unit.x - 1, unit.y);
+      expect(stateHash(b)).toBe(stateHash(a));
+    }
+
+    // Stock.
+    b.teams.blue.coins += 1;
+    expect(stateHash(b)).not.toBe(stateHash(a));
+    b.teams.blue.coins -= 1;
+
+    // Time itself.
+    a.advance(1000);
+    expect(stateHash(a)).not.toBe(stateHash(b));
+  });
+});
