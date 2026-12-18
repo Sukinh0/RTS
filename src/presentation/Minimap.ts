@@ -1,3 +1,4 @@
+import { DOM_TELEMETRY } from './domTelemetry';
 import type { MapGrid, Point, Terrain } from '../map/MapGrid';
 import type { EntityStore } from '../core/entities/EntityStore';
 import type { VisualFog, VisualPoint } from './VisualFog';
@@ -108,6 +109,7 @@ export const MINIMAP_BACKGROUND_INTERVAL_MS = 120;
 
 export class Minimap {
   private bgPending = false;
+  private unknownLut = new Uint32Array(0);
   private lastBgBuildMs = Number.NEGATIVE_INFINITY;
   readonly map: MapGrid;
   readonly entities: EntityStore;
@@ -305,6 +307,9 @@ export class Minimap {
     if (this.ctx) {
       this.imgData = this.ctx.createImageData(mapW, mapH);
       this.pixelBuffer = new Uint32Array(this.imgData.data.buffer);
+      // The unexplored haze depends only on (x, y): compute it once.
+      this.unknownLut = new Uint32Array(mapW * mapH);
+      for (let y = 0; y < mapH; y += 1) for (let x = 0; x < mapW; x += 1) this.unknownLut[y * mapW + x] = unknownFogColor(x, y);
       if (typeof document !== 'undefined') {
         this.bgCanvas = document.createElement('canvas');
         this.bgCanvas.width = mapW;
@@ -464,7 +469,7 @@ export class Minimap {
         for (let x = 0; x < width; x += 1) {
           const st = this.fog.rawState(x, y);
           if (st === 0) {
-            pixels[ptr] = unknownFogColor(x, y);
+            pixels[ptr] = this.unknownLut[ptr];
           } else if (st === 2) {
             const terr = this.fog.rawTerrain(x, y);
             pixels[ptr] = terr ? COLORS_VISIBLE[terr] : COLORS_VISIBLE.plain;
@@ -533,6 +538,7 @@ export class Minimap {
     );
 
     // 4. Update data attributes for debugging and automated E2E tests
+    if (!DOM_TELEMETRY) return;
     const centerCellX = Math.round((worldView.x + worldView.width / 2) / cellSize);
     const centerCellY = Math.round((worldView.y + worldView.height / 2) / cellSize);
     this.canvas.setAttribute('data-camera-center', `${centerCellX},${centerCellY}`);

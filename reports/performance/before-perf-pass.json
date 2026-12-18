@@ -1,0 +1,1383 @@
+{
+  "label": "before-perf-pass",
+  "date": "2026-12-18T23:21:14.635Z",
+  "environment": {
+    "node": "v22.23.5",
+    "platform": "linux",
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+    "logicalCpus": 2,
+    "totalMemory": 8413249536
+  },
+  "method": {
+    "ticks": 60,
+    "repeats": 1,
+    "seed": 123,
+    "productionCap": 60,
+    "stressCapOverride": true,
+    "caseTimeoutMs": 30000,
+    "rendering": "VisualFog only; no GPU, no FPS measurement"
+  },
+  "results": [
+    {
+      "count": 50,
+      "scenario": "idle",
+      "ticks": 60,
+      "commandMs": 0.0017510000000129367,
+      "simulation": {
+        "meanMs": 0.32155778333333224,
+        "p95Ms": 0.643714000000017,
+        "maxMs": 5.670627999999994
+      },
+      "visualFog": {
+        "meanMs": 0.14389865000000177,
+        "p95Ms": 0.016665999999986525,
+        "maxMs": 8.220009000000005
+      },
+      "systems": {
+        "movement": {
+          "calls": 60,
+          "totalMs": 0.1968419999999469
+        },
+        "fog": {
+          "calls": 0,
+          "totalMs": 0
+        },
+        "economy": {
+          "calls": 60,
+          "totalMs": 0.020831999999728623
+        },
+        "construction": {
+          "calls": 60,
+          "totalMs": 0.027935000000127275
+        },
+        "production": {
+          "calls": 60,
+          "totalMs": 0.02228399999995645
+        },
+        "engagements": {
+          "calls": 60,
+          "totalMs": 0.30600000000006844
+        },
+        "formations": {
+          "calls": 60,
+          "totalMs": 0.019870999999994865
+        },
+        "combat": {
+          "calls": 60,
+          "totalMs": 5.795026000000121
+        }
+      },
+      "longTicks": [],
+      "heapDeltaBytes": -1374560,
+      "activeEntities": 57,
+      "checksum": "fff605fdb06658d48174f4e32375ce82829166cb5a945067ceb417e50a7647c6",
+      "repeat": 0
+    },
+    {
+      "count": 50,
+      "scenario": "move",
+      "ticks": 60,
+      "commandMs": 9.381901,
+      "simulation": {
+        "meanMs": 0.29634323333333157,
+        "p95Ms": 0.6112280000000112,
+        "maxMs": 5.357240999999988
+      },
+      "visualFog": {
+        "meanMs": 0.3017400166666685,
+        "p95Ms": 0.007625999999987698,
+        "maxMs": 14.809630999999996
+      },
+      "systems": {
+        "movement": {
+          "calls": 60,
+          "totalMs": 0.19118999999989228
+        },
+        "fog": {
+          "calls": 0,
+          "totalMs": 0
+        },
+        "economy": {
+          "calls": 60,
+          "totalMs": 0.02200600000011832
+        },
+        "construction": {
+          "calls": 60,
+          "totalMs": 0.0276110000000358
+        },
+        "production": {
+          "calls": 60,
+          "totalMs": 0.022667999999896438
+        },
+        "engagements": {
+          "calls": 60,
+          "totalMs": 0.29573599999980615
+        },
+        "formations": {
+          "calls": 60,
+          "totalMs": 0.019994000000082224
+        },
+        "combat": {
+          "calls": 60,
+          "totalMs": 4.769285999999852
+        }
+      },
+      "longTicks": [],
+      "heapDeltaBytes": -1375824,
+      "activeEntities": 57,
+      "checksum": "fff605fdb06658d48174f4e32375ce82829166cb5a945067ceb417e50a7647c6",
+      "repeat": 0
+    },
+    {
+      "count": 50,
+      "scenario": "paths",
+      "ticks": 60,
+      "commandMs": 0.48196300000000747,
+      "simulation": {
+        "meanMs": 0.3931473666666643,
+        "p95Ms": 1.151251000000002,
+        "maxMs": 6.939949000000013
+      },
+      "visualFog": {
+        "meanMs": 0.11281096666666694,
+        "p95Ms": 0.01478900000000749,
+        "maxMs": 6.404570000000007
+      },
+      "systems": {
+        "movement": {
+          "calls": 60,
+          "totalMs": 0.17833200000006855
+        },
+        "fog": {
+          "calls": 0,
+          "totalMs": 0
+        },
+        "economy": {
+          "calls": 60,
+          "totalMs": 0.023570999999861897
+        },
+        "construction": {
+          "calls": 60,
+          "totalMs": 0.028068999999902644
+        },
+        "production": {
+          "calls": 60,
+          "totalMs": 0.024580000000128166
+        },
+        "engagements": {
+          "calls": 60,
+          "totalMs": 0.9931109999999705
+        },
+        "formations": {
+          "calls": 60,
+          "totalMs": 0.07035000000004743
+        },
+        "combat": {
+          "calls": 60,
+          "totalMs": 7.55093000000025
+        }
+      },
+      "longTicks": [],
+      "heapDeltaBytes": 6200264,
+      "activeEntities": 57,
+      "checksum": "fff605fdb06658d48174f4e32375ce82829166cb5a945067ceb417e50a7647c6",
+      "repeat": 0
+    },
+    {
+      "count": 50,
+      "scenario": "combat",
+      "ticks": 60,
+      "commandMs": 0.002005999999994401,
+      "simulation": {
+        "meanMs": 0.9259510333333301,
+        "p95Ms": 5.465490999999986,
+        "maxMs": 13.798248999999998
+      },
+      "visualFog": {
+        "meanMs": 0.12956645000000197,
+        "p95Ms": 0.02504900000002408,
+        "maxMs": 6.92940999999999
+      },
+      "systems": {
+        "movement": {
+          "calls": 60,
+          "totalMs": 1.5208779999999535
+        },
+        "fog": {
+          "calls": 17,
+          "totalMs": 16.02048400000001
+        },
+        "economy": {
+          "calls": 60,
+          "totalMs": 0.02576100000001702
+        },
+        "construction": {
+          "calls": 60,
+          "totalMs": 0.0364549999999042
+        },
+        "production": {
+          "calls": 60,
+          "totalMs": 0.026177999999816848
+        },
+        "engagements": {
+          "calls": 60,
+          "totalMs": 0.24480200000039076
+        },
+        "formations": {
+          "calls": 60,
+          "totalMs": 0.023471000000029107
+        },
+        "combat": {
+          "calls": 60,
+          "totalMs": 15.781394000000034
+        }
+      },
+      "longTicks": [],
+      "heapDeltaBytes": 3066296,
+      "activeEntities": 41,
+      "checksum": "24aadc1c88db7e2278295d32deb478a980a3566cab65b7f0cda80f34ff464fc8",
+      "repeat": 0
+    },
+    {
+      "count": 50,
+      "scenario": "formation",
+      "ticks": 60,
+      "commandMs": 6.611702000000008,
+      "simulation": {
+        "meanMs": 0.26023258333333243,
+        "p95Ms": 0.6673629999999946,
+        "maxMs": 2.9784410000000037
+      },
+      "visualFog": {
+        "meanMs": 0.13939081666666672,
+        "p95Ms": 0.01017699999999877,
+        "maxMs": 8.019770999999992
+      },
+      "systems": {
+        "movement": {
+          "calls": 60,
+          "totalMs": 0.5036019999999439
+        },
+        "fog": {
+          "calls": 0,
+          "totalMs": 0
+        },
+        "economy": {
+          "calls": 60,
+          "totalMs": 0.020421999999967966
+        },
+        "construction": {
+          "calls": 60,
+          "totalMs": 0.02563900000012609
+        },
+        "production": {
+          "calls": 60,
+          "totalMs": 0.019666999999998325
+        },
+        "engagements": {
+          "calls": 60,
+          "totalMs": 0.2909059999997794
+        },
+        "formations": {
+          "calls": 60,
+          "totalMs": 2.9785230000000524
+        },
+        "combat": {
+          "calls": 60,
+          "totalMs": 6.660914999999903
+        }
+      },
+      "longTicks": [],
+      "heapDeltaBytes": 2348280,
+      "activeEntities": 57,
+      "checksum": "fff605fdb06658d48174f4e32375ce82829166cb5a945067ceb417e50a7647c6",
+      "repeat": 0
+    },
+    {
+      "count": 50,
+      "scenario": "bottleneck",
+      "ticks": 60,
+      "commandMs": 12.813342000000006,
+      "simulation": {
+        "meanMs": 0.38633391666667005,
+        "p95Ms": 0.6919179999999869,
+        "maxMs": 4.637882999999988
+      },
+      "visualFog": {
+        "meanMs": 0.2378135999999998,
+        "p95Ms": 0.008741000000014765,
+        "maxMs": 9.849328000000014
+      },
+      "systems": {
+        "movement": {
+          "calls": 60,
+          "totalMs": 0.20353799999995204
+        },
+        "fog": {
+          "calls": 0,
+          "totalMs": 0
+        },
+        "economy": {
+          "calls": 60,
+          "totalMs": 0.023575000000136015
+        },
+        "construction": {
+          "calls": 60,
+          "totalMs": 0.03184599999988791
+        },
+        "production": {
+          "calls": 60,
+          "totalMs": 0.02451200000012932
+        },
+        "engagements": {
+          "calls": 60,
+          "totalMs": 4.4700510000000975
+        },
+        "formations": {
+          "calls": 60,
+          "totalMs": 0.4612460000001022
+        },
+        "combat": {
+          "calls": 60,
+          "totalMs": 6.329305999999946
+        }
+      },
+      "longTicks": [],
+      "heapDeltaBytes": -1610968,
+      "activeEntities": 57,
+      "checksum": "fff605fdb06658d48174f4e32375ce82829166cb5a945067ceb417e50a7647c6",
+      "repeat": 0
+    },
+    {
+      "count": 50,
+      "scenario": "churn",
+      "ticks": 60,
+      "commandMs": 0.0014630000000011023,
+      "simulation": {
+        "meanMs": 0.5066452333333363,
+        "p95Ms": 0.9225040000000035,
+        "maxMs": 5.738224000000002
+      },
+      "visualFog": {
+        "meanMs": 0.5038318666666707,
+        "p95Ms": 0.7970250000000192,
+        "maxMs": 11.446087000000006
+      },
+      "systems": {
+        "movement": {
+          "calls": 60,
+          "totalMs": 7.256302999999889
+        },
+        "fog": {
+          "calls": 0,
+          "totalMs": 0
+        },
+        "economy": {
+          "calls": 60,
+          "totalMs": 0.03251499999987573
+        },
+        "construction": {
+          "calls": 60,
+          "totalMs": 0.041809000000057495
+        },
+        "production": {
+          "calls": 60,
+          "totalMs": 0.031308999999936304
+        },
+        "engagements": {
+          "calls": 60,
+          "totalMs": 0.3586479999997323
+        },
+        "formations": {
+          "calls": 60,
+          "totalMs": 0.028348999999565194
+        },
+        "combat": {
+          "calls": 60,
+          "totalMs": 12.675887999999958
+        }
+      },
+      "longTicks": [],
+      "heapDeltaBytes": 308672,
+      "activeEntities": 57,
+      "checksum": "431460b18ca284fb88529e954a4bf8c1bd27c451af324dad9cc8b33947096794",
+      "repeat": 0
+    },
+    {
+      "count": 50,
+      "scenario": "ai",
+      "ticks": 60,
+      "commandMs": 0.0016980000000046402,
+      "simulation": {
+        "meanMs": 1.0902568500000058,
+        "p95Ms": 6.224471999999992,
+        "maxMs": 19.806870000000004
+      },
+      "visualFog": {
+        "meanMs": 0.32834061666666703,
+        "p95Ms": 0.2736279999999738,
+        "maxMs": 11.075112000000018
+      },
+      "systems": {
+        "movement": {
+          "calls": 60,
+          "totalMs": 2.0097099999999273
+        },
+        "fog": {
+          "calls": 10,
+          "totalMs": 18.828544000000022
+        },
+        "economy": {
+          "calls": 60,
+          "totalMs": 0.028921999999909076
+        },
+        "construction": {
+          "calls": 60,
+          "totalMs": 0.03650600000031545
+        },
+        "production": {
+          "calls": 60,
+          "totalMs": 0.029466000000468284
+        },
+        "engagements": {
+          "calls": 60,
+          "totalMs": 0.3416899999999714
+        },
+        "formations": {
+          "calls": 60,
+          "totalMs": 0.028128999999836424
+        },
+        "combat": {
+          "calls": 60,
+          "totalMs": 8.769616999999982
+        }
+      },
+      "longTicks": [
+        {
+          "tick": 0,
+          "elapsedMs": 19.806870000000004,
+          "movementMs": 0.03968499999999153
+        }
+      ],
+      "heapDeltaBytes": 2852872,
+      "activeEntities": 57,
+      "checksum": "b871a86b815e8b19f92a1bb4373c8160fdc065f49570780a3431d82609b790ef",
+      "repeat": 0
+    },
+    {
+      "count": 100,
+      "scenario": "idle",
+      "ticks": 60,
+      "commandMs": 0.0019939999999962765,
+      "simulation": {
+        "meanMs": 0.6638922833333306,
+        "p95Ms": 1.700653999999986,
+        "maxMs": 4.74891199999999
+      },
+      "visualFog": {
+        "meanMs": 0.14732659999999906,
+        "p95Ms": 0.01363399999999615,
+        "maxMs": 8.449065999999988
+      },
+      "systems": {
+        "movement": {
+          "calls": 60,
+          "totalMs": 0.31895599999990054
+        },
+        "fog": {
+          "calls": 0,
+          "totalMs": 0
+        },
+        "economy": {
+          "calls": 60,
+          "totalMs": 0.028946000000274807
+        },
+        "construction": {
+          "calls": 60,
+          "totalMs": 0.03688100000005079
+        },
+        "production": {
+          "calls": 60,
+          "totalMs": 0.029374000000046863
+        },
+        "engagements": {
+          "calls": 60,
+          "totalMs": 0.5398609999998882
+        },
+        "formations": {
+          "calls": 60,
+          "totalMs": 0.02598900000000981
+        },
+        "combat": {
+          "calls": 60,
+          "totalMs": 14.854394999999727
+        }
+      },
+      "longTicks": [],
+      "heapDeltaBytes": 281088,
+      "activeEntities": 107,
+      "checksum": "1e6e96d0c4a3d6b9f3100894580b7fb776b99473d33aac33ddc1478bba5e3406",
+      "repeat": 0
+    },
+    {
+      "count": 100,
+      "scenario": "move",
+      "ticks": 60,
+      "commandMs": 16.685519,
+      "simulation": {
+        "meanMs": 0.6346491333333333,
+        "p95Ms": 1.5773960000000216,
+        "maxMs": 3.7556129999999825
+      },
+      "visualFog": {
+        "meanMs": 0.2573319499999973,
+        "p95Ms": 0.013666999999998097,
+        "maxMs": 9.51959100000002
+      },
+      "systems": {
+        "movement": {
+          "calls": 60,
+          "totalMs": 0.33394499999991467
+        },
+        "fog": {
+          "calls": 0,
+          "totalMs": 0
+        },
+        "economy": {
+          "calls": 60,
+          "totalMs": 0.03425900000013371
+        },
+        "construction": {
+          "calls": 60,
+          "totalMs": 0.07346599999988257
+        },
+        "production": {
+          "calls": 60,
+          "totalMs": 0.034927999999752046
+        },
+        "engagements": {
+          "calls": 60,
+          "totalMs": 1.1192339999999774
+        },
+        "formations": {
+          "calls": 60,
+          "totalMs": 0.028156999999623622
+        },
+        "combat": {
+          "calls": 60,
+          "totalMs": 15.457471999999626
+        }
+      },
+      "longTicks": [],
+      "heapDeltaBytes": -164104,
+      "activeEntities": 107,
+      "checksum": "1e6e96d0c4a3d6b9f3100894580b7fb776b99473d33aac33ddc1478bba5e3406",
+      "repeat": 0
+    },
+    {
+      "count": 100,
+      "scenario": "paths",
+      "ticks": 60,
+      "commandMs": 0.47918999999998846,
+      "simulation": {
+        "meanMs": 0.5862556166666626,
+        "p95Ms": 1.0960090000000093,
+        "maxMs": 2.8802849999999864
+      },
+      "visualFog": {
+        "meanMs": 0.14422040000000133,
+        "p95Ms": 0.013450000000005957,
+        "maxMs": 8.28497200000001
+      },
+      "systems": {
+        "movement": {
+          "calls": 60,
+          "totalMs": 0.4062599999999179
+        },
+        "fog": {
+          "calls": 0,
+          "totalMs": 0
+        },
+        "economy": {
+          "calls": 60,
+          "totalMs": 0.02857299999999441
+        },
+        "construction": {
+          "calls": 60,
+          "totalMs": 0.03667899999999236
+        },
+        "production": {
+          "calls": 60,
+          "totalMs": 0.06446699999992234
+        },
+        "engagements": {
+          "calls": 60,
+          "totalMs": 0.6151239999999518
+        },
+        "formations": {
+          "calls": 60,
+          "totalMs": 0.027543999999920743
+        },
+        "combat": {
+          "calls": 60,
+          "totalMs": 12.243584000000197
+        }
+      },
+      "longTicks": [],
+      "heapDeltaBytes": 889016,
+      "activeEntities": 107,
+      "checksum": "1e6e96d0c4a3d6b9f3100894580b7fb776b99473d33aac33ddc1478bba5e3406",
+      "repeat": 0
+    },
+    {
+      "count": 100,
+      "scenario": "combat",
+      "ticks": 60,
+      "commandMs": 0.0015410000000031232,
+      "simulation": {
+        "meanMs": 1.5538543833333331,
+        "p95Ms": 5.765790999999979,
+        "maxMs": 31.037732999999974
+      },
+      "visualFog": {
+        "meanMs": 0.14782328333333367,
+        "p95Ms": 0.01315999999997075,
+        "maxMs": 7.959688999999997
+      },
+      "systems": {
+        "movement": {
+          "calls": 60,
+          "totalMs": 5.649540000000201
+        },
+        "fog": {
+          "calls": 31,
+          "totalMs": 27.482120000000037
+        },
+        "economy": {
+          "calls": 60,
+          "totalMs": 0.028197999999832746
+        },
+        "construction": {
+          "calls": 60,
+          "totalMs": 0.03904900000011935
+        },
+        "production": {
+          "calls": 60,
+          "totalMs": 0.029634000000186234
+        },
+        "engagements": {
+          "calls": 60,
+          "totalMs": 0.44569000000043957
+        },
+        "formations": {
+          "calls": 60,
+          "totalMs": 0.027005999999943242
+        },
+        "combat": {
+          "calls": 60,
+          "totalMs": 29.476151999999956
+        }
+      },
+      "longTicks": [
+        {
+          "tick": 0,
+          "elapsedMs": 31.037732999999974,
+          "movementMs": 0.07132199999998079
+        }
+      ],
+      "heapDeltaBytes": 2755064,
+      "activeEntities": 77,
+      "checksum": "66758d833fcc88948ca4ce1d3ad0afc80d9e33f645fedcc1257b4cd313dc0ae8",
+      "repeat": 0
+    },
+    {
+      "count": 100,
+      "scenario": "formation",
+      "ticks": 60,
+      "commandMs": 8.066626999999983,
+      "simulation": {
+        "meanMs": 0.6486670500000012,
+        "p95Ms": 3.107908000000009,
+        "maxMs": 4.476959999999991
+      },
+      "visualFog": {
+        "meanMs": 0.14038425000000104,
+        "p95Ms": 0.02897199999998179,
+        "maxMs": 8.019846999999999
+      },
+      "systems": {
+        "movement": {
+          "calls": 60,
+          "totalMs": 0.7786399999999389
+        },
+        "fog": {
+          "calls": 0,
+          "totalMs": 0
+        },
+        "economy": {
+          "calls": 60,
+          "totalMs": 0.054536000000126705
+        },
+        "construction": {
+          "calls": 60,
+          "totalMs": 0.03404899999972599
+        },
+        "production": {
+          "calls": 60,
+          "totalMs": 0.027673000000021375
+        },
+        "engagements": {
+          "calls": 60,
+          "totalMs": 0.5156549999996685
+        },
+        "formations": {
+          "calls": 60,
+          "totalMs": 5.398319000000214
+        },
+        "combat": {
+          "calls": 60,
+          "totalMs": 22.04145900000026
+        }
+      },
+      "longTicks": [],
+      "heapDeltaBytes": -3761136,
+      "activeEntities": 107,
+      "checksum": "1e6e96d0c4a3d6b9f3100894580b7fb776b99473d33aac33ddc1478bba5e3406",
+      "repeat": 0
+    },
+    {
+      "count": 100,
+      "scenario": "bottleneck",
+      "ticks": 60,
+      "commandMs": 19.394889000000006,
+      "simulation": {
+        "meanMs": 0.5903595666666689,
+        "p95Ms": 1.6952489999999898,
+        "maxMs": 2.3845099999999775
+      },
+      "visualFog": {
+        "meanMs": 0.1823953833333339,
+        "p95Ms": 0.01846499999999196,
+        "maxMs": 10.500759000000016
+      },
+      "systems": {
+        "movement": {
+          "calls": 60,
+          "totalMs": 0.40560699999983285
+        },
+        "fog": {
+          "calls": 0,
+          "totalMs": 0
+        },
+        "economy": {
+          "calls": 60,
+          "totalMs": 0.029965000000288455
+        },
+        "construction": {
+          "calls": 60,
+          "totalMs": 0.03671599999987052
+        },
+        "production": {
+          "calls": 60,
+          "totalMs": 0.033903999999978396
+        },
+        "engagements": {
+          "calls": 60,
+          "totalMs": 0.5656840000001466
+        },
+        "formations": {
+          "calls": 60,
+          "totalMs": 0.028390999999800215
+        },
+        "combat": {
+          "calls": 60,
+          "totalMs": 13.352787000000262
+        }
+      },
+      "longTicks": [],
+      "heapDeltaBytes": 596936,
+      "activeEntities": 107,
+      "checksum": "1e6e96d0c4a3d6b9f3100894580b7fb776b99473d33aac33ddc1478bba5e3406",
+      "repeat": 0
+    },
+    {
+      "count": 100,
+      "scenario": "churn",
+      "ticks": 60,
+      "commandMs": 0.0014299999999991542,
+      "simulation": {
+        "meanMs": 0.6194060166666683,
+        "p95Ms": 0.8314310000000091,
+        "maxMs": 3.804909000000009
+      },
+      "visualFog": {
+        "meanMs": 0.4551337500000002,
+        "p95Ms": 0.7749490000000208,
+        "maxMs": 7.725037999999984
+      },
+      "systems": {
+        "movement": {
+          "calls": 60,
+          "totalMs": 1.877116000000143
+        },
+        "fog": {
+          "calls": 0,
+          "totalMs": 0
+        },
+        "economy": {
+          "calls": 60,
+          "totalMs": 0.04296600000014905
+        },
+        "construction": {
+          "calls": 60,
+          "totalMs": 0.04885200000006762
+        },
+        "production": {
+          "calls": 60,
+          "totalMs": 0.045741000000191434
+        },
+        "engagements": {
+          "calls": 60,
+          "totalMs": 0.5694960000001572
+        },
+        "formations": {
+          "calls": 60,
+          "totalMs": 0.060842999999891845
+        },
+        "combat": {
+          "calls": 60,
+          "totalMs": 11.999420999999785
+        }
+      },
+      "longTicks": [],
+      "heapDeltaBytes": 3090728,
+      "activeEntities": 107,
+      "checksum": "81ac46ef823c046148dd48ef1ecc63c7a2520b49f796adb0e25ecb68c616a03d",
+      "repeat": 0
+    },
+    {
+      "count": 100,
+      "scenario": "ai",
+      "ticks": 60,
+      "commandMs": 0.0016290000000083182,
+      "simulation": {
+        "meanMs": 1.7682340833333314,
+        "p95Ms": 7.447993999999994,
+        "maxMs": 29.454672999999985
+      },
+      "visualFog": {
+        "meanMs": 0.26079966666666554,
+        "p95Ms": 0.6558509999999842,
+        "maxMs": 9.53917199999998
+      },
+      "systems": {
+        "movement": {
+          "calls": 60,
+          "totalMs": 6.682356999999854
+        },
+        "fog": {
+          "calls": 10,
+          "totalMs": 10.96889999999999
+        },
+        "economy": {
+          "calls": 60,
+          "totalMs": 0.03719599999990919
+        },
+        "construction": {
+          "calls": 60,
+          "totalMs": 0.05308400000006941
+        },
+        "production": {
+          "calls": 60,
+          "totalMs": 0.04593900000014628
+        },
+        "engagements": {
+          "calls": 60,
+          "totalMs": 0.5798590000003401
+        },
+        "formations": {
+          "calls": 60,
+          "totalMs": 0.0303849999999386
+        },
+        "combat": {
+          "calls": 60,
+          "totalMs": 19.531273000000056
+        }
+      },
+      "longTicks": [
+        {
+          "tick": 0,
+          "elapsedMs": 29.454672999999985,
+          "movementMs": 0.07178099999998722
+        }
+      ],
+      "heapDeltaBytes": 463848,
+      "activeEntities": 107,
+      "checksum": "1773a0a5a2eaa6be25e69db44d658e8580c214204f2f18b299d53186485bf7af",
+      "repeat": 0
+    },
+    {
+      "count": 200,
+      "scenario": "idle",
+      "ticks": 60,
+      "commandMs": 0.0015149999999835018,
+      "simulation": {
+        "meanMs": 1.1954400000000025,
+        "p95Ms": 2.266340000000014,
+        "maxMs": 4.4023269999999854
+      },
+      "visualFog": {
+        "meanMs": 0.14735805000000066,
+        "p95Ms": 0.022406999999986965,
+        "maxMs": 8.357584000000003
+      },
+      "systems": {
+        "movement": {
+          "calls": 60,
+          "totalMs": 0.5002329999998949
+        },
+        "fog": {
+          "calls": 0,
+          "totalMs": 0
+        },
+        "economy": {
+          "calls": 60,
+          "totalMs": 0.04958700000017302
+        },
+        "construction": {
+          "calls": 60,
+          "totalMs": 0.06217099999994957
+        },
+        "production": {
+          "calls": 60,
+          "totalMs": 0.0541269999999372
+        },
+        "engagements": {
+          "calls": 60,
+          "totalMs": 2.6990860000000794
+        },
+        "formations": {
+          "calls": 60,
+          "totalMs": 0.04553599999999847
+        },
+        "combat": {
+          "calls": 60,
+          "totalMs": 25.481334000000032
+        }
+      },
+      "longTicks": [],
+      "heapDeltaBytes": 4454552,
+      "activeEntities": 207,
+      "checksum": "f8bff0338de1acf5ab03e9c5909e0232b6a94251ec77bcdfd6fbcf2a5c2f8aa4",
+      "repeat": 0
+    },
+    {
+      "count": 200,
+      "scenario": "move",
+      "ticks": 60,
+      "commandMs": 24.840576999999996,
+      "simulation": {
+        "meanMs": 1.1668645833333278,
+        "p95Ms": 1.7266759999999977,
+        "maxMs": 5.360359000000017
+      },
+      "visualFog": {
+        "meanMs": 0.1597030666666645,
+        "p95Ms": 0.02765999999996893,
+        "maxMs": 9.071936999999991
+      },
+      "systems": {
+        "movement": {
+          "calls": 60,
+          "totalMs": 0.48261299999978746
+        },
+        "fog": {
+          "calls": 0,
+          "totalMs": 0
+        },
+        "economy": {
+          "calls": 60,
+          "totalMs": 0.046545000000065784
+        },
+        "construction": {
+          "calls": 60,
+          "totalMs": 0.05941800000010744
+        },
+        "production": {
+          "calls": 60,
+          "totalMs": 0.05111500000009528
+        },
+        "engagements": {
+          "calls": 60,
+          "totalMs": 0.6988620000001617
+        },
+        "formations": {
+          "calls": 60,
+          "totalMs": 0.0650139999999908
+        },
+        "combat": {
+          "calls": 60,
+          "totalMs": 24.496334999999732
+        }
+      },
+      "longTicks": [],
+      "heapDeltaBytes": 3690616,
+      "activeEntities": 207,
+      "checksum": "f8bff0338de1acf5ab03e9c5909e0232b6a94251ec77bcdfd6fbcf2a5c2f8aa4",
+      "repeat": 0
+    },
+    {
+      "count": 200,
+      "scenario": "paths",
+      "ticks": 60,
+      "commandMs": 0.5691910000000178,
+      "simulation": {
+        "meanMs": 1.289641716666666,
+        "p95Ms": 2.5343600000000492,
+        "maxMs": 6.5669929999999965
+      },
+      "visualFog": {
+        "meanMs": 0.17473781666666072,
+        "p95Ms": 0.023569000000009055,
+        "maxMs": 10.070862999999974
+      },
+      "systems": {
+        "movement": {
+          "calls": 60,
+          "totalMs": 0.41146399999996675
+        },
+        "fog": {
+          "calls": 0,
+          "totalMs": 0
+        },
+        "economy": {
+          "calls": 60,
+          "totalMs": 0.0461859999998353
+        },
+        "construction": {
+          "calls": 60,
+          "totalMs": 0.06279699999987542
+        },
+        "production": {
+          "calls": 60,
+          "totalMs": 0.053738999999950465
+        },
+        "engagements": {
+          "calls": 60,
+          "totalMs": 0.8069250000000352
+        },
+        "formations": {
+          "calls": 60,
+          "totalMs": 0.06586699999996881
+        },
+        "combat": {
+          "calls": 60,
+          "totalMs": 34.08655400000001
+        }
+      },
+      "longTicks": [],
+      "heapDeltaBytes": -4060272,
+      "activeEntities": 207,
+      "checksum": "f8bff0338de1acf5ab03e9c5909e0232b6a94251ec77bcdfd6fbcf2a5c2f8aa4",
+      "repeat": 0
+    },
+    {
+      "count": 200,
+      "scenario": "combat",
+      "ticks": 60,
+      "commandMs": 0.0018279999999890606,
+      "simulation": {
+        "meanMs": 2.2851745666666687,
+        "p95Ms": 5.104084999999998,
+        "maxMs": 30.346772000000016
+      },
+      "visualFog": {
+        "meanMs": 0.1860636666666707,
+        "p95Ms": 0.019611999999995078,
+        "maxMs": 9.821881999999988
+      },
+      "systems": {
+        "movement": {
+          "calls": 60,
+          "totalMs": 1.4203700000002186
+        },
+        "fog": {
+          "calls": 57,
+          "totalMs": 20.739744
+        },
+        "economy": {
+          "calls": 60,
+          "totalMs": 0.04446700000002579
+        },
+        "construction": {
+          "calls": 60,
+          "totalMs": 0.0525350000004039
+        },
+        "production": {
+          "calls": 60,
+          "totalMs": 0.04564399999998159
+        },
+        "engagements": {
+          "calls": 60,
+          "totalMs": 0.7220919999996624
+        },
+        "formations": {
+          "calls": 60,
+          "totalMs": 0.038078999999783036
+        },
+        "combat": {
+          "calls": 60,
+          "totalMs": 30.704526999999956
+        }
+      },
+      "longTicks": [
+        {
+          "tick": 0,
+          "elapsedMs": 30.346772000000016,
+          "movementMs": 0.12346299999998678
+        }
+      ],
+      "heapDeltaBytes": 3813152,
+      "activeEntities": 151,
+      "checksum": "016dd6729f770ba1f00ade274230d5f1ccc508e19bdb294b3b8b767226ced18c",
+      "repeat": 0
+    },
+    {
+      "count": 200,
+      "scenario": "formation",
+      "ticks": 60,
+      "commandMs": 17.724615999999997,
+      "simulation": {
+        "meanMs": 1.4634893833333398,
+        "p95Ms": 5.060063000000014,
+        "maxMs": 18.671723000000014
+      },
+      "visualFog": {
+        "meanMs": 0.21685551666667255,
+        "p95Ms": 0.29805499999997664,
+        "maxMs": 8.50225900000001
+      },
+      "systems": {
+        "movement": {
+          "calls": 60,
+          "totalMs": 13.899754000000144
+        },
+        "fog": {
+          "calls": 10,
+          "totalMs": 20.485195000000004
+        },
+        "economy": {
+          "calls": 60,
+          "totalMs": 0.041568999999952894
+        },
+        "construction": {
+          "calls": 60,
+          "totalMs": 0.04891700000004562
+        },
+        "production": {
+          "calls": 60,
+          "totalMs": 0.045619999999928496
+        },
+        "engagements": {
+          "calls": 60,
+          "totalMs": 0.7827370000000542
+        },
+        "formations": {
+          "calls": 60,
+          "totalMs": 13.966967999999923
+        },
+        "combat": {
+          "calls": 60,
+          "totalMs": 28.150658999999848
+        }
+      },
+      "longTicks": [
+        {
+          "tick": 0,
+          "elapsedMs": 18.671723000000014,
+          "movementMs": 13.142761000000007
+        }
+      ],
+      "heapDeltaBytes": 7591552,
+      "activeEntities": 207,
+      "checksum": "8010215cd2fea8390a7eda52a0199e5a3d9b277ff6f8a5997f6d882e21aefaa5",
+      "repeat": 0
+    },
+    {
+      "count": 200,
+      "scenario": "bottleneck",
+      "ticks": 60,
+      "commandMs": 24.51089399999998,
+      "simulation": {
+        "meanMs": 1.231443233333333,
+        "p95Ms": 1.852706000000012,
+        "maxMs": 5.297857999999991
+      },
+      "visualFog": {
+        "meanMs": 0.17846196666666808,
+        "p95Ms": 0.022779000000014094,
+        "maxMs": 10.258481999999987
+      },
+      "systems": {
+        "movement": {
+          "calls": 60,
+          "totalMs": 0.43997199999995473
+        },
+        "fog": {
+          "calls": 0,
+          "totalMs": 0
+        },
+        "economy": {
+          "calls": 60,
+          "totalMs": 0.05046599999991486
+        },
+        "construction": {
+          "calls": 60,
+          "totalMs": 0.05822200000008593
+        },
+        "production": {
+          "calls": 60,
+          "totalMs": 0.05335300000007237
+        },
+        "engagements": {
+          "calls": 60,
+          "totalMs": 2.572331000000048
+        },
+        "formations": {
+          "calls": 60,
+          "totalMs": 0.04112800000032735
+        },
+        "combat": {
+          "calls": 60,
+          "totalMs": 30.47092299999997
+        }
+      },
+      "longTicks": [],
+      "heapDeltaBytes": 3512144,
+      "activeEntities": 207,
+      "checksum": "f8bff0338de1acf5ab03e9c5909e0232b6a94251ec77bcdfd6fbcf2a5c2f8aa4",
+      "repeat": 0
+    },
+    {
+      "count": 200,
+      "scenario": "churn",
+      "ticks": 60,
+      "commandMs": 0.0015190000000018244,
+      "simulation": {
+        "meanMs": 1.2188543500000033,
+        "p95Ms": 1.5885179999999934,
+        "maxMs": 5.299541000000005
+      },
+      "visualFog": {
+        "meanMs": 0.4808999833333336,
+        "p95Ms": 0.30692899999996825,
+        "maxMs": 8.065989000000002
+      },
+      "systems": {
+        "movement": {
+          "calls": 60,
+          "totalMs": 3.008258999999981
+        },
+        "fog": {
+          "calls": 0,
+          "totalMs": 0
+        },
+        "economy": {
+          "calls": 60,
+          "totalMs": 0.04194400000002929
+        },
+        "construction": {
+          "calls": 60,
+          "totalMs": 0.04980700000018601
+        },
+        "production": {
+          "calls": 60,
+          "totalMs": 0.04616899999996349
+        },
+        "engagements": {
+          "calls": 60,
+          "totalMs": 0.7136849999999981
+        },
+        "formations": {
+          "calls": 60,
+          "totalMs": 0.03567099999989409
+        },
+        "combat": {
+          "calls": 60,
+          "totalMs": 25.737953000000005
+        }
+      },
+      "longTicks": [],
+      "heapDeltaBytes": -1036928,
+      "activeEntities": 207,
+      "checksum": "4ed454ef62d3bc9aac059c235253d6d8cf3ba0caa48de5f419ea98066cac0ca6",
+      "repeat": 0
+    },
+    {
+      "count": 200,
+      "scenario": "ai",
+      "ticks": 60,
+      "commandMs": 0.0015450000000214459,
+      "simulation": {
+        "meanMs": 2.444618850000006,
+        "p95Ms": 6.752204000000006,
+        "maxMs": 43.361174000000005
+      },
+      "visualFog": {
+        "meanMs": 0.13046269999999918,
+        "p95Ms": 0.021445000000028358,
+        "maxMs": 7.463996000000009
+      },
+      "systems": {
+        "movement": {
+          "calls": 60,
+          "totalMs": 2.9331020000002184
+        },
+        "fog": {
+          "calls": 10,
+          "totalMs": 7.175969000000123
+        },
+        "economy": {
+          "calls": 60,
+          "totalMs": 0.03876299999996036
+        },
+        "construction": {
+          "calls": 60,
+          "totalMs": 0.0508800000000349
+        },
+        "production": {
+          "calls": 60,
+          "totalMs": 0.041522000000355774
+        },
+        "engagements": {
+          "calls": 60,
+          "totalMs": 4.872902999999894
+        },
+        "formations": {
+          "calls": 60,
+          "totalMs": 0.03942400000011048
+        },
+        "combat": {
+          "calls": 60,
+          "totalMs": 31.01361700000001
+        }
+      },
+      "longTicks": [
+        {
+          "tick": 0,
+          "elapsedMs": 43.361174000000005,
+          "movementMs": 0.11140199999999822
+        },
+        {
+          "tick": 30,
+          "elapsedMs": 16.113231999999982,
+          "movementMs": 0.0015260000000125729
+        }
+      ],
+      "heapDeltaBytes": -1013360,
+      "activeEntities": 207,
+      "checksum": "69f8596537cb741bc274bac9a40febfd4c6fa7148297005e8b109557f37dd85c",
+      "repeat": 0
+    }
+  ]
+}

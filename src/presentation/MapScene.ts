@@ -1,4 +1,5 @@
 import { tr } from '../i18n';
+import { DOM_TELEMETRY } from './domTelemetry';
 import { applyFrameCap, FrameGovernor, frameCapPolicy } from './frameGovernor';
 import { isPauseOpen, openPauseMenu, pausedSpeed } from './pauseMenu';
 import Phaser from 'phaser';
@@ -959,7 +960,7 @@ export class MapScene extends Phaser.Scene {
     };
     const onMove = (pointer: Phaser.Input.Pointer): void => {
       const pointerWorld = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
-      document.querySelector('#game')?.setAttribute('data-pointer-world', `${pointerWorld.x.toFixed(2)},${pointerWorld.y.toFixed(2)}`);
+      if (DOM_TELEMETRY) document.querySelector('#game')?.setAttribute('data-pointer-world', `${pointerWorld.x.toFixed(2)},${pointerWorld.y.toFixed(2)}`);
       if (this.simulation.result) return;
       if (!this.placementMode && !this.dragStart) this.updateWorldTooltip(pointer);
       if (this.placementMode) {
@@ -2333,7 +2334,7 @@ export class MapScene extends Phaser.Scene {
 
     const root = document.querySelector('#game');
     if (ticks > 0) {
-      root?.setAttribute('data-ticks', String(this.simulation.clock.ticks));
+      if (DOM_TELEMETRY) root?.setAttribute('data-ticks', String(this.simulation.clock.ticks));
       if (this.debug) {
         const opponent = this.foe === 'red' ? this.simulation.redAI : this.simulation.blueAI;
         if (opponent) {
@@ -2359,9 +2360,11 @@ export class MapScene extends Phaser.Scene {
       this.lastCamX = curCamX;
       this.lastCamY = curCamY;
       this.lastZoom = curZoom;
-      root?.setAttribute('data-zoom', curZoom);
-      root?.setAttribute('data-camera-x', curCamX);
-      root?.setAttribute('data-camera-y', curCamY);
+      if (DOM_TELEMETRY) {
+        root?.setAttribute('data-zoom', curZoom);
+        root?.setAttribute('data-camera-x', curCamX);
+        root?.setAttribute('data-camera-y', curCamY);
+      }
       const zoomLabel = document.querySelector('#zoom-value');
       if (zoomLabel) zoomLabel.textContent = `${Math.round(camera.zoom * 100)}%`;
     }
@@ -2497,6 +2500,12 @@ export class MapScene extends Phaser.Scene {
 
   private drawMap(): void {
     const width = this.map.width * CELL_SIZE, height = this.map.height * CELL_SIZE;
+    const renderer = this.game.renderer;
+    const supported = !(renderer instanceof Phaser.Renderer.WebGL.WebGLRenderer)
+      || renderer.gl.getParameter(renderer.gl.MAX_TEXTURE_SIZE) >= Math.max(width, height);
+    // The texture must exist before the tiles are drawn into it; the tile sprite then
+    // stays hidden so the 2400×2400 ground is not painted twice every frame.
+    if (supported) this.terrainTexture = this.add.renderTexture(0, 0, width, height).setOrigin(0);
     if (this.textures.exists('tiny-terrain')) {
       this.terrainTiles = this.add.tileSprite(0, 0, width, height, 'tiny-terrain', 'grass').setOrigin(0);
       this.terrainTiles.setTileScale(CELL_SIZE / 64);
@@ -2505,10 +2514,6 @@ export class MapScene extends Phaser.Scene {
         this.terrainTiles.setVisible(false);
       }
     }
-    const renderer = this.game.renderer;
-    const supported = !(renderer instanceof Phaser.Renderer.WebGL.WebGLRenderer)
-      || renderer.gl.getParameter(renderer.gl.MAX_TEXTURE_SIZE) >= Math.max(width, height);
-    if (supported) this.terrainTexture = this.add.renderTexture(0, 0, width, height).setOrigin(0);
     this.mapGraphics = this.add.graphics();
     if (this.terrainTexture) this.mapGraphics.setVisible(false);
     // Playable public demo should still show a natural landscape when the
@@ -3132,14 +3137,16 @@ export class MapScene extends Phaser.Scene {
         }
       }
     }
-    const root = document.querySelector('#game');
-    root?.setAttribute('data-taunted-ids', tauntedIds.join(','));
-    const visibleEnemies = this.visualFog.visibleEntities().filter((entity) => entity.team === this.foe);
-    root?.setAttribute('data-visible-enemy-ids', visibleEnemies.map((entity) => entity.id).join(','));
-    root?.setAttribute('data-visible-enemy-positions', visibleEnemies.filter((entity) => entity.category === 'unit').map((entity) => {
-      const position = this.displayPositions.get(entity.id) ?? entity;
-      return `${entity.id}:${position.x.toFixed(2)},${position.y.toFixed(2)}`;
-    }).join(';'));
+    if (DOM_TELEMETRY) {
+      const root = document.querySelector('#game');
+      root?.setAttribute('data-taunted-ids', tauntedIds.join(','));
+      const visibleEnemies = this.visualFog.visibleEntities().filter((entity) => entity.team === this.foe);
+      root?.setAttribute('data-visible-enemy-ids', visibleEnemies.map((entity) => entity.id).join(','));
+      root?.setAttribute('data-visible-enemy-positions', visibleEnemies.filter((entity) => entity.category === 'unit').map((entity) => {
+        const position = this.displayPositions.get(entity.id) ?? entity;
+        return `${entity.id}:${position.x.toFixed(2)},${position.y.toFixed(2)}`;
+      }).join(';'));
+    }
     this.tidyVillageBuilders();
     for (const [id, sprite] of this.entitySprites) {
       if (!this.simulation.entities.get(id)) {
