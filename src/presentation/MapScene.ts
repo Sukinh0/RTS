@@ -28,6 +28,7 @@ import { registerBarricadeTextures } from './BarricadeVisuals';
 import { TooltipManager } from './TooltipManager';
 import { resolveMatchSeed } from './matchSeed';
 import { openMainMenu } from './mainMenu';
+import { difficultyFromSearch, loadDifficulty, resolveDifficulty, saveDifficulty, offersDifficulty, type Difficulty } from './difficulty';
 import { openRacePicker, shouldAskRace, wantedRace } from './racePicker';
 import { buildingCost, buildingSight, raceOf, RACE_CONFIG, RACE_NAMES, unitCost, unitMaxHp, uniqueUnitOf, type Race } from '../core/races/races';
 import type { UpgradeKind } from '../core/races/VillageUpgradeSystem';
@@ -43,7 +44,7 @@ import { mountTouchBar, type TouchBar } from './touchBar';
 import { TOWER_GARRISON } from '../core/systems/GarrisonSystem';
 import { recordMatch } from '../recording/MatchRecorder';
 import { createBrowserSink, recordingId } from '../recording/browserSink';
-import { IA02_FLOORS, IA02_KEY, LEAGUE_KEY, readChampion, readFabioChampion, readLeagueOpponent, wantedProfile, TRAINED_AI_KEY, TRAINED_FABIO_KEY, wantsFabio, wantsIa02, wantsTrainedAI, wantsTrainedFabio } from './trainedAI';
+import { IA02_KEY, LEAGUE_KEY, readChampion, readIa02Champion, readFabioChampion, readLeagueOpponent, wantedProfile, TRAINED_AI_KEY, TRAINED_FABIO_KEY, wantsFabio, wantsTrainedAI, wantsTrainedFabio } from './trainedAI';
 import {
   assignFormationSlots,
   getMarchDirection,
@@ -288,12 +289,15 @@ export class MapScene extends Phaser.Scene {
   private readonly trainedAI = wantsTrainedAI(window.location.search);
   private readonly fabio = wantsFabio(window.location.search);
   private readonly trainedFabio = wantsTrainedFabio(window.location.search);
-  private readonly ia02 = wantsIa02(window.location.search);
+  /** The level the player picked (or picked last time); an address or an automated browser may override it. */
+  private pickedDifficulty: Difficulty = loadDifficulty();
+  /** True when the computer plays with platoons (the hard level). */
+  private foePlatoons = false;
   private readonly leagueProfile = wantedProfile(window.location.search);
   private readonly simulation = (() => {
     const simulation = new Simulation(chooseMapLayout(window.location.search));
     // The default opponent; the others are set up later.
-    if (!this.roomCode && !this.trainedAI && !this.fabio && !this.trainedFabio && !this.ia02 && !this.leagueProfile
+    if (!this.roomCode && !this.trainedAI && !this.fabio && !this.trainedFabio && !this.leagueProfile
       && !new URLSearchParams(window.location.search).has('noai')) simulation.enableAI(this.foe);
     return simulation;
   })();
@@ -439,13 +443,29 @@ export class MapScene extends Phaser.Scene {
       : tr('Fabio treinado não encontrado: rode o TREINAR_FABIO primeiro. Jogando contra o original.', 'Trained Fabio not found: run TREINAR_FABIO first. Playing against the original.'));
   }
 
-  /** `?ia=ia02`: the IA 0.2 champion, playing with platoons and the troop floors it was trained with. */
-  private enableIa02(): void {
-    const champion = readFabioChampion(this.cache.text.get(IA02_KEY));
-    this.simulation.enableFabio(this.foe, { tuning: champion?.tuning, platoons: true, floors: IA02_FLOORS });
-    this.showOpponentBadge(champion
-      ? tr(`Adversário: IA 0.2 (versão ${champion.version}, geração ${champion.generation})`, `Opponent: IA 0.2 (version ${champion.version}, generation ${champion.generation})`)
-      : tr('IA 0.2 não encontrada (public/ia-02.json). Jogando contra o Fabio original.', 'IA 0.2 not found (public/ia-02.json). Playing against the original Fabio.'));
+  /** The level this match starts with; null keeps the usual AI (a room, `?noai`, another `?ia=`, automated browsers). */
+  private startingDifficulty(): Difficulty | null {
+    return resolveDifficulty(window.location.search, navigator.webdriver, Boolean(this.roomCode), this.pickedDifficulty);
+  }
+
+  /**
+   * Sets up the computer for the chosen level, before the first tick. Easy keeps the usual AI;
+   * normal is the Fabio of his own habits; hard is the IA 0.2 champion with platoons and troop floors.
+   */
+  private applyDifficulty(level: Difficulty | null): void {
+    if (level === null || level === 'easy') return;
+    if (level === 'normal') {
+      this.simulation.enableFabio(this.foe);
+      this.showOpponentBadge(tr('Adversário: Normal ("Fabio", equilibrado)', 'Opponent: Normal ("Fabio", balanced)'));
+      return;
+    }
+    const champion = readIa02Champion(this.cache.text.get(IA02_KEY));
+    const controller = this.simulation.enableFabio(this.foe, { tuning: champion.tuning, platoons: champion.platoons, floors: champion.floors });
+    controller.fortification.enabled = true;
+    this.foePlatoons = champion.platoons;
+    this.showOpponentBadge(champion.fromFile
+      ? tr(`Adversário: Implacável (IA 0.2, versão ${champion.version}, geração ${champion.generation})`, `Opponent: Relentless (IA 0.2, version ${champion.version}, generation ${champion.generation})`)
+      : tr('Adversário: Implacável (campeã embutida)', 'Opponent: Relentless (built-in champion)'));
   }
 
   /** `?ia=lider` or a profile name: an opponent from the profile league. */
@@ -484,14 +504,15 @@ export class MapScene extends Phaser.Scene {
   /** The player's race is set before the first tick; the AI always plays without one. */
   private chooseRace(): void {
     const pick = (race: Race | null) => {
+      this.applyDifficulty(this.startingDifficulty());
       this.simulation.setRace(this.side, race);
       registerRaceVariants(this, race);
       // The game hides still units in forests; training and headless matches keep the old rules.
       this.simulation.forestCover.enabled = true;
       this.simulation.platoons.enabled = true;
       // In a room both players command platoons; the computer does not.
-      // The IA 0.2 opponent plays with platoons too.
-      this.simulation.platoons.teams = new Set(this.room ? ['blue', 'red'] : this.ia02 ? [this.side, this.foe] : [this.side]);
+      // The hard computer opponent plays with platoons too.
+      this.simulation.platoons.teams = new Set(this.room ? ['blue', 'red'] : this.foePlatoons ? [this.side, this.foe] : [this.side]);
       this.visualFog.setSightRule((building, radius) => buildingSight(raceOf(this.simulation.races, building.team), radius));
       this.simulation.gameSpeed = 1;
       document.querySelector('#game')?.setAttribute('data-player-race', race ?? 'none');
@@ -512,7 +533,10 @@ export class MapScene extends Phaser.Scene {
     this.simulation.gameSpeed = 0;
     // A match taken up again already has its races.
     if (this.room && this.savedRoom) return;
-    const askRace = () => { close = openRacePicker(pick, showMenu); };
+    const choice = !this.room && offersDifficulty(window.location.search, navigator.webdriver, false) && !difficultyFromSearch(window.location.search)
+      ? { value: this.pickedDifficulty, onChange: (level: Difficulty) => { this.pickedDifficulty = level; saveDifficulty(level); } }
+      : undefined;
+    const askRace = () => { close = openRacePicker(pick, showMenu, choice); };
     const showMenu = () => {
       close = openMainMenu(askRace);
     };
@@ -666,7 +690,9 @@ export class MapScene extends Phaser.Scene {
   preload(): void {
     preloadTinySwords(this);
     if (this.leagueProfile) this.load.text(LEAGUE_KEY, `${import.meta.env.BASE_URL}${LEAGUE_KEY}.json`);
-    if (this.ia02) this.load.text(IA02_KEY, `${import.meta.env.BASE_URL}${IA02_KEY}.json`);
+    if (this.startingDifficulty() === 'hard' || (offersDifficulty(window.location.search, navigator.webdriver, Boolean(this.roomCode)))) {
+      this.load.text(IA02_KEY, `${import.meta.env.BASE_URL}${IA02_KEY}.json`);
+    }
     if (this.trainedFabio) this.load.text(TRAINED_FABIO_KEY, `${import.meta.env.BASE_URL}${TRAINED_FABIO_KEY}.json`);
     if (this.trainedAI) this.load.text(TRAINED_AI_KEY, `${import.meta.env.BASE_URL}${TRAINED_AI_KEY}.json`);
   }
@@ -680,7 +706,6 @@ export class MapScene extends Phaser.Scene {
       if (this.trainedAI) this.enableTrainedAI();
       if (this.fabio) this.enableFabio();
       if (this.trainedFabio) this.enableTrainedFabio();
-      if (this.ia02) this.enableIa02();
       if (this.leagueProfile) this.enableLeagueOpponent(this.leagueProfile);
     }
     this.chooseRace();

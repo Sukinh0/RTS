@@ -1468,6 +1468,18 @@ html:not(.has-hud-art) #race-picker .race-icon::after { content: attr(data-glyph
 #race-picker .race-chip-name { color: var(--accent); font-size: 12px; }
 #race-picker .race-chip-text { font-size: 11px; }
 #race-picker .race-choose { margin: auto 12px 0; padding: 8px; border-radius: 5px; background: var(--accent); color: #fff6dc; font-size: 13px; font-weight: 700; }
+#race-picker .difficulty-row { display: flex; flex-wrap: wrap; justify-content: center; align-items: stretch; gap: 8px; margin: 4px 0 10px; }
+#race-picker .difficulty-title { align-self: center; color: #f2e0bd; font-size: 13px; font-weight: 700; }
+#race-picker .difficulty-option { display: grid; gap: 2px; min-width: 130px; max-width: 220px; padding: 6px 12px; border: 2px solid #c9a06a; border-radius: 6px; background: var(--timber-dark); color: #f2e0bd; text-align: center; cursor: pointer; }
+#race-picker .difficulty-name { font-size: 13px; }
+#race-picker .difficulty-text { font-size: 11px; line-height: 1.25; opacity: 0.85; }
+#race-picker .difficulty-option:hover, #race-picker .difficulty-option:focus-visible { background: #55382a; }
+#race-picker .difficulty-option[aria-pressed='true'] { border-color: var(--accent); background: #6b4430; box-shadow: 0 0 0 2px var(--accent); }
+@media (max-height: 520px) {
+  #race-picker .difficulty-row { gap: 6px; margin: 0 0 4px; }
+  #race-picker .difficulty-title, #race-picker .difficulty-text { display: none; }
+  #race-picker .difficulty-option { min-width: 0; padding: 3px 10px; }
+}
 #race-picker .race-footer { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 #race-picker .race-none { padding: 7px 14px; border: 2px solid #c9a06a; border-radius: 6px; background: var(--timber-dark); color: #f2e0bd; font-size: 12px; }
 #race-picker .race-none:hover, #race-picker .race-none:focus-visible { background: #55382a; }

@@ -49,6 +49,8 @@ export interface FabioOutcome {
 /** One headless match between two Fabios, seen from the challenger. */
 export function playFabioMatch({ challenger, opponent, seed, side, maxSeconds, externalAI, platoons, floors }: FabioJob): FabioOutcome {
   const simulation = new Simulation(seed);
+  // The game hides still units in forests; the Fabios train under the same rule.
+  simulation.forestCover.enabled = true;
   const map = summarizeMap(simulation);
   // Small timing differences, tied to the colour, so seeds give different matches.
   const timing = new SeededRng((seed ^ 0x5ca1ab1e) >>> 0);

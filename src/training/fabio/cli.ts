@@ -133,7 +133,14 @@ export async function runFabioCli(args: string[], workerScript: string, name = '
     const { state } = saved;
     await save(statePath, JSON.stringify(saved));
     await saveOptional(join(out, 'relatorio.html'), renderFabioReport(state, elapsed(), running, name));
-    const champion = JSON.stringify({ version: state.championVersion, generation: state.generation, tuning: state.champion }, null, 2);
+    // floors and platoons travel with the champion: the game plays it with the rules it was trained under.
+    const champion = JSON.stringify({
+      version: state.championVersion,
+      generation: state.generation,
+      tuning: state.champion,
+      ...(hasFloors ? { floors } : {}),
+      ...(platoons ? { platoons: true } : {}),
+    }, null, 2);
     await saveOptional(join(out, 'campea.json'), champion);
     if (gameCopy !== 'none') await saveOptional(resolve(gameCopy), champion);
     await saveOptional(join(out, 'historico.csv'), ['geracao;partidas;campea;nova_campea;vitorias;derrotas;empates;vitoria_convincente;antiga_vitorias;antiga_derrotas;antiga_empates',

@@ -1,5 +1,6 @@
 import type { AIStrategy } from '../core/ai/AIStrategy';
-import type { FabioTuning } from '../core/ai/FabioController';
+import { DEFAULT_CHAMPION_TUNING, IA02_FLOORS } from '../core/ai/champion';
+import type { CompositionFloors, FabioTuning } from '../core/ai/FabioController';
 import { sanitizeFabio } from '../training/fabio/genome';
 import { profileById, PROFILES, withinProfile, type Profile } from '../training/fabio/profiles';
 import { sanitizeStrategy } from '../training/genome';
@@ -29,14 +30,56 @@ export const wantsTrainedFabio = (search: string): boolean => {
 /** Cache key and file name of the champion written by `npm run train -- --ia02` (the game copy). */
 export const IA02_KEY = 'ia-02';
 
-/** `?ia=ia02`: the opponent plays the IA 0.2 champion, with platoons and the troop floors it was trained with. */
-export const wantsIa02 = (search: string): boolean => {
-  const params = new URLSearchParams(search);
-  return params.get('ia') === 'ia02' && !params.has('noai');
-};
+export { IA02_FLOORS };
 
-/** The troop minimums the IA 0.2 trainings use (shieldbearers, archers, knights). */
-export const IA02_FLOORS = { shieldbearer: 3, archer: 4, knight: 2 } as const;
+export interface Ia02Champion {
+  version: number;
+  generation: number;
+  tuning: FabioTuning;
+  floors: CompositionFloors;
+  platoons: boolean;
+  /** False when `public/ia-02.json` was missing or unreadable and the built-in champion stands in. */
+  fromFile: boolean;
+}
+
+const FLOOR_KINDS = ['shieldbearer', 'archer', 'knight', 'scout', 'soldier'] as const;
+
+/** Keeps only known kinds with a sensible whole number; anything else falls back to the trainings' floors. */
+function sanitizeFloors(value: unknown): CompositionFloors {
+  if (typeof value !== 'object' || value === null) return { ...IA02_FLOORS };
+  const floors: CompositionFloors = {};
+  for (const kind of FLOOR_KINDS) {
+    const n = Number((value as Record<string, unknown>)[kind]);
+    if (Number.isFinite(n) && n > 0) floors[kind] = Math.min(12, Math.floor(n));
+  }
+  return floors;
+}
+
+/**
+ * The file written by `npm run train -- --ia02`: `{ version, generation, tuning, floors?, platoons? }`.
+ * Without a readable file the built-in champion plays, with the floors and platoons it was trained with.
+ */
+export function readIa02Champion(text: unknown): Ia02Champion {
+  let data: Record<string, unknown> | null = null;
+  try {
+    const parsed: unknown = JSON.parse(String(text));
+    if (typeof parsed === 'object' && parsed !== null) data = parsed as Record<string, unknown>;
+  } catch {
+    data = null;
+  }
+  const tuning = data && typeof data.tuning === 'object' && data.tuning !== null ? data.tuning : null;
+  if (!data || !tuning) {
+    return { version: 0, generation: 0, tuning: sanitizeFabio(DEFAULT_CHAMPION_TUNING), floors: { ...IA02_FLOORS }, platoons: true, fromFile: false };
+  }
+  return {
+    version: Number(data.version) || 0,
+    generation: Number(data.generation) || 0,
+    tuning: sanitizeFabio(tuning),
+    floors: 'floors' in data ? sanitizeFloors(data.floors) : { ...IA02_FLOORS },
+    platoons: typeof data.platoons === 'boolean' ? data.platoons : true,
+    fromFile: true,
+  };
+}
 
 export function readFabioChampion(text: unknown): { version: number; generation: number; tuning: FabioTuning } | null {
   let data: unknown;

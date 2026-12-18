@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { IA02_FLOORS, readChampion, readFabioChampion, readLeagueOpponent, wantedProfile, wantsFabio, wantsIa02, wantsTrainedAI, wantsTrainedFabio } from './trainedAI';
+import { DEFAULT_CHAMPION_TUNING, IA02_FLOORS } from '../core/ai/champion';
+import { sanitizeFabio } from '../training/fabio/genome';
+import { readChampion, readFabioChampion, readIa02Champion, readLeagueOpponent, wantedProfile, wantsFabio, wantsTrainedAI, wantsTrainedFabio } from './trainedAI';
 
 describe('trained AI option', () => {
   it('is only used when asked for', () => {
@@ -50,15 +52,29 @@ describe('league opponents', () => {
   });
 });
 
-describe('?ia=ia02', () => {
-  it('is wanted only by that address, and never with noai', () => {
-    expect(wantsIa02('?ia=ia02')).toBe(true);
-    expect(wantsIa02('?ia=treinada')).toBe(false);
-    expect(wantsIa02('?ia=ia02&noai')).toBe(false);
-    expect(wantsIa02('')).toBe(false);
+describe('IA 0.2 champion file', () => {
+  it('reads version, generation, tuning, floors and platoons', () => {
+    const champion = readIa02Champion(JSON.stringify({
+      version: 3, generation: 21, tuning: { waveSize: 6 }, floors: { archer: 6, knight: 0, bogus: 4 }, platoons: false,
+    }));
+    expect(champion).toMatchObject({ version: 3, generation: 21, platoons: false, fromFile: true });
+    expect(champion.tuning.waveSize).toBe(6);
+    expect(champion.floors).toEqual({ archer: 6 });
   });
 
-  it('keeps the troop floors the trainings use', () => {
-    expect(IA02_FLOORS).toEqual({ shieldbearer: 3, archer: 4, knight: 2 });
+  it('defaults floors and platoons to what the trainings use when the file lacks them', () => {
+    const champion = readIa02Champion(JSON.stringify({ version: 2, generation: 19, tuning: DEFAULT_CHAMPION_TUNING }));
+    expect(champion.floors).toEqual(IA02_FLOORS);
+    expect(champion.platoons).toBe(true);
+  });
+
+  it('falls back to the built-in champion when the file is missing or is a page', () => {
+    for (const text of [undefined, '', '<!doctype html><html></html>', '{"tuning": 5}', 'null']) {
+      const champion = readIa02Champion(text);
+      expect(champion.fromFile).toBe(false);
+      expect(champion.tuning).toEqual(sanitizeFabio(DEFAULT_CHAMPION_TUNING));
+      expect(champion.floors).toEqual(IA02_FLOORS);
+      expect(champion.platoons).toBe(true);
+    }
   });
 });
