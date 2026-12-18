@@ -53,6 +53,17 @@ export class FogOfWar {
     return this.sightRule(team, TOWER_HALF_SPAN);
   }
 
+  /** Back to a map nobody has seen: for a match whose sight rule is set after the first look. */
+  forget(): void {
+    for (const fog of Object.values(this.teams)) {
+      fog.state.fill(0);
+      fog.visible.fill(0);
+      fog.terrain.fill(null);
+      fog.buildings.clear();
+      fog.terrainRevision = -1;
+    }
+  }
+
   update(): void {
     for (const team of ['blue', 'red'] as const) this.updateTeam(team);
   }

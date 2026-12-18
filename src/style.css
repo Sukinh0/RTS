@@ -1959,3 +1959,97 @@ html:not(.has-hud-art) #help-dialog .help-art { background: #8a653f33; border-ra
   #hud #alert-banner { padding: 5px 10px; font-size: 12px; }
 }
 @media (prefers-reduced-motion: reduce) { #hud #alert-banner .alert-icon { animation: none; } }
+
+/* Breve tutorial antes da escolha de raça. */
+#tutorial { position: fixed; inset: 0; z-index: 100; display: grid; overflow: auto; padding: 16px; background: #0b161acc; }
+#tutorial .tutorial-card { box-sizing: border-box; display: grid; gap: 14px; width: min(640px, 100%); margin: auto; padding: 22px; border: 3px solid var(--timber-dark); border-radius: 10px; background: repeating-linear-gradient(180deg, #754c34 0 22px, #6b442f 22px 24px); box-shadow: inset 0 2px 0 #b98a5c, 0 14px 40px #000a; text-align: center; }
+#tutorial button, #tutorial input { font-family: inherit; cursor: var(--cursor-pointer, pointer); }
+#tutorial .tutorial-title { margin: 0; color: #ffe8ad; font: 700 26px/1.2 Georgia, serif; text-shadow: 0 2px 0 var(--timber-dark); }
+#tutorial .tutorial-head { display: flex; align-items: center; justify-content: center; gap: 12px; }
+#tutorial .tutorial-icon { position: relative; flex: none; display: block; width: 44px; height: 44px; }
+#tutorial .tutorial-icon::after { content: ''; position: absolute; inset: 0; background: var(--art) center / contain no-repeat; image-rendering: pixelated; }
+html:not(.has-hud-art) #tutorial .tutorial-icon::after { content: attr(data-glyph); display: grid; place-items: center; background: none; color: #ffe8ad; font: 700 30px Georgia, serif; }
+#tutorial .tutorial-scene { display: grid; gap: 10px; padding: 12px; border: 2px solid var(--timber-dark); border-radius: 8px; background: var(--parchment); }
+#tutorial .tutorial-row { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: center; gap: 8px 14px; }
+#tutorial .tutorial-strip { padding: 10px; border: 2px solid var(--timber-dark); border-radius: 8px; background: var(--parchment); }
+:is(#tutorial, #coach) .tutorial-tile { display: grid; justify-items: center; gap: 4px; min-width: 70px; max-width: 110px; }
+:is(#tutorial, #coach) .tutorial-picture { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; min-height: 56px; }
+:is(#tutorial, #coach) .tutorial-picture.is-group { flex-direction: row; }
+:is(#tutorial, #coach) .tutorial-art { position: relative; display: block; width: 56px; height: 56px; }
+:is(#tutorial, #coach) .tutorial-art::after { content: ''; position: absolute; inset: 0; background: var(--art) center / contain no-repeat; image-rendering: pixelated; }
+html:not(.has-hud-art) :is(#tutorial, #coach) .tutorial-art::after { content: attr(data-glyph); display: grid; place-items: center; background: none; color: var(--ink); font: 700 34px Georgia, serif; }
+:is(#tutorial, #coach) .tutorial-picture.is-group .tutorial-art { width: 44px; margin-left: -14px; }
+:is(#tutorial, #coach) .tutorial-picture.is-group .tutorial-art:first-child { margin-left: 0; }
+:is(#tutorial, #coach) .tutorial-label { color: var(--ink); font-size: 12px; font-weight: 700; line-height: 1.25; text-align: center; }
+:is(#tutorial, #coach) .tutorial-arrow, :is(#tutorial, #coach) .tutorial-versus { align-self: center; color: #a9432f; font-size: 26px; font-weight: 700; line-height: 1; }
+:is(#tutorial, #coach) .tutorial-key { min-width: 38px; padding: 8px 10px; border: 2px solid var(--timber-dark); border-bottom-width: 5px; border-radius: 7px; background: #fff6dc; color: var(--ink); font: 700 18px Georgia, serif; text-align: center; }
+:is(#tutorial, #coach) .tutorial-key-small { min-width: 0; padding: 1px 8px; border-bottom-width: 3px; font-size: 14px; }
+:is(#tutorial, #coach) .tutorial-mouse { position: relative; display: block; width: 32px; height: 46px; overflow: hidden; border: 3px solid var(--timber-dark); border-radius: 16px 16px 18px 18px; background: #fff6dc; }
+:is(#tutorial, #coach) .tutorial-mouse::before { content: ''; position: absolute; top: 0; width: 50%; height: 20px; background: #a9432f; }
+:is(#tutorial, #coach) .tutorial-mouse[data-button="left"]::before { left: 0; }
+:is(#tutorial, #coach) .tutorial-mouse[data-button="right"]::before { right: 0; }
+:is(#tutorial, #coach) .tutorial-mouse[data-button="wheel"]::before { left: 40%; width: 20%; height: 14px; top: 4px; border-radius: 4px; }
+:is(#tutorial, #coach) .tutorial-mouse::after { content: ''; position: absolute; top: 20px; left: 0; right: 0; height: 3px; background: var(--timber-dark); }
+:is(#tutorial, #coach) .tutorial-box { display: block; width: 44px; height: 34px; border: 3px dashed #a9432f; border-radius: 4px; background: #a9432f22; }
+:is(#tutorial, #coach) .tutorial-tap { display: grid; place-items: center; width: 48px; height: 48px; border: 3px solid var(--timber-dark); border-radius: 50%; background: #fff6dc; color: #a9432f; font-size: 26px; }
+#tutorial .tutorial-caption { margin: 0; color: #f2e0bd; font-size: 15px; line-height: 1.4; }
+#tutorial .tutorial-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+#tutorial .tutorial-button { min-height: 42px; padding: 8px 18px; border: 2px solid #c9a06a; border-radius: 6px; background: var(--timber-dark); color: #f2e0bd; font-size: 14px; font-weight: 700; }
+#tutorial .tutorial-button:hover, #tutorial .tutorial-button:focus-visible { background: #55382a; }
+#tutorial .tutorial-primary { border-color: #3d2a1c; background: #a9432f; color: #fff4d6; }
+#tutorial .tutorial-primary:hover, #tutorial .tutorial-primary:focus-visible { background: #bd5039; }
+#tutorial .tutorial-link { justify-self: center; padding: 4px 10px; border: 0; background: none; color: #f2e0bd; font-size: 13px; text-decoration: underline; }
+#tutorial .tutorial-skip { display: flex; align-items: center; justify-content: center; gap: 8px; color: #f2e0bd; font-size: 13px; }
+#tutorial .tutorial-dots { display: flex; justify-content: center; gap: 8px; }
+#tutorial .tutorial-dot { width: 9px; height: 9px; border-radius: 50%; background: #3d271b; }
+#tutorial .tutorial-dot.is-current { background: #ffe8ad; }
+@media (pointer: coarse) and (max-height: 520px) {
+  #tutorial .tutorial-card { gap: 8px; padding: 12px 16px; }
+  #tutorial .tutorial-title { font-size: 20px; }
+  #tutorial .tutorial-scene { gap: 6px; padding: 8px; }
+  :is(#tutorial, #coach) .tutorial-art { width: 38px; height: 38px; }
+  :is(#tutorial, #coach) .tutorial-picture { min-height: 40px; }
+  :is(#tutorial, #coach) .tutorial-tile { min-width: 56px; }
+  :is(#tutorial, #coach) .tutorial-label { font-size: 11px; }
+  #tutorial .tutorial-caption { font-size: 13px; }
+  #tutorial .tutorial-button { min-height: 40px; }
+}
+
+/* Treino guiado: balão do treinador durante a mini partida do tutorial */
+#coach { position: fixed; right: 14px; top: 70px; z-index: 40; width: min(330px, calc(100vw - 28px)); font-family: system-ui, sans-serif; pointer-events: none; }
+#coach .coach-balloon { position: relative; display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px 12px; border: 3px solid #6a4a2a; border-radius: 12px; background: #f4e3b8; color: #3a2a18; box-shadow: 0 5px 14px #0008; pointer-events: auto; animation: coach-pop 0.25s ease-out; }
+#coach .coach-balloon::after { content: ''; position: absolute; right: 28px; bottom: -13px; width: 20px; height: 20px; border-right: 3px solid #6a4a2a; border-bottom: 3px solid #6a4a2a; background: #f4e3b8; transform: rotate(45deg); }
+#coach .coach-icon { position: relative; flex: 0 0 52px; width: 52px; height: 52px; border: 2px solid #6a4a2a; border-radius: 10px; background: #e6cf9b; }
+#coach .coach-icon::after { content: ''; position: absolute; inset: 3px; background: var(--art) center / contain no-repeat; image-rendering: pixelated; }
+html:not(.has-hud-art) #coach .coach-icon::after { content: attr(data-glyph); display: grid; place-items: center; background: none; font: 700 30px Georgia, serif; }
+#coach .coach-body { display: grid; gap: 4px; min-width: 0; }
+#coach .coach-count { color: #8a6a3a; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+#coach .coach-title { font: 700 17px Georgia, serif; line-height: 1.2; }
+#coach .coach-text { margin: 0; font-size: 13px; line-height: 1.4; }
+#coach .coach-hint { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px 8px; margin-top: 2px; padding: 6px; border-radius: 8px; background: #e6cf9b; }
+#coach .tutorial-tile { min-width: 54px; max-width: 80px; }
+#coach .tutorial-art { width: 34px; height: 34px; }
+#coach .tutorial-picture { min-height: 36px; }
+#coach .tutorial-label { font-size: 10px; }
+#coach .tutorial-arrow { font-size: 18px; }
+#coach .tutorial-mouse { width: 24px; height: 34px; }
+#coach .tutorial-mouse::after { top: 15px; }
+#coach .tutorial-mouse::before { height: 15px; }
+#coach .tutorial-tap { width: 34px; height: 34px; font-size: 18px; }
+#coach .tutorial-art::after, #coach .tutorial-arrow, #coach .tutorial-label, #coach .tutorial-key { color: #3a2a18; }
+#coach .tutorial-picture.is-group .tutorial-art { width: 30px; }
+#coach .coach-dots { display: flex; gap: 5px; margin-top: 2px; }
+#coach .coach-dots span { width: 9px; height: 9px; border-radius: 50%; background: #c9a56a; }
+#coach .coach-dots .is-done { background: #4c8a3a; }
+#coach .coach-dots .is-current { background: #a9432f; box-shadow: 0 0 0 2px #f4e3b8, 0 0 0 4px #a9432f; }
+#coach .coach-leave { justify-self: start; padding: 0; border: 0; background: none; color: #6a4a2a; font-size: 12px; text-decoration: underline; cursor: pointer; }
+#coach .coach-play { justify-self: start; margin-top: 4px; padding: 8px 16px; border: 3px solid #5c2418; border-radius: 8px; background: #a9432f; color: #fff6dc; font: 700 15px Georgia, serif; cursor: pointer; }
+@keyframes coach-pop { from { transform: scale(0.92); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (pointer: coarse), (max-height: 500px) {
+  #coach { top: 64px; right: 70px; width: 270px; }
+  #coach .coach-balloon::after { display: none; }
+  #coach .coach-text, #coach .coach-dots, #coach .coach-count { display: none; }
+  #coach .coach-icon { flex-basis: 40px; width: 40px; height: 40px; }
+}
+/* O minimapa mostraria só mar: no treino ele fica escondido. */
+.practice-match #minimap-section { visibility: hidden; }

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TOUCH, TouchGestures, type TouchHost, type TouchMode } from './TouchGestures';
 
-function setup(mode: TouchMode = 'normal', sameKind = true, armed = false) {
+function setup(mode: TouchMode = 'normal', sameKind = true, armed = false, ignoreTap = false) {
   const log: string[] = [];
   let clock = 0;
   const host: TouchHost = {
@@ -12,7 +12,7 @@ function setup(mode: TouchMode = 'normal', sameKind = true, armed = false) {
     release: (x, y, b) => log.push(`release${b}@${x},${y}`),
     hover: (x, y) => log.push(`hover@${x},${y}`),
     abort: () => log.push('abort'),
-    tapAt: (x, y) => ({ button: 2, x, y }),
+    tapAt: (x, y) => (ignoreTap ? null : { button: 2, x, y }),
     selectSameKind: () => { log.push('sameKind'); return sameKind; },
     pinch: (scale) => log.push(`pinch ${scale}`),
   };
@@ -28,6 +28,13 @@ describe('TouchGestures', () => {
     touch.down(1, 10, 10);
     touch.up(1, 10, 10);
     expect(log).toEqual(['press2@10,10', 'release2@10,10']);
+  });
+
+  it('does nothing when the scene ignores the tap', () => {
+    const { touch, log } = setup('normal', true, false, true);
+    touch.down(1, 3, 3);
+    touch.up(1, 3, 3);
+    expect(log).toEqual([]);
   });
 
   it('pans on drag and never orders', () => {
