@@ -1,6 +1,7 @@
 import { euclid } from '../../map/euclid';
 import type { Point, Team } from '../../map/MapGrid';
 import type { BuildingEntity } from '../entities/EntityStore';
+import type { Race } from '../races/races';
 import type { VillageState } from '../systems/VillageSystem';
 
 /** Fighters needed to go for a village on his own side, and for one in the middle. */
@@ -33,8 +34,12 @@ export function pickVillage(
 }
 
 /** First village allied, the next colonized, and so on: troops and resources both flow in. */
-export function villageChoiceFor(team: Team, villages: Array<{ entity: BuildingEntity; state: VillageState }>): 'ally' | 'colonize' {
+export function villageChoiceFor(
+  team: Team, villages: Array<{ entity: BuildingEntity; state: VillageState }>, race: Race | null = null,
+): 'ally' | 'colonize' {
   const own = villages.filter(({ entity, state }) => entity.team === team && state.choice !== null);
+  // Tengui: the first village becomes a sanctuary, the circle that heals the army.
+  if (race === 'tengui' && own.length === 0) return 'colonize';
   const allied = own.filter(({ state }) => state.choice === 'ally').length;
   return allied <= own.length - allied ? 'ally' : 'colonize';
 }

@@ -83,6 +83,8 @@ export async function runCli(args: string[], workerScript: string): Promise<void
       ...(has('inicio') ? [] : ['--inicio=treino-resultados/liga/liga.json']),
       ...(has('red-weight') ? [] : ['--red-weight=0.6']),
       ...(has('pelotoes') ? [] : ['--pelotoes=sim']),
+      // Each side plays a race drawn from the seed, as the game's normal and relentless opponents do.
+      ...(has('racas') ? [] : ['--racas=sim']),
       // Every troop has to be played: the genes decide the rest.
       ...(has('piso') ? [] : ['--piso=escudeiro:3,arqueiro:4,cavaleiro:2']),
     ];

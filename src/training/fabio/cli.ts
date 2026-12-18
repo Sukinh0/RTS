@@ -50,7 +50,7 @@ export async function readStart(path: string): Promise<{ tuning: FabioTuning; la
  */
 export async function runFabioCli(args: string[], workerScript: string, name = 'Fabio'): Promise<void> {
   const options = new Map(args.map((arg) => {
-    const match = /^--(hours|generations|out|workers|population|seeds|promotion-seeds|benchmark-seeds|max-seconds|seed|game-copy|inicio|red-weight|pelotoes|piso)=(.+)$/.exec(arg);
+    const match = /^--(hours|generations|out|workers|population|seeds|promotion-seeds|benchmark-seeds|max-seconds|seed|game-copy|inicio|red-weight|pelotoes|racas|piso)=(.+)$/.exec(arg);
     if (!match) throw new Error(`Unknown argument: ${arg}`);
     return [match[1], match[2]];
   }));
@@ -91,6 +91,7 @@ export async function runFabioCli(args: string[], workerScript: string, name = '
         maxSeconds: Math.floor(positive('max-seconds', 1500)),
         redWeight,
         platoons: options.get('pelotoes') === 'sim',
+        races: options.get('racas') === 'sim',
         floors: parseFloors(options.get('piso')),
       },
       state: createFabioState(Math.floor(Number(options.get('seed') ?? Date.now() % 4_294_967_296)), start?.tuning),
@@ -102,6 +103,7 @@ export async function runFabioCli(args: string[], workerScript: string, name = '
   const elapsed = () => (Date.now() - started) / 1000;
   let lastPrint = 0;
   const platoons = saved.config.platoons === true;
+  const races = saved.config.races === true;
   const floors = saved.config.floors ?? {};
   const hasFloors = Object.values(floors).some((n) => (n ?? 0) > 0);
   const pool = createPool<FabioJob, FabioOutcome>(workerScript, workers, (done, total) => {
@@ -110,10 +112,11 @@ export async function runFabioCli(args: string[], workerScript: string, name = '
       process.stdout.write(`\r  partidas deste lote: ${done}/${total}   `);
     }
   });
-  const run = platoons || hasFloors
-    ? (jobs: FabioJob[]) => pool.run(jobs.map((job) => ({ ...job, platoons: platoons || undefined, floors: hasFloors ? floors : undefined })))
+  const run = platoons || hasFloors || races
+    ? (jobs: FabioJob[]) => pool.run(jobs.map((job) => ({ ...job, platoons: platoons || undefined, races: races || undefined, floors: hasFloors ? floors : undefined })))
     : pool.run;
   if (hasFloors) console.log(`Piso de tropas em toda partida: ${Object.entries(floors).map(([kind, n]) => `${n} ${kind}`).join(', ')}.`);
+  if (races) console.log('Raças: cada lado joga uma raça sorteada pela semente da partida.');
   if (platoons) console.log('Regras novas: pelotões (grupo de 6 para sair da base) para os Fabios.');
   console.log(`${workers} partidas em paralelo. Tempo previsto: ${hours} h. Pode fechar quando quiser: o progresso é salvo a cada geração.`);
   console.log(`Relatório: ${join(out, 'relatorio.html')}\n`);
@@ -140,6 +143,7 @@ export async function runFabioCli(args: string[], workerScript: string, name = '
       tuning: state.champion,
       ...(hasFloors ? { floors } : {}),
       ...(platoons ? { platoons: true } : {}),
+      ...(races ? { races: true } : {}),
     }, null, 2);
     await saveOptional(join(out, 'campea.json'), champion);
     if (gameCopy !== 'none') await saveOptional(resolve(gameCopy), champion);

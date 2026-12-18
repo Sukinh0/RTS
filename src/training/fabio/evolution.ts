@@ -25,6 +25,8 @@ export interface FabioConfig {
   redWeight?: number;
   /** The matches use platoons (a group of six to leave the base), which the game has for the player. */
   platoons?: boolean;
+  /** Each side plays a race drawn from the match's seed. */
+  races?: boolean;
   /** Minimum troops the Fabios keep in every match, whatever the genes say (e.g. 3 shieldbearers). */
   floors?: CompositionFloors;
 }

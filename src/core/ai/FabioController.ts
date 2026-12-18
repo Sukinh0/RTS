@@ -11,12 +11,16 @@ import { dispatchGroupAttackMove, dispatchGroupMove } from '../commands/dispatch
 import type { BuildingEntity, BuildingKind, GameEntity, UnitEntity, UnitKind } from '../entities/EntityStore';
 import { isTrainingKind, trainingBuildingFor } from '../entities/training';
 import { SeededRng } from '../game/SeededRng';
+import { buildingCost, unitCost, uniqueUnitOf, type Race } from '../races/races';
 import type { Simulation } from '../game/Simulation';
 import type { AIDebugState, TeamController } from './AIController';
 import { AIMemory } from './AIMemory';
 import { answerTowers, EnemyTowers, stepBack, UnseenFire } from './towerTactics';
 import { EnemyFortification } from './fortification';
 import { mapCenter, nextEnemySearch, resourceSearchPoint, scaled } from './mapPoints';
+import {
+  castHypnosis, followArmy, isSupportKind, placeAmbushers, retreatWounded, STRATEGIST_BEHIND, uniqueKindOf, uniqueWanted, upgradeVillage,
+} from './raceTactics';
 import { pickVillage, stagingPoint, villageChoiceFor, VILLAGE_CALM_SECONDS } from './villageTactics';
 
 /** The parts of his answers that vary from match to match. */
@@ -183,6 +187,11 @@ export class FabioController implements TeamController {
     this.habits = habitsFor(simulation.seed, team);
   }
 
+  /** The race this side plays; null in the game without races. */
+  get race(): Race | null {
+    return this.simulation.races[this.team];
+  }
+
   getDebugState(): AIDebugState {
     return {
       team: this.team, decision: this.decision, priority: 0, goal: this.decision,
@@ -212,7 +221,8 @@ export class FabioController implements TeamController {
     const enemyFighters = enemies.filter(isFighter);
     const workers = units.filter((u) => u.kind === 'worker');
     const army = units.filter((u) => u.kind !== 'worker' && u.kind !== 'builder');
-    const fighters = army.filter((u) => u.kind !== 'scout');
+    const support = army.filter((u) => isSupportKind(u.kind));
+    const fighters = army.filter((u) => u.kind !== 'scout' && !isSupportKind(u.kind));
 
     const threats = enemyFighters.filter((enemy) => distance(enemy, base) <= HOME_RADIUS
       || workers.some((worker) => distance(enemy, worker) <= WORKER_DANGER));
@@ -232,8 +242,9 @@ export class FabioController implements TeamController {
     this.runBuilder(tick, base, units.filter((u) => u.kind === 'builder'), buildings, enemyFighters);
     this.spend(tick, base, units, buildings, fighters.length, threats.length > 0);
     this.runScout(army.find((u) => u.kind === 'scout'), threats.length > 0);
+    const sheltered = this.runRace(base, support, fighters, enemies, threats.length > 0);
     // An archer on its way into a tower takes no other order.
-    this.command(tick, base, fighters.filter((u) => !walking.has(u.id)), enemies, enemyFighters, threats);
+    this.command(tick, base, fighters.filter((u) => !walking.has(u.id) && !sheltered.has(u.id)), enemies, enemyFighters, threats);
   }
 
   // ---- Towers ----------------------------------------------------------
@@ -292,6 +303,37 @@ export class FabioController implements TeamController {
     const guards = buildings.filter((b) => b.garrison).length;
     if (this.simulation.production.getCapacity(this.team).militaryCapacity - guards - 1 < MIN_ATTACK_GROUP) return false;
     return !units.some((u) => u.kind === 'archer' && !this.raid.has(u.id)) && this.queued(buildings, 'archer') === 0;
+  }
+
+  // ---- Races -----------------------------------------------------------
+
+  /**
+   * What the race adds: the unique unit does its own job, Tengui wounded go to a sanctuary and a calm,
+   * stable army pays for the village works. Returns the fighters that took an order here.
+   */
+  private runRace(
+    base: BuildingEntity, support: UnitEntity[], fighters: UnitEntity[], enemies: GameEntity[], underAttack: boolean,
+  ): Set<string> {
+    const sheltered = new Set<string>();
+    const race = this.race;
+    if (!race) return sheltered;
+    const home: Point = [base.x, base.y];
+    const own = support.filter((u) => u.kind === uniqueKindOf(race));
+    if (race === 'raffitz') placeAmbushers(this.simulation, this.team, own, home);
+    if (race === 'puggnas') for (const unit of own) followArmy(this.simulation, this.team, unit, fighters, home, STRATEGIST_BEHIND);
+    if (race === 'tengui') {
+      const visible = enemies.filter((e): e is UnitEntity => e.category === 'unit');
+      for (const unit of own) {
+        const channeling = this.simulation.abilities.channelOf(unit.id, this.simulation.clock.ticks) !== null;
+        if (channeling) continue;
+        if (fighters.length >= 3 && castHypnosis(this.simulation, this.team, unit, visible)) continue;
+        followArmy(this.simulation, this.team, unit, fighters, home, STRATEGIST_BEHIND + 1);
+      }
+      for (const id of retreatWounded(this.simulation, this.team, fighters)) sheltered.add(id);
+    }
+    const stable = !underAttack && !this.retreating && fighters.length >= 6;
+    upgradeVillage(this.simulation, this.team, race, stable);
+    return sheltered;
   }
 
   // ---- Economy ---------------------------------------------------------
@@ -409,7 +451,8 @@ export class FabioController implements TeamController {
   /** The next thing that is not a fighter, following his opening and then his habits. */
   private nextGoal(tick: number, units: UnitEntity[], buildings: BuildingEntity[], army: number): Goal | null {
     const count = (kind: BuildingKind) => buildings.filter((b) => b.kind === kind).length;
-    const trainers = () => count('barracks');
+    // Village outposts do not count: they come from upgrades, not from his own building plan.
+    const trainers = () => buildings.filter((b) => b.kind === 'barracks' && b.outpost === undefined).length;
     // Coins piling up while every barracks is full: allow two more than the tuned number.
     const surplus = this.simulation.teams[this.team].coins >= SURPLUS_COINS ? EXTRA_BARRACKS : 0;
     const barracksLimit = this.tuning.maxBarracks + surplus;
@@ -467,9 +510,9 @@ export class FabioController implements TeamController {
   }
 
   private price(goal: Goal): { coins: number; wood: number; stone: number } {
-    if (goal.type === 'unit') return { coins: BALANCE.units[goal.kind].coins, wood: 0, stone: 0 };
-    const config = BALANCE.buildings[goal.kind];
-    return { coins: config.coins, wood: config.wood, stone: (config as { stone?: number }).stone ?? 0 };
+    // Races change what things cost: Puggnas build for less, Tengui troops cost more.
+    if (goal.type === 'unit') return { coins: unitCost(this.race, goal.kind).coins, wood: 0, stone: 0 };
+    return buildingCost(this.race, goal.kind);
   }
 
   /** With more than 4 fighters he saves for construction; with fewer, troops come first. */
@@ -513,20 +556,22 @@ export class FabioController implements TeamController {
   }
 
   private trainTroops(units: UnitEntity[], buildings: BuildingEntity[], coins: number, underAttack: boolean): void {
+    // A village's barracks only trains for its owner once the village is colonized.
     const free = (kind: BuildingKind) => buildings.find((b) => b.kind === kind && !b.underConstruction
-      && this.simulation.production.queueFor(b.id).length === 0);
+      && !this.simulation.upgrades.isIdle(b) && this.simulation.production.queueFor(b.id).length === 0);
     if (!buildings.some((b) => isTrainingKind(b.kind) && !b.underConstruction)) return;
     const trained = this.trained();
     // His builder comes before (or right after) the first soldier.
     if (trained >= this.habits.soldiersBeforeBuilder && trained > 0
       && !units.some((u) => u.kind === 'builder') && this.queued(buildings, 'builder') === 0 && !underAttack
-      && coins < BALANCE.units.builder.coins + BALANCE.units.soldier.coins) return;
+      && coins < unitCost(this.race, 'builder').coins + unitCost(this.race, 'soldier').coins) return;
     let kind = this.nextTroop(units, buildings, trained);
-    if (underAttack && coins < BALANCE.units[kind].coins) kind = 'soldier';
+    if (underAttack && coins < unitCost(this.race, kind).coins) kind = 'soldier';
     // Each troop is trained where it belongs; with no such building yet, a soldier takes its place.
-    if (!buildings.some((b) => b.kind === trainingBuildingFor(kind) && !b.underConstruction)) kind = 'soldier';
-    if (coins < BALANCE.units[kind].coins) return;
-    const trainer = free(trainingBuildingFor(kind) ?? 'barracks');
+    const unique = uniqueUnitOf(this.race);
+    if (!buildings.some((b) => b.kind === trainingBuildingFor(kind, unique) && !b.underConstruction)) kind = 'soldier';
+    if (coins < unitCost(this.race, kind).coins) return;
+    const trainer = free(trainingBuildingFor(kind, unique) ?? 'barracks');
     if (!trainer) return;
     this.simulation.issueCommand({ type: 'produce', team: this.team, buildingId: trainer.id, unitKind: kind });
   }
@@ -552,6 +597,14 @@ export class FabioController implements TeamController {
     if (trained < opening.length) return opening[trained];
     if (this.towerWantsArcher(units, buildings)) return 'archer';
     const alive = (kind: UnitKind) => units.filter((u) => u.kind === kind).length + this.queued(buildings, kind);
+    const uniqueKind = uniqueKindOf(this.race);
+    if (uniqueKind) {
+      const wanted = uniqueWanted(this.race, {
+        fighters: units.filter((u) => u.kind !== 'worker' && u.kind !== 'builder' && u.kind !== 'scout' && !isSupportKind(u.kind)).length,
+        alive: alive(uniqueKind), coins: this.simulation.teams[this.team].coins,
+      });
+      if (wanted) return wanted;
+    }
     for (const kind of FLOOR_ORDER) {
       if (alive(kind) < (this.floors[kind] ?? 0)) return kind;
     }
@@ -855,7 +908,7 @@ export class FabioController implements TeamController {
       if (entry.entity.team === this.team) {
         if (entry.state.pending === this.team) {
           this.simulation.issueCommand({
-            type: 'village-choice', team: this.team, villageId: entry.entity.id, choice: villageChoiceFor(this.team, villages),
+            type: 'village-choice', team: this.team, villageId: entry.entity.id, choice: villageChoiceFor(this.team, villages, this.race),
           });
         }
         this.endVillageMission();
