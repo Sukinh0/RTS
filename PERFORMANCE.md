@@ -4,6 +4,33 @@
 
 O benchmark visual com o pack instalado foi executado separadamente para 100 unidades no Chromium headless/SwiftShader: idle 16,8 FPS, movimento 14,4 FPS, formação 15,6 FPS, combate 17,5 FPS e churn 16,5 FPS. O baseline anterior registrava 31,6 / 26,0 / 22,9 / 31,1 FPS nos quatro cenários equivalentes. A simulação, o pathfinding e os testes de regras não foram alterados; esta diferença é uma pendência da camada de apresentação e deve ser reavaliada em GPU física. Os perfis locais `reports/performance/tiny-swords-*` não são versionados.
 
+## Pacote de performance em 5 etapas (2026-12-18)
+
+Ambiente: Chromium headless com WebGL em software (SwiftShader), 2 CPUs, sem GPU. Os números de FPS daqui **não representam um celular real**; servem para detectar regressão.
+
+### O que foi feito
+
+1. **`drawMap` e custo por frame.** A `terrainTexture` era criada depois do teste que a usava, então o `TileSprite` de 2400×2400 continuava visível e era repintado em todo quadro. A textura agora nasce primeiro, recebe o terreno e o tile sprite fica oculto. O fundo de névoa desconhecida do minimapa usa uma tabela pré-calculada (antes: 3 `sin/cos` por célula a cada repintura). Atributos `data-*` de telemetria (ponteiro, câmera, inimigos visíveis, ticks, minimapa) só são escritos com `navigator.webdriver`, ou `?debug`, `?perf`, `?fxdebug`, `?e2e` (`src/presentation/domTelemetry.ts`); `data-ready` e `data-player-race` continuam sempre.
+2. **Atlas em runtime (`WorldAtlas`, `ShelfPacker`).** Uma textura compartilhada reúne o pixel branco (barras de vida) e os anéis de unidade; barras e anéis viram `Image` em pool (batch na GPU) em vez de `Graphics` retesselado. Sem atlas, o desenho vetorial antigo continua como fallback. **Não incluído:** consolidar as sprite sheets do Tiny Swords no atlas. O pacote é licenciado e não existe neste ambiente, então não dá para validar visualmente; o empacotador já aceita novos itens.
+3. **`VisualFog`.** Footprints de construções em cache (reconstruídos só quando o elenco muda). Um contador `unknownRevision` sobe apenas quando uma célula é vista pela primeira vez; a máscara de névoa só é reenviada à GPU nesse caso (ou ao ligar/desligar a visão total). Contagens visíveis/exploradas vêm direto do array de estados. **Não incluído:** reduzir o `ContourLayer` de 169 para 4 texturas de 1200×1200. O `refresh()` do Phaser reenvia a textura inteira (`texImage2D`), então texturas grandes aumentam o custo de cada atualização (de ~147 KB por bloco de 192² para ~5,8 MB por quadrante), e a câmera já descarta os blocos fora da tela.
+4. **Simulação.** `FogOfWar` só refaz a memória de construções quando o elenco, a vida/dono de alguma construção ou o conjunto de células reveladas muda (resultado idêntico). `MovementSystem` usa o campo de distância do terreno a partir de 16 unidades e distância > 16 (antes 32 e 24), e responde `null` sem buscar quando os 8 vizinhos do destino estão fechados para a unidade (o A* só esgotaria as 25 000 expansões para chegar ao mesmo `null`). `stateHash` agora acumula FNV-1a direto sobre primitivos em ordem canônica, sem montar JSON; há teste de sensibilidade (vida, posição, estoque, tempo).
+5. Este relatório.
+
+### Resultados medidos
+
+Lógica (`scripts/performance.mjs`, 60 passos, mediana de 5 repetições, 100 e 200 unidades, mesma máquina, ao lado de `main`): **empate técnico**. Todos os checksums do estado final são idênticos nos 8 cenários, o que confirma que nenhuma regra mudou. A lógica já custava ~0,5–3 ms por passo; as diferenças (±15%) estão dentro do ruído.
+
+| Cenário (100 unidades) | Passo médio antes → depois | p95 antes → depois |
+|---|---:|---:|
+| move | 0,64 → 0,52 ms | 1,63 → 0,73 ms |
+| combat | 1,34 → 1,12 ms | 4,15 → 2,41 ms |
+| formation | 0,45 → 0,45 ms | 1,00 → 0,90 ms |
+| ai | 1,60 → 1,82 ms | 5,61 → 7,65 ms |
+
+Navegador (SwiftShader, `scripts/performance-browser.mjs`, 20 e 40 unidades por time): 10–14 FPS antes e depois, sem diferença além do ruído (por exemplo 20v20 idle 13,2 → 14,3 FPS; 40v40 move 10,6 → 10,0 FPS). A renderização por software domina o custo, então **o ganho em GPU real (principalmente calor em celular) precisa ser confirmado no aparelho**, com `?perf=1`. Para rodar o benchmark de navegador sem o Chromium do Playwright, defina `CHROMIUM_PATH`.
+
+Observação sobre multiplayer: o `stateHash` mudou de valor para o mesmo estado. Dois clientes de versões diferentes que comparem hashes vão divergir, então todos devem estar na mesma versão.
+
 ## Celular quente: limite de quadros e custos por frame (2026-12-13)
 
 Relato: o jogo esquenta celulares e computadores. A simulação já roda a 30 passos/s e não depende do FPS; o calor vem de desenhar a 60 FPS com a tela inteira, mesmo parado.
