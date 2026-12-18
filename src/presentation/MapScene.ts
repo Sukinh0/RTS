@@ -4714,11 +4714,21 @@ export class MapScene extends Phaser.Scene {
   }
 
   /** With workers selected, a tap anywhere around a mine goes to the mine, whoever stands there. */
-  private touchTap(x: number, y: number): { button: 0 | 2; x: number; y: number } {
+  private touchTap(x: number, y: number): { button: 0 | 2; x: number; y: number } | null {
     const mine = this.mineNearFinger(x, y);
-    if (!mine) return { button: this.touchTapButton(x, y), x, y };
+    if (!mine) {
+      const button = this.touchTapButton(x, y);
+      // The thumbs that hold the phone rest on its edges; a touch there never sends the troops off.
+      if (button === 2 && this.onScreenEdge(x, y)) return null;
+      return { button, x, y };
+    }
     this.touchBar?.endAdd();
     return { button: 2, ...mine };
+  }
+
+  private onScreenEdge(x: number, y: number): boolean {
+    const margin = 18 * (this.scale.width / Math.max(1, window.innerWidth));
+    return x < margin || y < margin || x > this.scale.width - margin || y > this.scale.height - margin;
   }
 
   /** Screen position of the known mine whose drawing is under the finger, if workers are selected. */
@@ -4899,11 +4909,54 @@ export class MapScene extends Phaser.Scene {
     const toCanvas = this.scale.height / game.height;
     const topCovered = topHud ? Math.max(0, topHud.bottom - game.top) * toCanvas : 0;
     const bottomCovered = bottomHud ? Math.max(0, game.bottom - bottomHud.top) * toCanvas : 0;
-    const key = `${camera.zoom.toFixed(3)}:${Math.round(topCovered)}:${Math.round(bottomCovered)}:${this.map.width}`;
+    // Sideways: the notch (safe area) and floating pieces, so the edge cells can be brought into view.
+    const insets = this.safeAreaInsets();
+    let leftCovered = insets.left;
+    let rightCovered = insets.right;
+    const minimap = document.querySelector<HTMLElement>('#minimap-section');
+    if (minimap && getComputedStyle(minimap).position === 'fixed') {
+      const box = minimap.getBoundingClientRect();
+      if (box.width > 0 && box.right < game.left + game.width / 2) leftCovered = Math.max(leftCovered, box.right - game.left);
+    }
+    const bar = document.querySelector<HTMLElement>('#touch-bar')?.getBoundingClientRect();
+    if (bar && bar.width > 0) rightCovered = Math.max(rightCovered, game.right - bar.left);
+    leftCovered = Math.max(0, leftCovered) * toCanvas;
+    rightCovered = Math.max(0, rightCovered) * toCanvas;
+    const key = `${camera.zoom.toFixed(3)}:${Math.round(topCovered)}:${Math.round(bottomCovered)}:${Math.round(leftCovered)}:${Math.round(rightCovered)}:${this.map.width}`;
     if (key === this.cameraBoundsKey) return;
     this.cameraBoundsKey = key;
     const area = this.playArea();
-    camera.setBounds(area.x, area.y - topCovered / camera.zoom, area.width, area.height + (topCovered + bottomCovered) / camera.zoom);
+    const zoom = camera.zoom;
+    camera.setBounds(
+      area.x - leftCovered / zoom,
+      area.y - topCovered / zoom,
+      area.width + (leftCovered + rightCovered) / zoom,
+      area.height + (topCovered + bottomCovered) / zoom,
+    );
+  }
+
+  private safeAreaProbe: HTMLElement | null = null;
+
+  /** The notch and rounded corners, in CSS pixels. */
+  private safeAreaInsets(): { left: number; right: number } {
+    if (!this.safeAreaProbe) {
+      const probe = document.createElement('div');
+      probe.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;width:0;height:0;'
+        + 'padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right);';
+      document.body.append(probe);
+      this.safeAreaProbe = probe;
+      this.events.once('shutdown', () => { probe.remove(); this.safeAreaProbe = null; });
+    }
+    const style = getComputedStyle(this.safeAreaProbe);
+    return { left: parseFloat(style.paddingLeft) || 0, right: parseFloat(style.paddingRight) || 0 };
+  }
+
+  private playArea(): { x: number; y: number; width: number; height: number } {
+    if (!this.practice) return { x: 0, y: 0, width: this.map.width * CELL_SIZE, height: this.map.height * CELL_SIZE };
+    // Padded, so the island can sit in the middle of a screen wider than itself.
+    const { x0, y0, x1, y1 } = PRACTICE_AREA;
+    const pad = 14;
+    return { x: (x0 - pad) * CELL_SIZE, y: (y0 - pad) * CELL_SIZE, width: (x1 - x0 + 1 + 2 * pad) * CELL_SIZE, height: (y1 - y0 + 1 + 2 * pad) * CELL_SIZE };
   }
 
   /** How much of the canvas the top and bottom HUD cover, in canvas pixels. */
@@ -4917,15 +4970,6 @@ export class MapScene extends Phaser.Scene {
       top: top ? Math.max(0, top.bottom - game.top) * toCanvas : 0,
       bottom: bottom ? Math.max(0, game.bottom - bottom.top) * toCanvas : 0,
     };
-  }
-
-  /** The part of the world the camera may show: all of it, or the island of the practice. */
-  private playArea(): { x: number; y: number; width: number; height: number } {
-    if (!this.practice) return { x: 0, y: 0, width: this.map.width * CELL_SIZE, height: this.map.height * CELL_SIZE };
-    // Padded, so the island can sit in the middle of a screen wider than itself.
-    const { x0, y0, x1, y1 } = PRACTICE_AREA;
-    const pad = 14;
-    return { x: (x0 - pad) * CELL_SIZE, y: (y0 - pad) * CELL_SIZE, width: (x1 - x0 + 1 + 2 * pad) * CELL_SIZE, height: (y1 - y0 + 1 + 2 * pad) * CELL_SIZE };
   }
 
   private getMapCoverZoom(): number {
