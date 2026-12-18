@@ -1,5 +1,6 @@
 import { tr } from '../i18n';
 import { DOM_TELEMETRY } from './domTelemetry';
+import { WorldAtlas, type AtlasItem } from './WorldAtlas';
 import { applyFrameCap, FrameGovernor, frameCapPolicy } from './frameGovernor';
 import { isPauseOpen, openPauseMenu, pausedSpeed } from './pauseMenu';
 import Phaser from 'phaser';
@@ -352,6 +353,10 @@ export class MapScene extends Phaser.Scene {
   private selectionGraphics!: Phaser.GameObjects.Graphics;
   private selectionBoxGraphics!: Phaser.GameObjects.Graphics;
   private entityGraphics!: Phaser.GameObjects.Graphics;
+  /** Runtime atlas of small primitives (life bar pixel, unit rings); null falls back to Graphics. */
+  private worldAtlas: WorldAtlas | null = null;
+  private readonly unitOverlays = new Map<string, { ring: Phaser.GameObjects.Image; barBack: Phaser.GameObjects.Image; barFill: Phaser.GameObjects.Image }>();
+  private readonly overlaysSeen = new Set<string>();
   private worldGraphics!: Phaser.GameObjects.Graphics;
   private fogTexture!: Phaser.Textures.CanvasTexture;
   private fogPixels!: Uint32Array;
@@ -866,6 +871,7 @@ export class MapScene extends Phaser.Scene {
     this.groundGraphics = this.add.graphics().setDepth(WORLD_LAYER_DEPTHS.ground);
     this.entityGraphics = this.add.graphics();
     this.entityGraphics.setDepth(WORLD_LAYER_DEPTHS.entityOverlays);
+    this.buildWorldAtlas();
     this.worldGraphics = this.add.graphics();
     this.worldGraphics.setDepth(WORLD_LAYER_DEPTHS.worldEffects);
     this.drawEntities();
@@ -2981,6 +2987,7 @@ export class MapScene extends Phaser.Scene {
   private drawEntities(): void {
     const graphics = this.entityGraphics;
     graphics.clear();
+    this.overlaysSeen.clear();
     this.drawTerrainDetails();
     this.drawSanctuaries(graphics);
     // Keep sprites that stay on-screen visible; avoid a needless hide/show of
@@ -3003,9 +3010,12 @@ export class MapScene extends Phaser.Scene {
         const sprite = this.updateUnitSprite(entity, position.x, position.y);
         if (sprite) {
           this.visibleSpriteIds.add(entity.id);
-          graphics.lineStyle(1, entity.team === this.side ? 0x3a9f67 : 0xa84b4c, 0.9);
-          graphics.strokeEllipse((position.x + 0.5) * CELL_SIZE, (position.y + 0.96) * CELL_SIZE,
-            UNIT_VISUALS[entity.kind].visibleWidth + 2, WORLD_VISUAL_METRICS.unitSelectionEllipseHeight);
+          const ringX = (position.x + 0.5) * CELL_SIZE;
+          const ringY = (position.y + 0.96) * CELL_SIZE;
+          if (!this.showUnitRing(entity, ringX, ringY)) {
+            graphics.lineStyle(1, entity.team === this.side ? 0x3a9f67 : 0xa84b4c, 0.9);
+            graphics.strokeEllipse(ringX, ringY, UNIT_VISUALS[entity.kind].visibleWidth + 2, WORLD_VISUAL_METRICS.unitSelectionEllipseHeight);
+          }
         }
         if (!sprite) {
           graphics.fillStyle(color).fillRect(position.x * CELL_SIZE + 1, position.y * CELL_SIZE + 1, CELL_SIZE - 2, CELL_SIZE - 2);
@@ -3021,9 +3031,11 @@ export class MapScene extends Phaser.Scene {
         const barW = Math.max(9, visual.visibleWidth * 0.75);
         const barX = (position.x + 0.5) * CELL_SIZE - barW / 2;
         const barY = (position.y + 1) * CELL_SIZE - visual.visibleHeight - WORLD_VISUAL_METRICS.unitHpBarGap;
-        graphics.fillStyle(0x160f12, 0.9).fillRect(barX, barY, barW, WORLD_VISUAL_METRICS.unitHpBarHeight);
-        graphics.fillStyle(entity.team === this.side ? 0x55ff55 : 0xff5555, 0.95)
-          .fillRect(barX, barY, Math.max(1, barW * hpPct), WORLD_VISUAL_METRICS.unitHpBarHeight);
+        if (!this.showUnitBar(entity, barX, barY, barW, hpPct)) {
+          graphics.fillStyle(0x160f12, 0.9).fillRect(barX, barY, barW, WORLD_VISUAL_METRICS.unitHpBarHeight);
+          graphics.fillStyle(entity.team === this.side ? 0x55ff55 : 0xff5555, 0.95)
+            .fillRect(barX, barY, Math.max(1, barW * hpPct), WORLD_VISUAL_METRICS.unitHpBarHeight);
+        }
         // The enemy's stances are its own; a civilian only shows one when it will fight.
         if (entity.team === this.side && (entity.stance !== 'passive' || (entity.kind !== 'worker' && entity.kind !== 'builder' && entity.kind !== 'scout'))) {
           this.drawStanceIcon(entity.stance, barX - 4, barY + WORLD_VISUAL_METRICS.unitHpBarHeight / 2);
@@ -3148,6 +3160,7 @@ export class MapScene extends Phaser.Scene {
       }).join(';'));
     }
     this.tidyVillageBuilders();
+    this.releaseUnusedOverlays();
     for (const [id, sprite] of this.entitySprites) {
       if (!this.simulation.entities.get(id)) {
         sprite.destroy();
@@ -3158,6 +3171,78 @@ export class MapScene extends Phaser.Scene {
         this.damageFlashUntil.delete(id);
       } else if (!this.visibleSpriteIds.has(id) && sprite.visible) {
         sprite.setVisible(false);
+      }
+    }
+  }
+
+  /** Draws the small shared primitives once into one texture so rings and life bars batch with the sprites. */
+  private buildWorldAtlas(): void {
+    const renderer = this.game.renderer;
+    const max = renderer instanceof Phaser.Renderer.WebGL.WebGLRenderer
+      ? renderer.gl.getParameter(renderer.gl.MAX_TEXTURE_SIZE) as number : 2048;
+    const items: AtlasItem[] = [{
+      name: 'pixel-white', width: 4, height: 4,
+      draw: (ctx) => { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, 4, 4); },
+    }];
+    for (const kind of Object.keys(UNIT_VISUALS) as UnitKind[]) {
+      const width = Math.ceil(UNIT_VISUALS[kind].visibleWidth + 2) + 2;
+      const height = Math.ceil(WORLD_VISUAL_METRICS.unitSelectionEllipseHeight) + 2;
+      for (const [owner, color] of [['own', '#3a9f67'], ['foe', '#a84b4c']] as const) {
+        items.push({
+          name: `ring-${owner}-${kind}`, width, height,
+          draw: (ctx) => {
+            ctx.strokeStyle = color;
+            ctx.globalAlpha = 0.9;
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.ellipse(width / 2, height / 2, (UNIT_VISUALS[kind].visibleWidth + 2) / 2, WORLD_VISUAL_METRICS.unitSelectionEllipseHeight / 2, 0, 0, Math.PI * 2);
+            ctx.stroke();
+          },
+        });
+      }
+    }
+    this.worldAtlas = WorldAtlas.build(this, 'world-atlas', items, max);
+  }
+
+  private overlayFor(id: string): { ring: Phaser.GameObjects.Image; barBack: Phaser.GameObjects.Image; barFill: Phaser.GameObjects.Image } {
+    let overlay = this.unitOverlays.get(id);
+    if (!overlay) {
+      const make = () => this.add.image(0, 0, 'world-atlas', 'pixel-white').setOrigin(0, 0)
+        .setDepth(WORLD_LAYER_DEPTHS.entityOverlays).setVisible(false);
+      overlay = { ring: make().setOrigin(0.5, 0.5), barBack: make().setTint(0x160f12).setAlpha(0.9), barFill: make().setAlpha(0.95) };
+      this.unitOverlays.set(id, overlay);
+    }
+    return overlay;
+  }
+
+  /** Returns false when the atlas is unavailable so the caller draws the vector fallback. */
+  private showUnitRing(entity: UnitEntity, x: number, y: number): boolean {
+    const frame = `ring-${entity.team === this.side ? 'own' : 'foe'}-${entity.kind}`;
+    if (!this.worldAtlas?.has(frame)) return false;
+    this.overlaysSeen.add(entity.id);
+    this.overlayFor(entity.id).ring.setFrame(frame).setPosition(x, y).setVisible(true);
+    return true;
+  }
+
+  private showUnitBar(entity: UnitEntity, x: number, y: number, width: number, pct: number): boolean {
+    if (!this.worldAtlas?.has('pixel-white')) return false;
+    this.overlaysSeen.add(entity.id);
+    const overlay = this.overlayFor(entity.id);
+    const height = WORLD_VISUAL_METRICS.unitHpBarHeight;
+    overlay.barBack.setPosition(x, y).setDisplaySize(width, height).setVisible(true);
+    overlay.barFill.setTint(entity.team === this.side ? 0x55ff55 : 0xff5555)
+      .setPosition(x, y).setDisplaySize(Math.max(1, width * pct), height).setVisible(true);
+    return true;
+  }
+
+  /** Hides overlays of units not drawn in this pass and frees those of units that are gone. */
+  private releaseUnusedOverlays(): void {
+    for (const [id, overlay] of this.unitOverlays) {
+      if (!this.simulation.entities.get(id)) {
+        overlay.ring.destroy(); overlay.barBack.destroy(); overlay.barFill.destroy();
+        this.unitOverlays.delete(id);
+      } else if (!this.overlaysSeen.has(id) && (overlay.barBack.visible || overlay.ring.visible)) {
+        overlay.ring.setVisible(false); overlay.barBack.setVisible(false); overlay.barFill.setVisible(false);
       }
     }
   }
