@@ -9,8 +9,8 @@ describe('simultaneous combat resolution', () => {
     const simulation = new Simulation(1);
     const blue = simulation.entities.spawnUnit('blue', 'soldier', 30, 99);
     const red = simulation.entities.spawnUnit('red', 'soldier', 32, 99);
-    blue.hp = 5;
-    red.hp = 5;
+    blue.hp = 4;
+    red.hp = 4;
     simulation.fog.update();
     expect(simulation.combat.update(0)).toBe(2);
     expect(simulation.entities.get(blue.id)).toBeUndefined();
@@ -19,18 +19,19 @@ describe('simultaneous combat resolution', () => {
 });
 
 describe('Fase 7 — Combate e atributos das tropas', () => {
-  it('dano correto: soldado causa 5 e arqueiro causa 8', () => {
+  it('dano correto: soldado causa 4 e arqueiro causa 8', () => {
     const simulation = new Simulation(1);
     const blueSoldier = simulation.entities.spawnUnit('blue', 'soldier', 28, 99);
     const redSoldier = simulation.entities.spawnUnit('red', 'soldier', 30, 99);
     simulation.fog.update();
-    expect(redSoldier.hp).toBe(18);
+    expect(redSoldier.hp).toBe(BALANCE.units.soldier.hp);
+    redSoldier.hp = redSoldier.maxHp = 18; // a sturdy dummy for the damage numbers below
 
     const attackRes = simulation.issueCommand({
       type: 'attack', team: 'blue', unitId: blueSoldier.id, targetId: redSoldier.id,
     });
     expect(attackRes).toEqual({ accepted: true });
-    expect(redSoldier.hp).toBe(13); // 18 - 5
+    expect(redSoldier.hp).toBe(14); // 18 - 4
 
     // Archer damage test
     const blueArcher = simulation.entities.spawnUnit('blue', 'archer', 28, 98);
@@ -39,7 +40,7 @@ describe('Fase 7 — Combate e atributos das tropas', () => {
       type: 'attack', team: 'blue', unitId: blueArcher.id, targetId: redSoldier.id,
     });
     expect(attackRes2).toEqual({ accepted: true });
-    expect(redSoldier.hp).toBe(5); // 13 - 8
+    expect(redSoldier.hp).toBe(6); // 14 - 8
   });
 
   it('operário causa 4 de dano adjacente; unidades sem dano não podem atacar', () => {
@@ -52,7 +53,7 @@ describe('Fase 7 — Combate e atributos das tropas', () => {
       type: 'attack', team: 'blue', unitId: worker.id, targetId: enemy.id,
     });
     expect(res).toEqual({ accepted: true });
-    expect(enemy.hp).toBe(14);
+    expect(enemy.hp).toBe(BALANCE.units.soldier.hp - 4);
 
     const shieldbearer = simulation.entities.spawnUnit('blue', 'shieldbearer', 25, 98);
     const res2 = simulation.issueCommand({
@@ -77,8 +78,8 @@ describe('Fase 7 — Combate e atributos das tropas', () => {
     simulation.fog.update();
 
     expect(simulation.combat.update(0)).toBe(2);
-    expect(enemy.hp).toBe(14);
-    expect(worker.hp).toBe(5);
+    expect(enemy.hp).toBe(BALANCE.units.soldier.hp - 4);
+    expect(worker.hp).toBe(6);
     expect(simulation.combat.update(1)).toBe(0);
   });
 
@@ -170,7 +171,7 @@ describe('Fase 7 — Combate e atributos das tropas', () => {
 
     // Auto-attack on simulation tick
     simulation.advance(FIXED_STEP_MS);
-    expect(redNearby.hp).toBe(18 - 5); // Blue soldier auto-attacked redNearby!
+    expect(redNearby.hp).toBe(BALANCE.units.soldier.hp - 4); // Blue soldier auto-attacked redNearby!
   });
 
   it('ordem manual tem prioridade sobre autoalvo', () => {
@@ -190,7 +191,7 @@ describe('Fase 7 — Combate e atributos das tropas', () => {
     })).toEqual({ accepted: true });
 
     // Target B took damage, not target A
-    expect(targetB.hp).toBe(13);
+    expect(targetB.hp).toBe(14);
     expect(targetA.hp).toBe(10);
   });
 
@@ -209,11 +210,11 @@ describe('Fase 7 — Combate e atributos das tropas', () => {
 
     simulation.advance(FIXED_STEP_MS);
     expect(soldierA.x).toBe(27);
-    expect([soldierA.hp, soldierB.hp]).toEqual([18, 18]);
+    expect([soldierA.hp, soldierB.hp]).toEqual([BALANCE.units.soldier.hp, BALANCE.units.soldier.hp]);
 
     for (let i = 0; i < 6; i += 1) simulation.advance(FIXED_STEP_MS);
     expect(soldierA.x).toBe(28);
-    expect([soldierA.hp, soldierB.hp]).toEqual([13, 13]);
+    expect([soldierA.hp, soldierB.hp]).toEqual([BALANCE.units.soldier.hp - 4, BALANCE.units.soldier.hp - 4]);
   });
 
   it('Scenario 002 — operário emboscado na fog', () => {
@@ -225,7 +226,7 @@ describe('Fase 7 — Combate e atributos das tropas', () => {
     const worker = simulation.entities.get('blue-worker-1')!;
     const redSoldier = simulation.entities.spawnUnit('red', 'soldier', 31, 99);
     simulation.fog.update();
-    expect(redSoldier.hp).toBe(18);
+    expect(redSoldier.hp).toBe(BALANCE.units.soldier.hp);
 
     // Worker walks to (30, 99), next to where the red soldier comes: one step every six ticks.
     // It goes around the soldier's path, so there are six steps.
@@ -244,7 +245,7 @@ describe('Fase 7 — Combate e atributos das tropas', () => {
     expect(retreatRes).toEqual({ accepted: false, reason: 'cooldown' });
 
     // Red soldier was available and attacked worker
-    expect(worker.hp).toBe(10 - 5);
+    expect(worker.hp).toBe(10 - 4);
   });
 
   it('Scenario 003 — escudeiro reflete 80% arredondado para baixo de atacante adjacente', () => {
@@ -257,14 +258,14 @@ describe('Fase 7 — Combate e atributos das tropas', () => {
     simulation.fog.update();
 
     expect(shieldbearer.hp).toBe(35);
-    expect(soldier.hp).toBe(18);
+    expect(soldier.hp).toBe(BALANCE.units.soldier.hp);
 
     simulation.issueCommand({
       type: 'attack', team: 'blue', unitId: soldier.id, targetId: shieldbearer.id,
     });
 
-    expect(shieldbearer.hp).toBe(30); // 35 - 5
-    expect(soldier.hp).toBe(14);      // 18 - 4 (floor(5 * 0.8) = 4)
+    expect(shieldbearer.hp).toBe(31); // 35 - 4
+    expect(soldier.hp).toBe(BALANCE.units.soldier.hp - 3); // floor(4 * 0.8) = 3
   });
 
   it('Scenario 004 — arqueiro fora da adjacência ataca escudeiro sem receber reflexão', () => {
@@ -303,7 +304,7 @@ describe('Fase 7 — Combate e atributos das tropas', () => {
     expect(simulation.issueCommand({
       type: 'attack', team: 'blue', unitId: soldier.id, targetId: scout.id,
     })).toEqual({ accepted: true });
-    expect(scout.hp).toBe(3); // 8 - 5
+    expect(scout.hp).toBe(4); // 8 - 4
   });
 
   it('reflexão não encadeia', () => {
@@ -321,17 +322,17 @@ describe('Fase 7 — Combate e atributos das tropas', () => {
     const newEvents = simulation.combat.drainEvents();
     expect(newEvents).toHaveLength(1);
     expect(newEvents[0]).toMatchObject({
-      damage: 5,
-      reflectedDamage: 4,
+      damage: 4,
+      reflectedDamage: 3,
       targetCategory: 'unit',
       targetKind: 'shieldbearer',
       targetDied: false,
       targetHpAfter: shieldbearer.hp,
-      attackerHpAfter: soldierHpBefore - 4,
+      attackerHpAfter: soldierHpBefore - 3,
       attackerDied: false,
     });
     // Shieldbearer did not take reflected damage from soldier
-    expect(shieldbearer.hp).toBe(30);
+    expect(shieldbearer.hp).toBe(31);
   });
 
   it('ataque contra construções inimigas e destruição da base', () => {
@@ -349,10 +350,10 @@ describe('Fase 7 — Combate e atributos das tropas', () => {
       type: 'attack', team: 'blue', unitId: soldier.id, targetId: redBase.id,
     })).toEqual({ accepted: true });
 
-    expect(redBase.hp).toBe(145);
+    expect(redBase.hp).toBe(146);
 
     // Reduce base HP to 5 and destroy it
-    redBase.hp = 5;
+    redBase.hp = 4;
     simulation.advance(BALANCE.units.soldier.cooldownSeconds * 1000);
     simulation.issueCommand({
       type: 'attack', team: 'blue', unitId: soldier.id, targetId: redBase.id,

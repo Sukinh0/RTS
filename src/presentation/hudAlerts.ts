@@ -128,7 +128,7 @@ export function nextAfter<T extends { id: string }>(list: readonly T[], afterId:
   return list[(index + 1) % list.length];
 }
 
-const BARRACKS_UNITS: UnitKind[] = ['soldier', 'archer', 'shieldbearer', 'scout', 'knight'];
+const BARRACKS_UNITS: UnitKind[] = ['soldier', 'archer', 'shieldbearer', 'scout', 'knight', 'lancer'];
 
 /**
  * Barracks standing idle: built, empty queue for a while, and a unit it could train right now (money

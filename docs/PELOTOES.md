@@ -60,7 +60,7 @@ O jogador comanda poucos grupos de 6 a 12 unidades, os **pelotões**, em vez de 
 
 ## Fora deste desenho
 - Tutorial ("Deseja um breve tutorial?" antes da partida, com cartões): fica para depois.
-- Relação de força entre as demais unidades: com a frente de combate. O cavaleiro já existe (ver docs/COMBAT_AND_ACTIONS.md).
+- Relação de força entre as unidades: feita (ver docs/COUNTERS.md).
 - Quartéis por papel: feitos (quartel, campo de tiro e estábulo; ver GAME_RULES.md).
 - Pelotões de defesa em vilas tomadas: não está neste desenho.
 

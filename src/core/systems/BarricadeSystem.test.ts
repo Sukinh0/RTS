@@ -187,8 +187,8 @@ describe('Fase 4 — Barricada', () => {
     });
     expect(attackRes).toEqual({ accepted: true });
 
-    // Attack repeatedly until barricade is destroyed (hp: 40, damage: 5 -> 8 hits * 3s = 24s)
-    advanceSeconds(simulation, 26);
+    // Attack repeatedly until barricade is destroyed (hp: 40, damage: 4 -> 10 hits * 3s = 30s)
+    advanceSeconds(simulation, 31);
 
     // Barricade is dead and removed
     expect(simulation.entities.get(barricade.id)).toBeUndefined();

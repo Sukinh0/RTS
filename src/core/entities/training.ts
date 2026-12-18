@@ -5,7 +5,7 @@ export const TRAINING_BUILDINGS = ['barracks', 'archery', 'stable'] as const;
 export type TrainingKind = (typeof TRAINING_BUILDINGS)[number];
 
 const TRAINS: Record<TrainingKind, readonly UnitKind[]> = {
-  barracks: ['soldier', 'shieldbearer'],
+  barracks: ['soldier', 'shieldbearer', 'lancer'],
   archery: ['archer'],
   stable: ['knight', 'scout'],
 };

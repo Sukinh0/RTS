@@ -50,7 +50,7 @@ describe('allied villages by race', () => {
   it('gives Tengui a few disciples, tougher than their own trained soldiers', () => {
     const disciples = levy('tengui', 'village-blue', 70);
     expect(disciples).toHaveLength(2);
-    expect(disciples[0]).toMatchObject({ kind: 'soldier', hp: 27, maxHp: 27, damage: 6 });
+    expect(disciples[0]).toMatchObject({ kind: 'soldier', hp: 18, maxHp: 18, damage: 5 });
   });
 
   it('gives Puggnas far-seeing vassals of two kinds', () => {

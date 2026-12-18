@@ -299,8 +299,12 @@ export class CombatSystem {
   }
 
   private executeAttack(attacker: UnitEntity, target: GameEntity, currentTick: number, deferDeath = false): void {
-    const damage = attacker.hidden
+    let damage = attacker.hidden
       ? attacker.damage * RACE_CONFIG.units.ambusher.ambushDamageMultiplier : attacker.damage;
+    // The lancer's spear is made for horses.
+    if (attacker.kind === 'lancer' && target.category === 'unit' && target.kind === 'knight') {
+      damage *= BALANCE.units.lancer.cavalryMultiplier;
+    }
     // Striking gives the ambusher away, and it has to stand still again to hide.
     if (attacker.kind === 'ambusher') {
       attacker.hidden = false;

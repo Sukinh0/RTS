@@ -80,7 +80,7 @@ const MAX_ZOOM = 2.5;
 const START_ZOOM = 1.5;
 const UNIT_COLORS: Record<UnitKind, number> = {
   worker: 0xe8bb77, soldier: 0xf27769, archer: 0xa4d96c,
-  shieldbearer: 0xb69ce3, scout: 0x69d7d5, builder: 0xdd8833, knight: 0xe3a14b,
+  shieldbearer: 0xb69ce3, scout: 0x69d7d5, builder: 0xdd8833, knight: 0xe3a14b, lancer: 0x9fc86a,
   ambusher: 0x4b4f6b, hypnotist: 0xb06ee8, strategist: 0xf2c14e,
 };
 const COLORS: Record<Terrain, number> = {
@@ -102,7 +102,7 @@ function hasDifferentTerrainNeighbor(getTerrain: (x: number, y: number) => Terra
 }
 const LABELS: Record<string, string> = {
   base: tr('Base', 'Base'), worker: tr('Operário', 'Worker'), builder: tr('Construtor', 'Builder'), soldier: tr('Soldado', 'Soldier'), shieldbearer: tr('Escudeiro', 'Shieldbearer'),
-  scout: tr('Batedor', 'Scout'), archer: tr('Arqueiro', 'Archer'), knight: tr('Cavaleiro', 'Knight'), ambusher: tr('Emboscador', 'Ambusher'), hypnotist: tr('Hipnotizador', 'Hypnotist'), strategist: tr('Estrategista', 'Strategist'), house: tr('Casa', 'House'), barracks: tr('Quartel', 'Barracks'), archery: tr('Campo de Tiro', 'Archery'), stable: tr('Estábulo', 'Stable'), barricade: tr('Barricada', 'Barricade'),
+  scout: tr('Batedor', 'Scout'), archer: tr('Arqueiro', 'Archer'), knight: tr('Cavaleiro', 'Knight'), lancer: tr('Lanceiro', 'Lancer'), ambusher: tr('Emboscador', 'Ambusher'), hypnotist: tr('Hipnotizador', 'Hypnotist'), strategist: tr('Estrategista', 'Strategist'), house: tr('Casa', 'House'), barracks: tr('Quartel', 'Barracks'), archery: tr('Campo de Tiro', 'Archery'), stable: tr('Estábulo', 'Stable'), barricade: tr('Barricada', 'Barricade'),
   tower: tr('Torre de Vigilância', 'Watchtower'), village: tr('Vila', 'Village'), goldmine: tr('Mina da vila', 'Village mine'),
 };
 const REJECTION_REASONS: Record<string, string> = {
@@ -1832,6 +1832,7 @@ export class MapScene extends Phaser.Scene {
       { id: '#sb-spawn-shield', kind: 'shieldbearer' },
       { id: '#sb-spawn-scout', kind: 'scout' },
       { id: '#sb-spawn-knight', kind: 'knight' },
+      { id: '#sb-spawn-lancer', kind: 'lancer' },
       { id: '#sb-spawn-builder', kind: 'builder' },
       { id: '#sb-spawn-worker', kind: 'worker' },
       { id: '#sb-spawn-ambusher', kind: 'ambusher' },
@@ -4253,6 +4254,7 @@ export class MapScene extends Phaser.Scene {
               ${trains('archer') ? `<button id="btn-produce-archer" type="button">${actionLabel('blue-archer', '➶', tr('Arqueiro', 'Archer'))}</button>` : ''}
               ${trains('shieldbearer') ? `<button id="btn-produce-shieldbearer" type="button">${actionLabel('blue-shieldbearer', '🛡', tr('Escudeiro', 'Shieldbearer'))}</button>` : ''}
               ${trains('scout') ? `<button id="btn-produce-scout" type="button">${actionLabel('blue-scout', '◉', tr('Batedor', 'Scout'))}</button>` : ''}
+              ${trains('lancer') ? `<button id="btn-produce-lancer" type="button">${actionLabel('blue-lancer', '↟', tr('Lanceiro', 'Lancer'))}</button>` : ''}
               ${trains('knight') ? `<button id="btn-produce-knight" type="button">${actionLabel('blue-knight', '♞', tr('Cavaleiro', 'Knight'))}</button>` : ''}
               ${barracks.kind === 'barracks' ? this.uniqueUnitButton() : ''}
               <div class="secondary-actions">
@@ -4276,6 +4278,7 @@ export class MapScene extends Phaser.Scene {
             bindProduce('#btn-produce-shieldbearer', 'shieldbearer');
             bindProduce('#btn-produce-scout', 'scout');
             bindProduce('#btn-produce-knight', 'knight');
+            bindProduce('#btn-produce-lancer', 'lancer');
             const unique = uniqueUnitOf(this.simulation.races[this.side]);
             if (unique) bindProduce('#btn-produce-unique', unique);
             document.querySelector('#btn-set-rally')?.addEventListener('click', () => {
@@ -4500,6 +4503,7 @@ export class MapScene extends Phaser.Scene {
       'btn-produce-soldier': { kind: 'soldier', description: tr('Infantaria de combate corpo a corpo.', 'Melee infantry.') },
       'btn-produce-archer': { kind: 'archer', description: tr('Ataca à distância com alcance superior.', 'Attacks from a distance with superior range.') },
       'btn-produce-shieldbearer': { kind: 'shieldbearer', description: tr(`Unidade resistente e sem ataque: inimigos a até ${BALANCE.units.shieldbearer.tauntRadius} casas são obrigados a mirar nele; reflete ${BALANCE.units.shieldbearer.reflectionPercent}% do dano de atacantes adjacentes.`, `A tough unit with no attack: enemies within ${BALANCE.units.shieldbearer.tauntRadius} tiles are forced to target it; reflects ${BALANCE.units.shieldbearer.reflectionPercent}% of damage from adjacent attackers.`) },
+      'btn-produce-lancer': { kind: 'lancer', description: tr(`Lança de alcance ${BALANCE.units.lancer.range}: dano ${BALANCE.units.lancer.cavalryMultiplier}x contra cavaleiros. Fraco contra arqueiros.`, `Spear with range ${BALANCE.units.lancer.range}: ${BALANCE.units.lancer.cavalryMultiplier}x damage against knights. Weak against archers.`) },
       'btn-produce-knight': { kind: 'knight', description: tr(`Cavalaria veloz (movimento ${BALANCE.units.knight.movement}), forte contra arqueiros. Perde para o escudeiro, que devolve ${BALANCE.units.shieldbearer.reflectionPercent}% do dano a quem bate de perto.`, `Fast cavalry (speed ${BALANCE.units.knight.movement}), strong against archers. Loses to the shieldbearer, which returns ${BALANCE.units.shieldbearer.reflectionPercent}% of the damage to melee attackers.`) },
       'btn-produce-scout': { kind: 'scout', description: tr(`Unidade rápida com visão ${BALANCE.units.scout.vision}; detecta batedores furtivos a ${BALANCE.units.scout.stealthDetectionDistance} casas.`, `Fast unit with vision ${BALANCE.units.scout.vision}; detects stealthy scouts within ${BALANCE.units.scout.stealthDetectionDistance} tiles.`) },
     };

@@ -290,7 +290,7 @@ describe('Fase 6 — Torre de Vigilância', () => {
     expect(attackRes).toEqual({ accepted: true });
 
     // Advance ticks until soldier kills tower
-    advanceSeconds(simulation, 4);
+    advanceSeconds(simulation, 10);
 
     // Tower was destroyed
     expect(simulation.entities.get(tower.id)).toBeUndefined();

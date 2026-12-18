@@ -39,6 +39,7 @@ describe('archer pacing', () => {
     const simulation = new Simulation(1);
     const archer = simulation.entities.spawnUnit('blue', 'archer', 30, 99);
     const enemy = simulation.entities.spawnUnit('red', 'soldier', 39, 99);
+    enemy.hp = enemy.maxHp = 18; // a dummy that outlasts the arrow
     expect(archer.movement).toBe(5);
     expect(archer.cooldownSeconds).toBe(4);
     expect(simulation.movement.issue({ type: 'move', team: 'blue', unitId: archer.id, destination: [35, 99] }, 0).accepted).toBe(true);

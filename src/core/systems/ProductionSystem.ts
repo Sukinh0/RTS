@@ -193,7 +193,7 @@ export class ProductionSystem {
     } else if (isTrainingKind(building.kind)) {
       // A village's barracks trains every troop; the base's buildings each train their own.
       const trains = building.kind === 'barracks' && building.outpost !== undefined
-        ? ['soldier', 'archer', 'shieldbearer', 'scout', 'knight'].includes(command.unitKind)
+        ? ['soldier', 'archer', 'shieldbearer', 'scout', 'knight', 'lancer'].includes(command.unitKind)
           || command.unitKind === this.uniqueUnit(command.team)
         : buildingTrains(building.kind, command.unitKind, this.uniqueUnit(command.team));
       if (!trains) return { accepted: false, reason: 'invalid-unit-kind' };
