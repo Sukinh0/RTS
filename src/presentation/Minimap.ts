@@ -536,6 +536,7 @@ export class Minimap {
     const centerCellX = Math.round((worldView.x + worldView.width / 2) / cellSize);
     const centerCellY = Math.round((worldView.y + worldView.height / 2) / cellSize);
     this.canvas.setAttribute('data-camera-center', `${centerCellX},${centerCellY}`);
+    this.canvas.setAttribute('data-camera-origin', `${(worldView.x / cellSize).toFixed(1)},${(worldView.y / cellSize).toFixed(1)}`);
     this.canvas.setAttribute('data-visible-allies', String(allyCount));
     this.canvas.setAttribute('data-visible-enemies', String(enemyCount));
   }
