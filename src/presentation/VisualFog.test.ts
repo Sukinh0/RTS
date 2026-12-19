@@ -130,3 +130,62 @@ describe('fog bookkeeping used by the renderer', () => {
     expect(fog.countStates()).toEqual({ visible: 0, explored: 0 });
   });
 });
+
+describe('classic fog: unknown / explored / visible', () => {
+  function stage() {
+    const simulation = new Simulation(5);
+    for (let y = 60; y < 80; y += 1) for (let x = 90; x < 130; x += 1) simulation.map.setTerrain(x, y, 'plain');
+    const fog = new VisualFog(simulation.map, simulation.entities, 'blue');
+    return { simulation, fog };
+  }
+
+  it('shows an enemy troop only on live cells, never on explored ground', () => {
+    const { simulation, fog } = stage();
+    const lookout = simulation.entities.spawnUnit('blue', 'scout', 100, 70);
+    const enemy = simulation.entities.spawnUnit('red', 'soldier', 102, 70);
+    fog.update(new Map(), true);
+    expect(fog.rawState(102, 70)).toBe(2);
+    expect(fog.isEntityVisible(enemy)).toBe(true);
+    simulation.entities.remove(lookout.id);
+    fog.update(new Map(), true);
+    expect(fog.rawState(102, 70)).toBe(1);
+    expect(fog.isEntityVisible(enemy)).toBe(false);
+  });
+
+  it('freezes the last building seen on explored cells and ghosts it without leaking changes', () => {
+    const { simulation, fog } = stage();
+    const lookout = simulation.entities.spawnUnit('blue', 'scout', 100, 70);
+    const house = simulation.entities.createBuilding('red', 'house', 102, 70);
+    fog.update(new Map(), true);
+    expect(fog.isEntityVisible(house)).toBe(true);
+    expect(fog.ghostBuildings()).toHaveLength(0);
+    const seenHp = house.hp;
+    simulation.entities.remove(lookout.id);
+    house.hp -= 10;
+    fog.update(new Map(), true);
+    expect(fog.isEntityVisible(house)).toBe(false);
+    expect(fog.cellAt(102, 70)?.building?.hp).toBe(seenHp);
+    expect(fog.ghostBuildings().map((ghost) => ghost.id)).toEqual([house.id]);
+    simulation.entities.remove(house.id);
+    fog.update(new Map(), true);
+    expect(fog.ghostBuildings().map((ghost) => ghost.id)).toEqual([house.id]);
+    simulation.entities.spawnUnit('blue', 'scout', 100, 70);
+    fog.update(new Map(), true);
+    expect(fog.ghostBuildings()).toHaveLength(0);
+  });
+
+  it('bumps stateRevision on explored <-> visible changes, not only on first sight', () => {
+    const { simulation, fog } = stage();
+    const unit = simulation.entities.spawnUnit('blue', 'worker', 100, 70);
+    fog.update(new Map(), true);
+    const afterFirst = fog.stateRevision;
+    fog.update(new Map(), true);
+    expect(fog.stateRevision).toBe(afterFirst);
+    simulation.entities.remove(unit.id);
+    fog.update(new Map(), true);
+    expect(fog.stateRevision).toBeGreaterThan(afterFirst);
+    const afterLeave = fog.stateRevision;
+    fog.forget();
+    expect(fog.stateRevision).toBeGreaterThan(afterLeave);
+  });
+});

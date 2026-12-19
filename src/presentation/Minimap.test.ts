@@ -110,11 +110,11 @@ describe('Fase 9 — Minimapa', () => {
     expect(foundEnemy?.team).toBe('red');
     expect(foundEnemy?.category).toBe('unit');
 
-    // Se o operário azul se afastar, a área continua sem névoa e o inimigo continua no minimapa
+    // Se o operário azul se afastar, a área vira "explorada": o terreno fica, mas o inimigo some do minimapa
     positions.set('blue-worker-1', { x: 30, y: 100 });
     fog.update(positions);
     visible = minimap.getVisibleEntities(positions);
-    expect(visible.some((e) => e.id === enemySoldier.id)).toBe(true);
+    expect(visible.some((e) => e.id === enemySoldier.id)).toBe(false);
   });
 
   it('torre de vigilância: reflete visão 20x20 no minimapa e revela inimigos dentro da área', () => {

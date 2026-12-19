@@ -180,6 +180,9 @@ describe('hypnotist', () => {
     seconds(simulation, 6);
     expect(target.team).toBe('red');
     expect([hypnotist.x, hypnotist.y]).toEqual([x, y + 2]);
+    // Classic fog: the target must be in live sight, not just on ground seen earlier.
+    simulation.entities.spawnUnit('blue', 'scout', target.x, target.y - 1);
+    simulation.fog.update();
     expect(order()).toEqual({ accepted: true });
   });
 

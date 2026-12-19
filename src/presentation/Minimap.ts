@@ -206,6 +206,14 @@ export class Minimap {
       }
     }
 
+    // Last-seen enemy buildings on explored ground stay on the minimap, frozen as remembered.
+    for (const ghost of this.fog.ghostBuildings()) {
+      list.push({
+        id: ghost.id, team: ghost.team, category: 'building', kind: ghost.kind,
+        x: ghost.x, y: ghost.y, width: ghost.width, height: ghost.height,
+      });
+    }
+
     return list;
   }
 

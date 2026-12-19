@@ -249,7 +249,7 @@ describe('Fase 8 IA', () => {
     simulation.entities.spawnUnit('red', 'soldier', 174, 98);
     for (const x of [173, 172]) simulation.entities.spawnUnit('red', 'soldier', x, 98);
     simulation.fog.update();
-    expect(simulation.fog.isEntityVisible('red', tower)).toBe(true);
+    expect(simulation.fog.isEntityVisible('red', tower)).toBe(false);
     advanceSeconds(simulation, 2);
     expect(simulation.redAI!.currentIntent).toBe('AttackBase');
   });

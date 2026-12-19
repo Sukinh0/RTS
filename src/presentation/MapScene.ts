@@ -2223,7 +2223,7 @@ export class MapScene extends Phaser.Scene {
         const last = this.displayPositions.get(unitId);
         this.displayPositions.delete(unitId);
         // Only a death in sight is heard.
-        if (last && this.visualFog.isRevealed(Math.round(last.x), Math.round(last.y))) this.soundSystem.play('unitDeath');
+        if (last && this.visualFog.isLive(Math.round(last.x), Math.round(last.y))) this.soundSystem.play('unitDeath');
       }
     }
     for (const unitId of this.motionTracks.keys()) {
@@ -3008,7 +3008,10 @@ export class MapScene extends Phaser.Scene {
     this.barricadeTopology.sync(this.simulation.entities.revision, visibleEntities
       .filter((entity): entity is BuildingEntity => entity.category === 'building'
         && entity.kind === 'barricade' && !entity.underConstruction));
-    for (const entity of visibleEntities) {
+    // Buildings seen before but now out of sight are drawn from their last-seen memory.
+    const ghostBuildings = this.visualFog.ghostBuildings();
+    const ghostIds = new Set(ghostBuildings.map((ghost) => ghost.id));
+    for (const entity of [...visibleEntities, ...ghostBuildings]) {
       const position = entity.category === 'unit' ? this.displayPositions.get(entity.id) ?? entity : entity;
       if (!this.intersectsViewport(position.x, position.y, entity.category === 'building' ? entity.width : 1, entity.category === 'building' ? entity.height : 1)) continue;
       const color = entity.team === 'blue' ? 0x9bdbff : 0xffada9;
@@ -3145,7 +3148,7 @@ export class MapScene extends Phaser.Scene {
             graphics.fillStyle(entity.team === this.side ? 0x55ff55 : 0xff5555, 0.95)
               .fillRect(barX, barY, Math.max(1, barW * hpPct), WORLD_VISUAL_METRICS.buildingHpBarHeight);
           }
-          if (this.simulation.construction.isBeingRepaired(entity.id)) {
+          if (!ghostIds.has(entity.id) && this.simulation.construction.isBeingRepaired(entity.id)) {
             graphics.lineStyle(2, 0x52c41a, 0.95).strokeRect(
               entity.x * CELL_SIZE + 1, entity.y * CELL_SIZE + 1,
               entity.width * CELL_SIZE - 2, entity.height * CELL_SIZE - 2,
@@ -3169,7 +3172,7 @@ export class MapScene extends Phaser.Scene {
     this.tidyVillageBuilders();
     this.releaseUnusedOverlays();
     for (const [id, sprite] of this.entitySprites) {
-      if (!this.simulation.entities.get(id)) {
+      if (!this.simulation.entities.get(id) && !ghostIds.has(id)) {
         sprite.destroy();
         this.entitySprites.delete(id);
         this.spriteVisualCache.delete(id);
@@ -3558,8 +3561,8 @@ export class MapScene extends Phaser.Scene {
   private updateAttackEffects(delta: number): void {
     for (let i = this.attackEffects.length - 1; i >= 0; i -= 1) {
       const fx = this.attackEffects[i];
-      const fromVisible = this.visualFog.isRevealed(Math.floor(fx.fromX / CELL_SIZE), Math.floor(fx.fromY / CELL_SIZE));
-      const toVisible = this.visualFog.isRevealed(Math.floor(fx.toX / CELL_SIZE), Math.floor(fx.toY / CELL_SIZE));
+      const fromVisible = this.visualFog.isLive(Math.floor(fx.fromX / CELL_SIZE), Math.floor(fx.fromY / CELL_SIZE));
+      const toVisible = this.visualFog.isLive(Math.floor(fx.toX / CELL_SIZE), Math.floor(fx.toY / CELL_SIZE));
       if (!fromVisible || !toVisible) {
         if (fx.projectile) {
           fx.projectile.setVisible(false);
@@ -3595,7 +3598,7 @@ export class MapScene extends Phaser.Scene {
         const progress = fx.elapsedMs / fx.totalMs;
         const x = Phaser.Math.Linear(fx.fromX, fx.toX, progress);
         const y = Phaser.Math.Linear(fx.fromY, fx.toY, progress);
-        if (!this.visualFog.isRevealed(Math.floor(x / CELL_SIZE), Math.floor(y / CELL_SIZE))) {
+        if (!this.visualFog.isLive(Math.floor(x / CELL_SIZE), Math.floor(y / CELL_SIZE))) {
           fx.projectile.setVisible(false);
           this.projectilePool.push(fx.projectile);
           this.attackEffects.splice(i, 1);
@@ -3622,7 +3625,7 @@ export class MapScene extends Phaser.Scene {
 
   private addWorldEffect(kind: WorldEffect['kind'], x: number, y: number,
     team: Team, color: number, totalMs: number, priority: 0 | 1 | 2 | 3 | 4 = 0, sizeScale = 1, value?: number): void {
-    if (team === this.foe && !this.visualFog.isRevealed(Math.floor(x / CELL_SIZE), Math.floor(y / CELL_SIZE))) return;
+    if (team === this.foe && !this.visualFog.isLive(Math.floor(x / CELL_SIZE), Math.floor(y / CELL_SIZE))) return;
     if (this.worldEffects.length >= FX_LIMITS.activeWorldEffects) {
       let replaceAt = this.worldEffects.findIndex((effect) => effect.priority < priority);
       if (replaceAt < 0 && priority > 0) replaceAt = this.worldEffects.findIndex((effect) => effect.priority === priority);
@@ -3732,7 +3735,7 @@ export class MapScene extends Phaser.Scene {
   }
 
   private isWorldPointVisible(team: Team, x: number, y: number): boolean {
-    return team === this.side || this.visualFog.isRevealed(Math.floor(x / CELL_SIZE), Math.floor(y / CELL_SIZE));
+    return team === this.side || this.visualFog.isLive(Math.floor(x / CELL_SIZE), Math.floor(y / CELL_SIZE));
   }
 
   private acquireEffect(key: string): Phaser.GameObjects.Image | undefined {
@@ -3916,18 +3919,21 @@ export class MapScene extends Phaser.Scene {
   }
 
   private drawFog(): void {
-    // Only unknown cells are tinted, so the mask changes when a cell is first seen,
-    // when the memory is wiped or when full-map vision toggles; other updates skip the GPU upload.
-    if (this.fogMaskRevision !== this.visualFog.unknownRevision || this.fogMaskRevealAll !== this.visualFog.revealAll) {
-      this.fogMaskRevision = this.visualFog.unknownRevision;
+    // Three looks: unknown is dense fog, explored a light veil, visible clear. The mask only changes
+    // when some cell changes state, the memory is wiped or full-map vision toggles; other updates skip the GPU upload.
+    if (this.fogMaskRevision !== this.visualFog.stateRevision || this.fogMaskRevealAll !== this.visualFog.revealAll) {
+      this.fogMaskRevision = this.visualFog.stateRevision;
       this.fogMaskRevealAll = this.visualFog.revealAll;
       const pixels = this.fogPixels;
       // Desaturada e translúcida: a névoa cobre o terreno sem virar um bloco preto.
       const FOG_PIXEL = ((Math.round(0.74 * 255) << 24) | (0x5c << 16) | (0x50 << 8) | 0x24) >>> 0;
+      // Explored: a softer, darker-cool veil over terrain already seen but out of current sight.
+      const EXPLORED_PIXEL = ((Math.round(0.32 * 255) << 24) | (0x3a << 16) | (0x34 << 8) | 0x2a) >>> 0;
       let ptr = 0;
       for (let y = 0; y < this.map.height; y += 1) {
         for (let x = 0; x < this.map.width; x += 1, ptr += 1) {
-          pixels[ptr] = this.visualFog.rawState(x, y) === 0 ? FOG_PIXEL : 0;
+          const state = this.visualFog.rawState(x, y);
+          pixels[ptr] = state === 0 ? FOG_PIXEL : state === 1 ? EXPLORED_PIXEL : 0;
         }
       }
       this.fogTexture.getContext().putImageData(this.fogImageData, 0, 0);
