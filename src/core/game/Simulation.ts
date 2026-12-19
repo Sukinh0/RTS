@@ -201,6 +201,7 @@ export class Simulation extends SeededMatch {
     this.rng = new SeededRng(seed);
     this.formations = new FormationController(this);
     this.movement.setSpeedLimitProvider((unit) => this.formations.getEffectiveSpeed(unit));
+    this.movement.setMarchBonusProvider((unit) => this.platoons.marchMultiplier(unit));
     this.combat = new CombatSystem(this.entities, this.fog, (entity) => {
       if (entity.category === 'unit') {
         for (const ai of this.aiControllers.values()) {
@@ -402,16 +403,6 @@ export class Simulation extends SeededMatch {
       const target = this.entities.get(command.targetId);
       if (target && this.platoons.defenseBlocks(command.unitId, target.x, target.y)) {
         return { accepted: false, reason: 'platoon-defending' };
-      }
-    }
-    if ((command.type === 'move' || command.type === 'attack-move')
-      && this.platoons.blocksLeaving(command.team, command.unitId, command.destination)) {
-      return { accepted: false, reason: 'platoon-too-small' };
-    }
-    if (command.type === 'attack') {
-      const target = this.entities.get(command.targetId);
-      if (target && this.platoons.blocksLeaving(command.team, command.unitId, [target.x, target.y])) {
-        return { accepted: false, reason: 'platoon-too-small' };
       }
     }
     if (command.type === 'retreat-platoon') {

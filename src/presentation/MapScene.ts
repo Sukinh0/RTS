@@ -113,7 +113,6 @@ const REJECTION_REASONS: Record<string, string> = {
   'too-many-units': tr('um pelotão tem no máximo 12 unidades', 'a platoon holds at most 12 units'),
   'platoon-defending': tr('o pelotão está em defesa e fica perto da base (volte ao ataque para sair)', 'the platoon is defending and stays near the base (switch back to attack to leave)'),
   'unknown-platoon': tr('pelotão não encontrado', 'platoon not found'),
-  'platoon-too-small': tr(`o pelotão precisa de ${PLATOON.minToLeave} unidades para sair da base`, `the platoon needs ${PLATOON.minToLeave} units to leave the base`),
   'not-hypnotist': tr('só o Hipnotizador hipnotiza', 'only the Hypnotist can hypnotize'), 'target-immune': tr('Hipnotizadores e Estrategistas não podem ser hipnotizados', 'Hypnotists and Strategists cannot be hypnotized'),
   'upgrade-unavailable': tr('esta melhoria não está disponível', 'this upgrade is not available'), 'upgrade-in-progress': tr('a vila já está erguendo uma obra', 'the village is already building something'),
   'not-archer': tr('só arqueiros entram na torre', 'only archers can enter the tower'), 'tower-occupied': tr('a torre já tem um arqueiro', 'the tower already has an archer'), 'tower-empty': tr('a torre está vazia', 'the tower is empty'),
@@ -310,7 +309,6 @@ export class MapScene extends Phaser.Scene {
   /** The level the player picked (or picked last time); an address or an automated browser may override it. */
   private pickedDifficulty: Difficulty = loadDifficulty();
   /** True when the computer plays with platoons (the hard level). */
-  private foePlatoons = false;
   private readonly leagueProfile = wantedProfile(window.location.search);
   private readonly simulation = (() => {
     const simulation = new Simulation(chooseMapLayout(window.location.search));
@@ -501,7 +499,6 @@ export class MapScene extends Phaser.Scene {
     const champion = readIa02Champion(this.cache.text.get(IA02_KEY));
     const controller = this.simulation.enableFabio(this.foe, { tuning: champion.tuning, platoons: champion.platoons, floors: champion.floors });
     controller.fortification.enabled = true;
-    this.foePlatoons = champion.platoons;
     this.showOpponentBadge(champion.fromFile
       ? tr(`Adversário: Implacável (IA 0.2, versão ${champion.version}, geração ${champion.generation}, ${RACE_NAMES[foeRace]})`, `Opponent: Relentless (IA 0.2, version ${champion.version}, generation ${champion.generation}, ${RACE_NAMES[foeRace]})`)
       : tr(`Adversário: Implacável (campeã embutida, ${RACE_NAMES[foeRace]})`, `Opponent: Relentless (built-in champion, ${RACE_NAMES[foeRace]})`));
@@ -551,7 +548,7 @@ export class MapScene extends Phaser.Scene {
       this.simulation.platoons.enabled = true;
       // In a room both players command platoons; the computer does not.
       // The hard computer opponent plays with platoons too.
-      this.simulation.platoons.teams = new Set(this.room ? ['blue', 'red'] : this.foePlatoons ? [this.side, this.foe] : [this.side]);
+      this.simulation.platoons.teams = new Set(['blue', 'red']);
       this.visualFog.setSightRule((building, radius) => buildingSight(raceOf(this.simulation.races, building.team), radius));
       this.simulation.gameSpeed = 1;
       if (this.practice) this.startPractice();
@@ -2722,10 +2719,6 @@ export class MapScene extends Phaser.Scene {
       this.showNotice(tr(`Pelotão em defesa: fica a até ${PLATOON.defenseRadius} casas da base. Volte ao ataque para sair.`, `Platoon on defense: stays within ${PLATOON.defenseRadius} tiles of the base. Switch back to attack to leave.`));
       return;
     }
-    const blocked = results.find((item) => !item.result.accepted && item.result.reason === 'platoon-too-small');
-    if (!blocked) return;
-    const size = this.simulation.platoons.platoonOf(blocked.unitId)?.memberIds.length ?? 0;
-    this.showNotice(tr(`Pelotão com ${size} ${size === 1 ? tr('unidade', 'unit') : 'unidades'}: são necessárias ${PLATOON.minToLeave} para sair da base.`, `Platoon with ${size} ${size === 1 ? 'unit' : 'units'}: ${PLATOON.minToLeave} are needed to leave the base.`));
   }
 
   /** A short message in the middle of the screen that fades by itself. */
@@ -2793,7 +2786,7 @@ export class MapScene extends Phaser.Scene {
     if (!this.simulation.platoons.enabled) return '';
     const platoons = this.simulation.platoons;
     const platoon = this.selectedPlatoon(units);
-    const glyph: Partial<Record<UnitKind, string>> = { soldier: '⚔', archer: '➶', shieldbearer: '⛨' };
+    const glyph: Partial<Record<UnitKind, string>> = { soldier: '⚔', archer: '➶', shieldbearer: '⛨', lancer: '↟', knight: '♞' };
     const members = platoon
       ? platoon.memberIds.flatMap((id) => {
           const unit = this.simulation.entities.get(id);
@@ -2803,8 +2796,8 @@ export class MapScene extends Phaser.Scene {
     const header = platoon
       ? tr(`Pelotão ${platoon.id}${platoon.mode === 'defense' ? ' · defesa' : ''} · ${platoon.memberIds.length}/${PLATOON.max}`, `Platoon ${platoon.id}${platoon.mode === 'defense' ? ' · defense' : ''} · ${platoon.memberIds.length}/${PLATOON.max}`)
       : tr('Pelotão', 'Platoon');
-    const lacking = platoon && platoon.memberIds.length < PLATOON.minToLeave
-      ? tr(`<p class="platoon-warn">Faltam ${PLATOON.minToLeave - platoon.memberIds.length} para sair da base.</p>`, `<p class="platoon-warn">${PLATOON.minToLeave - platoon.memberIds.length} more needed to leave the base.</p>`) : '';
+    const complete = platoon && this.simulation.platoons.isComplete(platoon)
+      ? `<p class="platoon-bonus">${tr('Pelotão completo · Marcha coesa', 'Full platoon · Cohesive march')}</p>` : '';
     const icons = members.map((m) => {
       const name = `${m.id === platoon?.commanderId ? tr('Comandante: ', 'Commander: ') : ''}${LABELS[m.kind]}`;
       return `<button type="button" class="platoon-member${m.id === platoon?.commanderId ? ' commander' : ''}" data-unit="${m.id}" title="${tr('Selecionar só este', 'Select only this one')} (${name})" aria-label="${name}"><span class="act-art" aria-hidden="true" data-glyph="${glyph[m.kind] ?? '●'}" style="--art: var(--art-blue-${m.kind})"></span></button>`;
@@ -2821,12 +2814,12 @@ export class MapScene extends Phaser.Scene {
       ? tr('<button id="btn-platoon-retreat" type="button" title="Todos voltam para a base; lá o pelotão volta a receber unidades novas">↩ Recuar</button>', '<button id="btn-platoon-retreat" type="button" title="Everyone returns to the base; there the platoon can take new units again">↩ Retreat</button>') : '';
     const modeButton = platoon
       ? (platoon.mode === 'defense'
-        ? tr('<button id="btn-platoon-mode" type="button" title="Volta a poder sair da base (a trava de 6 vale)">⚔ Atacar</button>', '<button id="btn-platoon-mode" type="button" title="Can leave the base again (the minimum of 6 applies)">⚔ Attack</button>')
+        ? tr('<button id="btn-platoon-mode" type="button" title="Volta a poder sair da base">⚔ Atacar</button>', '<button id="btn-platoon-mode" type="button" title="Can leave the base again">⚔ Attack</button>')
         : tr(`<button id="btn-platoon-mode" type="button" title="Fica na área da base (até ${PLATOON.defenseRadius} casas), reage ao que entrar e não persegue para fora">⛨ Defender</button>`, `<button id="btn-platoon-mode" type="button" title="Stays in the base area (up to ${PLATOON.defenseRadius} tiles), reacts to intruders and does not chase outside">⛨ Defend</button>`))
       : '';
     if (!platoon && !commanderButton && !formButton) return '';
     const actions = `${retreatButton}${modeButton}${commanderButton}${receiveButton}${formButton}`;
-    return `<section class="ab-group ab-platoon"><div class="action-bar-header">${header}</div>${icons ? `<div class="platoon-members">${icons}</div>` : ''}${lacking}<div class="platoon-actions">${actions}</div></section>`;
+    return `<section class="ab-group ab-platoon"><div class="action-bar-header">${header}</div>${icons ? `<div class="platoon-members">${icons}</div>` : ''}${complete}<div class="platoon-actions">${actions}</div></section>`;
   }
 
   private bindPlatoonControls(units: readonly UnitEntity[]): void {

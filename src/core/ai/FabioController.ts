@@ -383,8 +383,8 @@ export class FabioController implements TeamController {
       return busy;
     }
     if (tick < HARASS_AFTER_SECONDS * 30 || tick < this.harassCooldownUntil || this.retreating) return busy;
-    const free = this.sortable(fighters.filter((u) => !this.raid.has(u.id) && u.id !== this.holderId
-      && !this.villageGroup.has(u.id) && !this.simulation.garrisons.isHeadingTo(u.id)));
+    const free = fighters.filter((u) => !this.raid.has(u.id) && u.id !== this.holderId
+      && !this.villageGroup.has(u.id) && !this.simulation.garrisons.isHeadingTo(u.id));
     const picked = pickHarassers(free);
     if (!picked) return busy;
     // A worker in sight is the target; with none, the group goes looking along the enemy's side of the map.
@@ -867,16 +867,6 @@ export class FabioController implements TeamController {
     if (idle.length > 0) dispatchGroupAttackMove(this.simulation, this.team, idle, destination, idle.length > 1 ? 'block' : null);
   }
 
-  /**
-   * With platoons, a group below six cannot leave the base. Keeps the units an order out of it would
-   * reach: those already outside, or in a platoon of six or more. Everyone, when platoons are off.
-   */
-  private sortable(units: UnitEntity[]): UnitEntity[] {
-    if (!this.simulation.platoons.enabled) return units;
-    const target: Point = mapCenter(this.simulation);
-    return units.filter((u) => !this.simulation.platoons.blocksLeaving(this.team, u.id, target));
-  }
-
   private command(
     tick: number, base: BuildingEntity, fighters: UnitEntity[], enemies: GameEntity[],
     enemyFighters: UnitEntity[], threats: UnitEntity[],
@@ -906,7 +896,7 @@ export class FabioController implements TeamController {
     const harassBusy = this.runHarass(tick, fighters, enemies, enemyFighters, home);
     if (harassBusy.size > 0) fighters = fighters.filter((u) => !harassBusy.has(u.id));
     // With platoons, a group below six cannot leave the base: only the units that can go count for an attack.
-    const sortie = (units: UnitEntity[]) => this.sortable(units);
+    const sortie = (units: UnitEntity[]) => units;
 
     const raiders = fighters.filter((u) => this.raid.has(u.id));
     if (raiders.length > 0) {
@@ -1039,7 +1029,7 @@ export class FabioController implements TeamController {
       return busy;
     }
     if (this.raid.size > 0 || this.retreating || tick - this.lastThreatTick < VILLAGE_CALM_SECONDS * 30) return busy;
-    const free = this.sortable(fighters.filter((u) => u.id !== this.holderId && !this.simulation.garrisons.isHeadingTo(u.id)));
+    const free = fighters.filter((u) => u.id !== this.holderId && !this.simulation.garrisons.isHeadingTo(u.id));
     const target = pickVillage(villages, this.team, home, free.length);
     if (!target) return busy;
     this.villageTarget = target.id;

@@ -231,7 +231,6 @@ export type CommandFailureReason =
   | 'platoons-off'
   | 'not-platoon-unit'
   | 'too-many-units'
-  | 'platoon-too-small'
   | 'platoon-defending'
   | 'unknown-platoon';
 

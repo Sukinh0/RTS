@@ -54,6 +54,7 @@ export class MovementSystem {
   private readonly events: MovementEvent[] = [];
   private readonly failures: MovementFailureEvent[] = [];
   private speedLimitProvider?: (unit: UnitEntity) => number;
+  private marchBonusProvider?: (unit: UnitEntity) => number;
   private readonly routes = new WeakMap<UnitEntity, {
     goal: Point; path: Point[] | null; x: number; y: number; spatial: number; navigation: number; blockedSinceTick?: number;
     searchedAtTick: number;
@@ -68,6 +69,11 @@ export class MovementSystem {
 
   setSpeedLimitProvider(provider: (unit: UnitEntity) => number): void {
     this.speedLimitProvider = provider;
+  }
+
+  /** A multiplier of 1 or more on the step cadence, for the marching bonus of a complete platoon. */
+  setMarchBonusProvider(provider: (unit: UnitEntity) => number): void {
+    this.marchBonusProvider = provider;
   }
 
   issue(command: MoveCommand, currentTick: number): CommandResult {
@@ -163,7 +169,9 @@ export class MovementSystem {
 
       if (stepped >= 1) {
         // Passing through allies covers more cells and costs the time of all of them.
-        const ticks = stepped * Math.max(1, Math.round(entity.movementCooldownSeconds * TICKS_PER_SECOND / speed));
+        // The cohesive march shortens the step, but never past the formation's own speed limit.
+        const bonus = speed >= entity.movement && this.marchBonusProvider ? Math.max(1, this.marchBonusProvider(entity)) : 1;
+        const ticks = stepped * Math.max(1, Math.round(entity.movementCooldownSeconds * TICKS_PER_SECOND / speed / bonus));
         this.events.push({ unitId: entity.id, path: path.slice(0, stepped + 1), durationTicks: ticks });
         moved += 1;
         entity.moveReadyTick = currentTick + ticks;

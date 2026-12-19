@@ -12,6 +12,11 @@
     "workers": 2,
     "bases": 1
   },
+  "platoons": {
+    "cohesionMinUnits": 6,
+    "cohesionRadius": 8,
+    "marchSpeedMultiplier": 1.1
+  },
   "construction": {
     "maxDistanceFromBase": 80,
     "maxDistanceFromVillage": 40
