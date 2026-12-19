@@ -186,6 +186,8 @@ export class Simulation extends SeededMatch {
   setRace(team: Team, race: Race | null): void {
     if (this.clock.ticks > 0) throw new Error('A race can only be chosen before the match starts');
     this.races[team] = race;
+    // The sight rule reads the races, so what the buildings see has to be worked out again.
+    this.fog.invalidateBuildingSight();
     this.fog.update();
   }
 

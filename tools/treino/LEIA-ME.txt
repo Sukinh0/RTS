@@ -24,7 +24,7 @@ TREINO DA IA DE ERMALÉM: TERRAS ABANDONADAS
    pode passar um pouco do escolhido. Para recomecar, apague resultados-fabio.
    Nota: vitoria sempre vale mais que empate; derrota vale zero. Vitorias e
    empates valem mais com menos perdas e ataques sofridos, mais economia,
-   construcoes, abates e visao. Velocidade nao conta.
+   construcoes, abates e visao. Velocidade nao conta (no treino da IA 0.2, vitoria rapida conta).
 
 5. JOGAR_CONTRA_FABIO_TREINADO.bat
    Voce (azul) contra a campea desse treino. O JOGAR_CONTRA_FABIO.bat segue
@@ -42,6 +42,20 @@ TREINO DA IA DE ERMALÉM: TERRAS ABANDONADAS
 
 7. JOGAR_CONTRA_LIDER.bat  e  JOGAR_CONTRA_PERFIL.bat
    Voce (azul) contra o lider atual da liga, ou contra um perfil escolhido.
+
+8. TREINAR_IA07.bat
+   Treino da IA 0.2 (a que joga no nivel Implacavel). Parte da campea de
+   resultados-ia-06\campea.json; se essa pasta nao existir, parte da campea
+   embutida no jogo. Salva em resultados-ia-07 e, a cada geracao, copia a
+   campea para public\ia-02.json. Novidades: cada lado joga uma raca sorteada,
+   a IA usa micro de combate e harass, e a evolucao testa 30% dos candidatos
+   com mais partidas e enfrenta estilos fixos (rush, raid e boom). Vitoria
+   rapida vale mais. O relatorio mostra ha quantas geracoes nao ha campea nova.
+
+9. JOGAR_CONTRA_IA02.bat
+   Abre o jogo contra a IA 0.2 (Implacavel), com gravacao. Use depois do
+   TREINAR_IA07.bat. No menu do jogo tambem da para escolher Tranquila,
+   Normal ou Implacavel.
 
 GRAVACAO DAS PARTIDAS
    Todo JOGAR_*.bat grava suas partidas na pasta gravacoes, um arquivo por
