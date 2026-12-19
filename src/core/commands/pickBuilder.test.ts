@@ -5,6 +5,8 @@ import { canBuildKind, pickBuilder } from './pickBuilder';
 function ground() {
   const simulation = new Simulation(5);
   for (let y = 60; y < 90; y += 1) for (let x = 90; x < 130; x += 1) simulation.map.setTerrain(x, y, 'plain');
+  // The worker now builds everything, so the base's own starting workers must not compete in these cases.
+  for (const entity of simulation.entities.all()) if (entity.category === 'unit') simulation.entities.remove(entity.id);
   return simulation;
 }
 const spawn = (s: Simulation, kind: 'builder' | 'worker', x: number, team: 'blue' | 'red' = 'blue') =>
@@ -43,17 +45,26 @@ describe('picking who builds from the village centre', () => {
     expect(pickBuilder(s, 'blue', 'tower', [112, 70])?.id).not.toBe(tired.id);
   });
 
-  it('never picks a worker for a tower or barricade, but does for a house', () => {
+  it('picks a worker for every building, tower and barricade included', () => {
     const s = ground();
     const worker = spawn(s, 'worker', 110);
-    expect(canBuildKind(worker, 'tower')).toBe(false);
-    expect(pickBuilder(s, 'blue', 'tower', [112, 70])).toBeNull();
-    expect(pickBuilder(s, 'blue', 'house', [112, 70])?.id).toBe(worker.id);
+    for (const kind of ['house', 'barracks', 'archery', 'stable', 'barricade', 'tower'] as const) {
+      expect(canBuildKind(worker, kind)).toBe(true);
+      expect(pickBuilder(s, 'blue', kind, [112, 70])?.id).toBe(worker.id);
+    }
+  });
+
+  it('still accepts the legacy builder, and never a fighter', () => {
+    const s = ground();
+    expect(canBuildKind(spawn(s, 'builder', 100), 'tower')).toBe(true);
+    const soldier = s.entities.spawnUnit('blue', 'soldier', 102, 70);
+    expect(canBuildKind(soldier, 'house')).toBe(false);
   });
 
   it('never picks a unit of the other side', () => {
     const s = ground();
     const enemy = spawn(s, 'builder', 112, 'red');
+    spawn(s, 'worker', 100);
     const picked = pickBuilder(s, 'blue', 'house', [112, 70]);
     expect(picked?.team).toBe('blue');
     expect(picked?.id).not.toBe(enemy.id);

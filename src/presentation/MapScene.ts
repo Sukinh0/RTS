@@ -133,7 +133,7 @@ const REJECTION_REASONS: Record<string, string> = {
   'unit-cap-reached': tr('limite global de 60 unidades atingido', 'global limit of 60 units reached'),
   'civilian-capacity-reached': tr('capacidade civil esgotada (construa Casas)', 'civilian capacity full (build Houses)'),
   'military-capacity-reached': tr('capacidade militar esgotada (construa Quartéis)', 'military capacity full (build Barracks)'),
-  'not-builder': tr('somente construtores podem construir barricadas, torres ou reparar', 'only builders can build barricades, towers or repair'),
+  'not-builder': tr('só o operário coleta, constrói todas as estruturas e repara', 'only the worker gathers, builds every structure and repairs'),
   'building-limit-reached': tr('limite de construções atingido', 'building limit reached'),
   'building-at-max-hp': tr('construção já com vida máxima', 'building already at full health'),
 };
@@ -2704,17 +2704,13 @@ export class MapScene extends Phaser.Scene {
   private builderForPlacement(kind: 'house' | 'barracks' | 'archery' | 'stable' | 'barricade' | 'tower', at: readonly [number, number]): UnitEntity | null {
     if (this.placementMode?.auto) return pickBuilder(this.simulation, this.side, kind, at);
     return this.selection.selectedEntities.find(
-      (e): e is UnitEntity => e.category === 'unit' && e.team === this.side && canBuildKind(e, kind)
-        && (kind === 'barricade' ? e.kind === 'builder' : true),
+      (e): e is UnitEntity => e.category === 'unit' && e.team === this.side && canBuildKind(e, kind),
     ) ?? null;
   }
 
   /** Tells the player, on screen, that the order needs a builder they do not have. */
   private warnNoBuilder(kind: 'house' | 'barracks' | 'archery' | 'stable' | 'barricade' | 'tower'): void {
-    const needsBuilder = kind === 'barricade' || kind === 'tower';
-    const text = needsBuilder
-      ? tr(`Você precisa de um construtor livre para erguer: ${LABELS[kind]}.`, `You need a free builder to build: ${LABELS[kind]}.`)
-      : tr(`Você precisa de um operário ou construtor para erguer: ${LABELS[kind]}.`, `You need a worker or builder to build: ${LABELS[kind]}.`);
+    const text = tr(`Você precisa de um operário livre para erguer: ${LABELS[kind]}.`, `You need a free worker to build: ${LABELS[kind]}.`);
     const feedback = document.querySelector('#command-feedback');
     if (feedback) feedback.textContent = text;
     this.showNotice(text);
@@ -2754,7 +2750,7 @@ export class MapScene extends Phaser.Scene {
   private addCentralBuildControls(actionBar: Element): void {
     const wrapper = document.createElement('div');
     wrapper.innerHTML = `
-      <div class="action-bar-header">${tr('Construir · o construtor livre mais próximo vai', 'Build · the nearest free builder goes')}</div>
+      <div class="action-bar-header">${tr('Construir · o operário livre mais próximo vai', 'Build · the nearest free worker goes')}</div>
       <button id="btn-central-house" type="button">${actionLabel('blue-house', '⌂', tr('Casa', 'House'))}</button>
       <button id="btn-central-barracks" type="button">${actionLabel('blue-barracks', '⚔', tr('Quartel', 'Barracks'))}</button>
       <button id="btn-central-archery" type="button">${actionLabel('blue-archery', '➶', tr('Campo de Tiro', 'Archery'))}</button>
@@ -3289,6 +3285,10 @@ export class MapScene extends Phaser.Scene {
       const task = this.simulation.economy.taskFor(unit.id);
       if (task?.kind === 'mine' && task.phase === 'working') state = 'mine';
       else if (task?.kind === 'gather' && task.phase === 'gathering') state = task.resourceKind === 'stone' ? 'gatherStone' : 'gatherWood';
+      else {
+        const work = this.simulation.construction.taskFor(unit.id);
+        if (work?.phase === 'building' || work?.phase === 'repairing') state = 'build';
+      }
     } else if (unit.kind === 'builder') {
       const task = this.simulation.construction.taskFor(unit.id);
       if (task?.phase === 'building' || task?.phase === 'repairing') state = 'build';
@@ -3299,8 +3299,11 @@ export class MapScene extends Phaser.Scene {
       this.attackVisualStartedAt.delete(unit.id);
       this.attackVisualUntil.delete(unit.id);
     }
-    const builderKey = unit.kind === 'builder' ? builderUnitSheetKey(unit.team, state) : null;
-    const key = builderKey && this.textures.exists(builderKey)
+    // A worker swaps to the builder's hat sheet only while it raises or repairs; the normal sheet returns after.
+    const wearsBuilderHat = unit.kind === 'builder' || (unit.kind === 'worker' && state === 'build');
+    const builderKey = wearsBuilderHat ? builderUnitSheetKey(unit.team, state) : null;
+    const hatOn = !!builderKey && this.textures.exists(builderKey);
+    const key = hatOn
       ? builderKey : availableUnitKey(this, unit.team, unit.kind, state, raceOf(this.simulation.races, unit.team));
     if (!key) return null;
     const visual = UNIT_VISUALS[unit.kind];
@@ -3311,7 +3314,7 @@ export class MapScene extends Phaser.Scene {
     } else if (sprite.texture.key !== key) sprite.setTexture(key);
     // An attack always begins at frame zero, rather than at an arbitrary global-clock frame.
     // This makes attack cues consistent while damage timing stays wholly in the simulation.
-    const frames = frameCount(unit.kind, state);
+    const frames = frameCount(hatOn ? 'builder' : unit.kind, state);
     const frame = state === 'attack' && attackActive
       ? Math.min(frames - 1, Math.floor((this.time.now - (this.attackVisualStartedAt.get(unit.id) ?? this.time.now)) / 85))
       : Math.floor(this.time.now / 130) % frames;
@@ -4306,7 +4309,6 @@ export class MapScene extends Phaser.Scene {
             actionBar.innerHTML = `
               <div class="action-bar-header">${tr('Treinar', 'Train')}</div>
               <button id="btn-produce-worker" type="button">${actionLabel('blue-worker', '⛏', tr('Operário', 'Worker'))}</button>
-              <button id="btn-produce-builder" type="button">${actionLabel('blue-builder', '⚒', tr('Construtor', 'Builder'))}</button>
               <div class="secondary-actions">
                 <button id="btn-set-rally" type="button" aria-label="${tr('Definir ponto de reunião', 'Set rally point')}" class="btn-set-rally ${this.rallyPlacementMode && this.rallyBuildingId === house.id ? 'active' : ''}">${actionLabel('rally', '⚑', tr('Reunião', 'Rally'))}</button>
                 ${house.rallyPoint ? `<button id="btn-clear-rally" type="button" aria-label="${tr('Remover ponto de reunião', 'Remove rally point')}" class="btn-clear-rally">${actionLabel('clear', '×', tr('Remover', 'Remove'))}</button>` : ''}
@@ -4318,14 +4320,6 @@ export class MapScene extends Phaser.Scene {
               if (res.accepted) this.soundSystem.play('order');
               const fb = document.querySelector('#command-feedback');
               if (fb) fb.textContent = res.accepted ? tr('Operário adicionado à fila de produção.', 'Worker added to the production queue.') : tr(`Produção indisponível: ${rejection(res.reason)}.`, `Production unavailable: ${rejection(res.reason)}.`);
-              this.refreshSelection();
-              this.refreshTeamStatus();
-            }, { signal: this.domListeners.signal });
-            document.querySelector('#btn-produce-builder')?.addEventListener('click', () => {
-              const res = this.send({ type: 'produce', team: this.side, buildingId: house.id, unitKind: 'builder' });
-              if (res.accepted) this.soundSystem.play('order');
-              const fb = document.querySelector('#command-feedback');
-              if (fb) fb.textContent = res.accepted ? tr('Construtor adicionado à fila de produção.', 'Builder added to the production queue.') : tr(`Produção indisponível: ${rejection(res.reason)}.`, `Production unavailable: ${rejection(res.reason)}.`);
               this.refreshSelection();
               this.refreshTeamStatus();
             }, { signal: this.domListeners.signal });
@@ -4600,8 +4594,7 @@ export class MapScene extends Phaser.Scene {
 
   private decorateActionBar(actionBar: Element): void {
     const unitDetails: Record<string, { kind: UnitKind; description: string }> = {
-      'btn-produce-worker': { kind: 'worker', description: tr(`Coleta madeira e pedra e minera ouro (${BALANCE.economy.mine.coinsPerCycle} moedas a cada ${BALANCE.economy.mine.cycleSeconds}s). É a única forma de o operário gerar ouro.`, `Gathers wood and stone and mines gold (${BALANCE.economy.mine.coinsPerCycle} coins every ${BALANCE.economy.mine.cycleSeconds}s). It is the only way a worker produces gold.`) },
-      'btn-produce-builder': { kind: 'builder', description: tr('Constrói casas e quartéis; também ergue barricadas e torres.', 'Builds houses and barracks; also raises barricades and towers.') },
+      'btn-produce-worker': { kind: 'worker', description: tr(`Coleta madeira e pedra, minera ouro (${BALANCE.economy.mine.coinsPerCycle} moedas a cada ${BALANCE.economy.mine.cycleSeconds}s), constrói todas as estruturas (casas, quartéis, barricadas, torres) e repara.`, `Gathers wood and stone, mines gold (${BALANCE.economy.mine.coinsPerCycle} coins every ${BALANCE.economy.mine.cycleSeconds}s), builds every structure (houses, barracks, barricades, towers) and repairs.`) },
       'btn-produce-soldier': { kind: 'soldier', description: tr('Infantaria de combate corpo a corpo.', 'Melee infantry.') },
       'btn-produce-archer': { kind: 'archer', description: tr('Ataca à distância com alcance superior.', 'Attacks from a distance with superior range.') },
       'btn-produce-shieldbearer': { kind: 'shieldbearer', description: tr(`Unidade resistente e sem ataque: inimigos a até ${BALANCE.units.shieldbearer.tauntRadius} casas são obrigados a mirar nele; reflete ${BALANCE.units.shieldbearer.reflectionPercent}% do dano de atacantes adjacentes.`, `A tough unit with no attack: enemies within ${BALANCE.units.shieldbearer.tauntRadius} tiles are forced to target it; reflects ${BALANCE.units.shieldbearer.reflectionPercent}% of damage from adjacent attackers.`) },
@@ -4610,13 +4603,13 @@ export class MapScene extends Phaser.Scene {
       'btn-produce-scout': { kind: 'scout', description: tr(`Unidade rápida com visão ${BALANCE.units.scout.vision}; detecta batedores furtivos a ${BALANCE.units.scout.stealthDetectionDistance} casas.`, `Fast unit with vision ${BALANCE.units.scout.vision}; detects stealthy scouts within ${BALANCE.units.scout.stealthDetectionDistance} tiles.`) },
     };
     const buildingDetails: Record<string, { kind: keyof typeof BALANCE.buildings; description: string }> = {
-      'btn-central-house': { kind: 'house', description: tr(`Treina operários e construtores; adiciona ${BALANCE.buildings.house.civilianCapacity} vagas civis.`, `Trains workers and builders; adds ${BALANCE.buildings.house.civilianCapacity} civilian slots.`) },
+      'btn-central-house': { kind: 'house', description: tr(`Treina operários; adiciona ${BALANCE.buildings.house.civilianCapacity} vagas civis.`, `Trains workers; adds ${BALANCE.buildings.house.civilianCapacity} civilian slots.`) },
       'btn-central-barracks': { kind: 'barracks', description: tr(`Treina tropas; adiciona ${BALANCE.buildings.barracks.militaryCapacity} vagas militares.`, `Trains troops; adds ${BALANCE.buildings.barracks.militaryCapacity} military slots.`) },
       'btn-central-archery': { kind: 'archery', description: tr(`Treina arqueiros; adiciona ${BALANCE.buildings.archery.militaryCapacity} vagas militares.`, `Trains archers; adds ${BALANCE.buildings.archery.militaryCapacity} military slots.`) },
       'btn-central-stable': { kind: 'stable', description: tr(`Treina cavaleiros e batedores; adiciona ${BALANCE.buildings.stable.militaryCapacity} vagas militares.`, `Trains knights and scouts; adds ${BALANCE.buildings.stable.militaryCapacity} military slots.`) },
       'btn-central-barricade': { kind: 'barricade', description: tr('Defesa fixa que bloqueia passagem.', 'Fixed defense that blocks passage.') },
       'btn-central-tower': { kind: 'tower', description: tr(`Revela ${BALANCE.buildings.tower.vision} casas de visão e detecta batedores; não ataca.`, `Reveals ${BALANCE.buildings.tower.vision} tiles of vision and detects scouts; does not attack.`) },
-      'btn-build-house': { kind: 'house', description: tr(`Treina operários e construtores; adiciona ${BALANCE.buildings.house.civilianCapacity} vagas civis.`, `Trains workers and builders; adds ${BALANCE.buildings.house.civilianCapacity} civilian slots.`) },
+      'btn-build-house': { kind: 'house', description: tr(`Treina operários; adiciona ${BALANCE.buildings.house.civilianCapacity} vagas civis.`, `Trains workers; adds ${BALANCE.buildings.house.civilianCapacity} civilian slots.`) },
       'btn-build-barracks': { kind: 'barracks', description: tr(`Treina tropas; adiciona ${BALANCE.buildings.barracks.militaryCapacity} vagas militares.`, `Trains troops; adds ${BALANCE.buildings.barracks.militaryCapacity} military slots.`) },
       'btn-build-barricade': { kind: 'barricade', description: tr('Defesa fixa que bloqueia passagem.', 'Fixed defense that blocks passage.') },
       'btn-build-tower': { kind: 'tower', description: tr(`Revela ${BALANCE.buildings.tower.vision} casas de visão e detecta batedores; não ataca.`, `Reveals ${BALANCE.buildings.tower.vision} tiles of vision and detects scouts; does not attack.`) },
@@ -4680,7 +4673,7 @@ export class MapScene extends Phaser.Scene {
     this.tooltipManager?.hideAt();
     const title = LABELS[entity.kind];
     const description = entity.category === 'unit'
-      ? `${entity.hp}/${entity.maxHp} ${tr('vida', 'HP')} · ${entity.damage ? tr(`${entity.damage} dano · alcance ${entity.range}`, `${entity.damage} damage · range ${entity.range}`) : tr('sem ataque', 'no attack')} · ${tr('movimento', 'speed')} ${entity.movement} ${tr('casas/s · visão', 'tiles/s · vision')} ${entity.vision}${entity.kind === 'worker' ? tr(' · coleta madeira/pedra e minera ouro', ' · gathers wood/stone and mines gold') : entity.kind === 'builder' ? tr(' · constrói estruturas defensivas', ' · builds defensive structures') : ''}`
+      ? `${entity.hp}/${entity.maxHp} ${tr('vida', 'HP')} · ${entity.damage ? tr(`${entity.damage} dano · alcance ${entity.range}`, `${entity.damage} damage · range ${entity.range}`) : tr('sem ataque', 'no attack')} · ${tr('movimento', 'speed')} ${entity.movement} ${tr('casas/s · visão', 'tiles/s · vision')} ${entity.vision}${entity.kind === 'worker' ? tr(' · coleta, minera, constrói e repara', ' · gathers, mines, builds and repairs') : entity.kind === 'builder' ? tr(' · constrói estruturas defensivas', ' · builds defensive structures') : ''}`
       : `${Math.round(entity.hp)}/${entity.maxHp} ${tr('vida', 'HP')}${entity.underConstruction ? tr(' · em construção', ' · under construction') : entity.kind === 'tower' ? tr(` · visão ampla · detecta batedores${entity.outpost ? ' · atira sozinha' : ''}`, ` · wide vision · detects scouts${entity.outpost ? tr(' · atira sozinha', ' · shoots on its own') : ''}`) : ''}`;
     this.hoverTooltipTimer = window.setTimeout(() => {
       if (this.hoveredEntityId === entity.id) this.tooltipManager?.showAt(title, description, pointer.x, pointer.y);

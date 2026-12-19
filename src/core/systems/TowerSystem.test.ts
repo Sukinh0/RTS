@@ -10,21 +10,21 @@ function advanceSeconds(simulation: Simulation, seconds: number): void {
 }
 
 describe('Fase 6 — Torre de Vigilância', () => {
-  it('somente construtores podem construir torres (2x2), rejeitando operários com not-builder', () => {
+  it('operários e o construtor legado constroem torres (2x2)', () => {
     const simulation = new Simulation(1);
     simulation.teams.blue.coins = 500;
     simulation.teams.blue.wood = 500;
     simulation.teams.blue.stone = 500;
 
-    // Worker attempts to build tower -> rejected with 'not-builder'
+    // The worker raises towers too
     const workerResult = simulation.issueCommand({
       type: 'build',
       team: 'blue',
       builderId: 'blue-worker-1',
       buildingKind: 'tower',
-      position: [24, 96],
+      position: [24, 88],
     });
-    expect(workerResult).toEqual({ accepted: false, reason: 'not-builder' });
+    expect(workerResult).toEqual({ accepted: true });
 
     // Spawn a builder
     const builder = simulation.entities.spawnUnit('blue', 'builder', 24, 95);

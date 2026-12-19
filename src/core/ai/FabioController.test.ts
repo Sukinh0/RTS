@@ -47,8 +47,9 @@ describe('Fabio opponent', () => {
     expect(first('house')).toBeLessThan(workers[2]);
     expect(workers[2]).toBeLessThan(first('barracks'));
     expect(first('barracks')).toBeLessThan(first('soldier'));
-    // Then, with nobody coming, he grows to six workers before the builder.
-    expect(workers[ECONOMY_FIRST - 1]).toBeLessThan(first('builder'));
+    // Then, with nobody coming, he grows to six workers; he never buys a separate builder.
+    expect(workers.length).toBeGreaterThanOrEqual(ECONOMY_FIRST);
+    expect(first('builder')).toBe(-1);
   });
 
   it('varies its habits by seed within what he described, and repeats for the same seed', () => {
