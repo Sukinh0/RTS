@@ -62,6 +62,11 @@ export class VisualFog {
   private readonly terrain: Array<Terrain | null>;
   private readonly buildings = new Map<number, BuildingMemory>();
   private readonly dirtyTerrain: Point[] = [];
+  /** Building footprints by cell. They only change with the roster, so the map is rebuilt on a new revision. */
+  private footprintCache = new Map<number, BuildingEntity>();
+  private footprintRevision = -1;
+  /** Bumps whenever a cell goes from unknown to seen (or the memory is wiped): the only moment the fog mask changes. */
+  unknownRevision = 0;
   private readonly visible: Uint8Array;
   private positions: ReadonlyMap<string, VisualPoint> = new Map();
   // Numeric vision signature, compared in place: no per-frame string building.
@@ -89,6 +94,8 @@ export class VisualFog {
     this.dirtyTerrain.length = 0;
     this.visibleCache = null;
     this.lastEntities = null;
+    this.footprintRevision = -1;
+    this.unknownRevision += 1;
   }
 
   update(positions: ReadonlyMap<string, VisualPoint>, force = false): boolean {
@@ -117,13 +124,18 @@ export class VisualFog {
     this.lastEntities = all;
 
     this.visible.fill(0);
-    const buildingsByCell = new Map<number, BuildingEntity>();
-    for (const entity of this.entities.all()) {
-      if (entity.category === 'building') {
+    if (this.footprintRevision !== this.entities.revision) {
+      this.footprintCache = new Map<number, BuildingEntity>();
+      for (const entity of this.entities.all()) {
+        if (entity.category !== 'building') continue;
         for (let y = entity.y; y < entity.y + entity.height; y += 1) {
-          for (let x = entity.x; x < entity.x + entity.width; x += 1) buildingsByCell.set(this.index(x, y), entity);
+          for (let x = entity.x; x < entity.x + entity.width; x += 1) this.footprintCache.set(this.index(x, y), entity);
         }
       }
+      this.footprintRevision = this.entities.revision;
+    }
+    const buildingsByCell = this.footprintCache;
+    for (const entity of this.entities.all()) {
       if (entity.team !== this.team) continue;
       if (entity.category === 'unit') {
         const position = this.position(entity);
@@ -139,6 +151,7 @@ export class VisualFog {
         const index = this.index(x, y);
         const next = this.visible[index] ? 2 : this.states[index] ? 1 : 0;
         if (this.states[index] !== next) {
+          if (this.states[index] === 0) this.unknownRevision += 1;
           this.states[index] = next;
           changed = true;
         }
@@ -173,6 +186,7 @@ export class VisualFog {
       for (const index of region.cells) {
         if (this.states[index] !== 0) continue;
         this.states[index] = 1;
+        this.unknownRevision += 1;
         this.terrain[index] = this.map.terrainAtIndex(index);
         this.dirtyTerrain.push([index % this.map.width, Math.floor(index / this.map.width)]);
         changed = true;
@@ -182,6 +196,19 @@ export class VisualFog {
   }
 
   revealAll = false;
+
+  /** Cells currently in sight and cells seen before, straight from the state array. */
+  countStates(): { visible: number; explored: number } {
+    if (this.revealAll) return { visible: this.states.length, explored: 0 };
+    let visible = 0, explored = 0;
+    const states = this.states;
+    for (let i = 0; i < states.length; i += 1) {
+      const state = states[i];
+      if (state === 2) visible += 1;
+      else if (state === 1) explored += 1;
+    }
+    return { visible, explored };
+  }
 
   drainDirtyTerrain(): Point[] {
     return this.dirtyTerrain.splice(0);

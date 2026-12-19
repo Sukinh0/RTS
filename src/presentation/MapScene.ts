@@ -1,4 +1,6 @@
 import { tr } from '../i18n';
+import { DOM_TELEMETRY } from './domTelemetry';
+import { WorldAtlas, type AtlasItem } from './WorldAtlas';
 import { applyFrameCap, FrameGovernor, frameCapPolicy } from './frameGovernor';
 import { isPauseOpen, openPauseMenu, pausedSpeed } from './pauseMenu';
 import Phaser from 'phaser';
@@ -352,6 +354,10 @@ export class MapScene extends Phaser.Scene {
   private selectionGraphics!: Phaser.GameObjects.Graphics;
   private selectionBoxGraphics!: Phaser.GameObjects.Graphics;
   private entityGraphics!: Phaser.GameObjects.Graphics;
+  /** Runtime atlas of small primitives (life bar pixel, unit rings); null falls back to Graphics. */
+  private worldAtlas: WorldAtlas | null = null;
+  private readonly unitOverlays = new Map<string, { ring: Phaser.GameObjects.Image; barBack: Phaser.GameObjects.Image; barFill: Phaser.GameObjects.Image }>();
+  private readonly overlaysSeen = new Set<string>();
   private worldGraphics!: Phaser.GameObjects.Graphics;
   private fogTexture!: Phaser.Textures.CanvasTexture;
   private fogPixels!: Uint32Array;
@@ -414,6 +420,8 @@ export class MapScene extends Phaser.Scene {
   /** True when this device kept a match of this room. */
   private savedRoom = false;
   private nextHudRefreshAt = 0;
+  private fogMaskRevision = -1;
+  private fogMaskRevealAll = false;
   private lastVisibleCount = -1;
   private lastExploredCount = -1;
   private lastCamX = '';
@@ -869,6 +877,7 @@ export class MapScene extends Phaser.Scene {
     this.groundGraphics = this.add.graphics().setDepth(WORLD_LAYER_DEPTHS.ground);
     this.entityGraphics = this.add.graphics();
     this.entityGraphics.setDepth(WORLD_LAYER_DEPTHS.entityOverlays);
+    this.buildWorldAtlas();
     this.worldGraphics = this.add.graphics();
     this.worldGraphics.setDepth(WORLD_LAYER_DEPTHS.worldEffects);
     this.drawEntities();
@@ -963,7 +972,7 @@ export class MapScene extends Phaser.Scene {
     };
     const onMove = (pointer: Phaser.Input.Pointer): void => {
       const pointerWorld = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
-      document.querySelector('#game')?.setAttribute('data-pointer-world', `${pointerWorld.x.toFixed(2)},${pointerWorld.y.toFixed(2)}`);
+      if (DOM_TELEMETRY) document.querySelector('#game')?.setAttribute('data-pointer-world', `${pointerWorld.x.toFixed(2)},${pointerWorld.y.toFixed(2)}`);
       if (this.simulation.result) return;
       if (!this.placementMode && !this.dragStart) this.updateWorldTooltip(pointer);
       if (this.placementMode) {
@@ -2337,7 +2346,7 @@ export class MapScene extends Phaser.Scene {
 
     const root = document.querySelector('#game');
     if (ticks > 0) {
-      root?.setAttribute('data-ticks', String(this.simulation.clock.ticks));
+      if (DOM_TELEMETRY) root?.setAttribute('data-ticks', String(this.simulation.clock.ticks));
       if (this.debug) {
         const opponent = this.foe === 'red' ? this.simulation.redAI : this.simulation.blueAI;
         if (opponent) {
@@ -2363,9 +2372,11 @@ export class MapScene extends Phaser.Scene {
       this.lastCamX = curCamX;
       this.lastCamY = curCamY;
       this.lastZoom = curZoom;
-      root?.setAttribute('data-zoom', curZoom);
-      root?.setAttribute('data-camera-x', curCamX);
-      root?.setAttribute('data-camera-y', curCamY);
+      if (DOM_TELEMETRY) {
+        root?.setAttribute('data-zoom', curZoom);
+        root?.setAttribute('data-camera-x', curCamX);
+        root?.setAttribute('data-camera-y', curCamY);
+      }
       const zoomLabel = document.querySelector('#zoom-value');
       if (zoomLabel) zoomLabel.textContent = `${Math.round(camera.zoom * 100)}%`;
     }
@@ -2501,6 +2512,12 @@ export class MapScene extends Phaser.Scene {
 
   private drawMap(): void {
     const width = this.map.width * CELL_SIZE, height = this.map.height * CELL_SIZE;
+    const renderer = this.game.renderer;
+    const supported = !(renderer instanceof Phaser.Renderer.WebGL.WebGLRenderer)
+      || renderer.gl.getParameter(renderer.gl.MAX_TEXTURE_SIZE) >= Math.max(width, height);
+    // The texture must exist before the tiles are drawn into it; the tile sprite then
+    // stays hidden so the 2400×2400 ground is not painted twice every frame.
+    if (supported) this.terrainTexture = this.add.renderTexture(0, 0, width, height).setOrigin(0);
     if (this.textures.exists('tiny-terrain')) {
       this.terrainTiles = this.add.tileSprite(0, 0, width, height, 'tiny-terrain', 'grass').setOrigin(0);
       this.terrainTiles.setTileScale(CELL_SIZE / 64);
@@ -2509,10 +2526,6 @@ export class MapScene extends Phaser.Scene {
         this.terrainTiles.setVisible(false);
       }
     }
-    const renderer = this.game.renderer;
-    const supported = !(renderer instanceof Phaser.Renderer.WebGL.WebGLRenderer)
-      || renderer.gl.getParameter(renderer.gl.MAX_TEXTURE_SIZE) >= Math.max(width, height);
-    if (supported) this.terrainTexture = this.add.renderTexture(0, 0, width, height).setOrigin(0);
     this.mapGraphics = this.add.graphics();
     if (this.terrainTexture) this.mapGraphics.setVisible(false);
     // Playable public demo should still show a natural landscape when the
@@ -2980,6 +2993,7 @@ export class MapScene extends Phaser.Scene {
   private drawEntities(): void {
     const graphics = this.entityGraphics;
     graphics.clear();
+    this.overlaysSeen.clear();
     this.drawTerrainDetails();
     this.drawSanctuaries(graphics);
     // Keep sprites that stay on-screen visible; avoid a needless hide/show of
@@ -3002,9 +3016,12 @@ export class MapScene extends Phaser.Scene {
         const sprite = this.updateUnitSprite(entity, position.x, position.y);
         if (sprite) {
           this.visibleSpriteIds.add(entity.id);
-          graphics.lineStyle(1, entity.team === this.side ? 0x3a9f67 : 0xa84b4c, 0.9);
-          graphics.strokeEllipse((position.x + 0.5) * CELL_SIZE, (position.y + 0.96) * CELL_SIZE,
-            UNIT_VISUALS[entity.kind].visibleWidth + 2, WORLD_VISUAL_METRICS.unitSelectionEllipseHeight);
+          const ringX = (position.x + 0.5) * CELL_SIZE;
+          const ringY = (position.y + 0.96) * CELL_SIZE;
+          if (!this.showUnitRing(entity, ringX, ringY)) {
+            graphics.lineStyle(1, entity.team === this.side ? 0x3a9f67 : 0xa84b4c, 0.9);
+            graphics.strokeEllipse(ringX, ringY, UNIT_VISUALS[entity.kind].visibleWidth + 2, WORLD_VISUAL_METRICS.unitSelectionEllipseHeight);
+          }
         }
         if (!sprite) {
           graphics.fillStyle(color).fillRect(position.x * CELL_SIZE + 1, position.y * CELL_SIZE + 1, CELL_SIZE - 2, CELL_SIZE - 2);
@@ -3020,9 +3037,11 @@ export class MapScene extends Phaser.Scene {
         const barW = Math.max(9, visual.visibleWidth * 0.75);
         const barX = (position.x + 0.5) * CELL_SIZE - barW / 2;
         const barY = (position.y + 1) * CELL_SIZE - visual.visibleHeight - WORLD_VISUAL_METRICS.unitHpBarGap;
-        graphics.fillStyle(0x160f12, 0.9).fillRect(barX, barY, barW, WORLD_VISUAL_METRICS.unitHpBarHeight);
-        graphics.fillStyle(entity.team === this.side ? 0x55ff55 : 0xff5555, 0.95)
-          .fillRect(barX, barY, Math.max(1, barW * hpPct), WORLD_VISUAL_METRICS.unitHpBarHeight);
+        if (!this.showUnitBar(entity, barX, barY, barW, hpPct)) {
+          graphics.fillStyle(0x160f12, 0.9).fillRect(barX, barY, barW, WORLD_VISUAL_METRICS.unitHpBarHeight);
+          graphics.fillStyle(entity.team === this.side ? 0x55ff55 : 0xff5555, 0.95)
+            .fillRect(barX, barY, Math.max(1, barW * hpPct), WORLD_VISUAL_METRICS.unitHpBarHeight);
+        }
         // The enemy's stances are its own; a civilian only shows one when it will fight.
         if (entity.team === this.side && (entity.stance !== 'passive' || (entity.kind !== 'worker' && entity.kind !== 'builder' && entity.kind !== 'scout'))) {
           this.drawStanceIcon(entity.stance, barX - 4, barY + WORLD_VISUAL_METRICS.unitHpBarHeight / 2);
@@ -3136,15 +3155,18 @@ export class MapScene extends Phaser.Scene {
         }
       }
     }
-    const root = document.querySelector('#game');
-    root?.setAttribute('data-taunted-ids', tauntedIds.join(','));
-    const visibleEnemies = this.visualFog.visibleEntities().filter((entity) => entity.team === this.foe);
-    root?.setAttribute('data-visible-enemy-ids', visibleEnemies.map((entity) => entity.id).join(','));
-    root?.setAttribute('data-visible-enemy-positions', visibleEnemies.filter((entity) => entity.category === 'unit').map((entity) => {
-      const position = this.displayPositions.get(entity.id) ?? entity;
-      return `${entity.id}:${position.x.toFixed(2)},${position.y.toFixed(2)}`;
-    }).join(';'));
+    if (DOM_TELEMETRY) {
+      const root = document.querySelector('#game');
+      root?.setAttribute('data-taunted-ids', tauntedIds.join(','));
+      const visibleEnemies = this.visualFog.visibleEntities().filter((entity) => entity.team === this.foe);
+      root?.setAttribute('data-visible-enemy-ids', visibleEnemies.map((entity) => entity.id).join(','));
+      root?.setAttribute('data-visible-enemy-positions', visibleEnemies.filter((entity) => entity.category === 'unit').map((entity) => {
+        const position = this.displayPositions.get(entity.id) ?? entity;
+        return `${entity.id}:${position.x.toFixed(2)},${position.y.toFixed(2)}`;
+      }).join(';'));
+    }
     this.tidyVillageBuilders();
+    this.releaseUnusedOverlays();
     for (const [id, sprite] of this.entitySprites) {
       if (!this.simulation.entities.get(id)) {
         sprite.destroy();
@@ -3155,6 +3177,78 @@ export class MapScene extends Phaser.Scene {
         this.damageFlashUntil.delete(id);
       } else if (!this.visibleSpriteIds.has(id) && sprite.visible) {
         sprite.setVisible(false);
+      }
+    }
+  }
+
+  /** Draws the small shared primitives once into one texture so rings and life bars batch with the sprites. */
+  private buildWorldAtlas(): void {
+    const renderer = this.game.renderer;
+    const max = renderer instanceof Phaser.Renderer.WebGL.WebGLRenderer
+      ? renderer.gl.getParameter(renderer.gl.MAX_TEXTURE_SIZE) as number : 2048;
+    const items: AtlasItem[] = [{
+      name: 'pixel-white', width: 4, height: 4,
+      draw: (ctx) => { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, 4, 4); },
+    }];
+    for (const kind of Object.keys(UNIT_VISUALS) as UnitKind[]) {
+      const width = Math.ceil(UNIT_VISUALS[kind].visibleWidth + 2) + 2;
+      const height = Math.ceil(WORLD_VISUAL_METRICS.unitSelectionEllipseHeight) + 2;
+      for (const [owner, color] of [['own', '#3a9f67'], ['foe', '#a84b4c']] as const) {
+        items.push({
+          name: `ring-${owner}-${kind}`, width, height,
+          draw: (ctx) => {
+            ctx.strokeStyle = color;
+            ctx.globalAlpha = 0.9;
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.ellipse(width / 2, height / 2, (UNIT_VISUALS[kind].visibleWidth + 2) / 2, WORLD_VISUAL_METRICS.unitSelectionEllipseHeight / 2, 0, 0, Math.PI * 2);
+            ctx.stroke();
+          },
+        });
+      }
+    }
+    this.worldAtlas = WorldAtlas.build(this, 'world-atlas', items, max);
+  }
+
+  private overlayFor(id: string): { ring: Phaser.GameObjects.Image; barBack: Phaser.GameObjects.Image; barFill: Phaser.GameObjects.Image } {
+    let overlay = this.unitOverlays.get(id);
+    if (!overlay) {
+      const make = () => this.add.image(0, 0, 'world-atlas', 'pixel-white').setOrigin(0, 0)
+        .setDepth(WORLD_LAYER_DEPTHS.entityOverlays).setVisible(false);
+      overlay = { ring: make().setOrigin(0.5, 0.5), barBack: make().setTint(0x160f12).setAlpha(0.9), barFill: make().setAlpha(0.95) };
+      this.unitOverlays.set(id, overlay);
+    }
+    return overlay;
+  }
+
+  /** Returns false when the atlas is unavailable so the caller draws the vector fallback. */
+  private showUnitRing(entity: UnitEntity, x: number, y: number): boolean {
+    const frame = `ring-${entity.team === this.side ? 'own' : 'foe'}-${entity.kind}`;
+    if (!this.worldAtlas?.has(frame)) return false;
+    this.overlaysSeen.add(entity.id);
+    this.overlayFor(entity.id).ring.setFrame(frame).setPosition(x, y).setVisible(true);
+    return true;
+  }
+
+  private showUnitBar(entity: UnitEntity, x: number, y: number, width: number, pct: number): boolean {
+    if (!this.worldAtlas?.has('pixel-white')) return false;
+    this.overlaysSeen.add(entity.id);
+    const overlay = this.overlayFor(entity.id);
+    const height = WORLD_VISUAL_METRICS.unitHpBarHeight;
+    overlay.barBack.setPosition(x, y).setDisplaySize(width, height).setVisible(true);
+    overlay.barFill.setTint(entity.team === this.side ? 0x55ff55 : 0xff5555)
+      .setPosition(x, y).setDisplaySize(Math.max(1, width * pct), height).setVisible(true);
+    return true;
+  }
+
+  /** Hides overlays of units not drawn in this pass and frees those of units that are gone. */
+  private releaseUnusedOverlays(): void {
+    for (const [id, overlay] of this.unitOverlays) {
+      if (!this.simulation.entities.get(id)) {
+        overlay.ring.destroy(); overlay.barBack.destroy(); overlay.barFill.destroy();
+        this.unitOverlays.delete(id);
+      } else if (!this.overlaysSeen.has(id) && (overlay.barBack.visible || overlay.ring.visible)) {
+        overlay.ring.setVisible(false); overlay.barBack.setVisible(false); overlay.barFill.setVisible(false);
       }
     }
   }
@@ -3821,22 +3915,24 @@ export class MapScene extends Phaser.Scene {
   }
 
   private drawFog(): void {
-    let visibleCount = 0;
-    let exploredCount = 0;
-    const pixels = this.fogPixels;
-    // Desaturada e translúcida: a névoa cobre o terreno sem virar um bloco preto.
-    const FOG_PIXEL = ((Math.round(0.74 * 255) << 24) | (0x5c << 16) | (0x50 << 8) | 0x24) >>> 0;
-    let ptr = 0;
-    for (let y = 0; y < this.map.height; y += 1) {
-      for (let x = 0; x < this.map.width; x += 1, ptr += 1) {
-        const state = this.visualFog.rawState(x, y);
-        if (state === 2) visibleCount += 1;
-        else if (state === 1) exploredCount += 1;
-        pixels[ptr] = state === 0 ? FOG_PIXEL : 0;
+    // Only unknown cells are tinted, so the mask changes when a cell is first seen,
+    // when the memory is wiped or when full-map vision toggles; other updates skip the GPU upload.
+    if (this.fogMaskRevision !== this.visualFog.unknownRevision || this.fogMaskRevealAll !== this.visualFog.revealAll) {
+      this.fogMaskRevision = this.visualFog.unknownRevision;
+      this.fogMaskRevealAll = this.visualFog.revealAll;
+      const pixels = this.fogPixels;
+      // Desaturada e translúcida: a névoa cobre o terreno sem virar um bloco preto.
+      const FOG_PIXEL = ((Math.round(0.74 * 255) << 24) | (0x5c << 16) | (0x50 << 8) | 0x24) >>> 0;
+      let ptr = 0;
+      for (let y = 0; y < this.map.height; y += 1) {
+        for (let x = 0; x < this.map.width; x += 1, ptr += 1) {
+          pixels[ptr] = this.visualFog.rawState(x, y) === 0 ? FOG_PIXEL : 0;
+        }
       }
+      this.fogTexture.getContext().putImageData(this.fogImageData, 0, 0);
+      this.fogTexture.refresh();
     }
-    this.fogTexture.getContext().putImageData(this.fogImageData, 0, 0);
-    this.fogTexture.refresh();
+    const { visible: visibleCount, explored: exploredCount } = this.visualFog.countStates();
     if (visibleCount !== this.lastVisibleCount || exploredCount !== this.lastExploredCount) {
       this.lastVisibleCount = visibleCount;
       this.lastExploredCount = exploredCount;

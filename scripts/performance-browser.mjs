@@ -10,7 +10,7 @@ const loads = loadArg ? loadArg.split(',').map(Number) : [20, 40, 60];
 if (loads.length === 0 || loads.some(n => !Number.isInteger(n) || n < 1 || n > 60)) {
   throw new Error('Expected --units-per-team=20,40,60 (each value 1..60)');
 }
-const browser = await chromium.launch();
+const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'] } : {});
 const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
 let gpu = null;
 const errors = [];
