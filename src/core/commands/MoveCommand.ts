@@ -110,11 +110,15 @@ export interface VillageChoiceCommand {
   choice: VillageChoice;
 }
 
-/** Pays for the next work of a village the side holds. */
+/**
+ * Pays for a work of a village the side holds. Without `upgradeKind` it is the next one in the
+ * default order; with it, the player picks any work the village still lacks.
+ */
 export interface VillageUpgradeCommand {
   type: 'village-upgrade';
   team: Team;
   villageId: string;
+  upgradeKind?: 'tower' | 'barracks' | 'goldmine';
 }
 
 /** A hypnotist takes control of one enemy unit. */

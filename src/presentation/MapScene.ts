@@ -2705,7 +2705,7 @@ export class MapScene extends Phaser.Scene {
 
   private villageWorksKey(villageId: string): string {
     const job = this.simulation.upgrades.jobOf(villageId);
-    return `${this.simulation.upgrades.nextKind(villageId) ?? 'done'}:${job ? (job.delivering ? 'delivery' : 'work') : 'idle'}`;
+    return `${this.simulation.upgrades.availableKinds(villageId).join('+') || 'done'}:${job ? (job.delivering ? 'delivery' : 'work') : 'idle'}`;
   }
 
   /** Where the troops an allied village makes gather after they appear. */
@@ -2914,24 +2914,28 @@ export class MapScene extends Phaser.Scene {
       actionBar.append(note);
       return;
     }
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.id = 'btn-village-upgrade';
-    button.innerHTML = actionLabel(`blue-${kind === 'goldmine' ? 'house' : kind}`, '⚒', UPGRADE_NAMES[kind]);
-    button.dataset.tooltipTitle = UPGRADE_NAMES[kind];
-    button.dataset.tooltipDescription = tr(`${UPGRADE_TEXT[kind]} Custa ${RACE_CONFIG.villageUpgrades.cost} de ouro; `, `${UPGRADE_TEXT[kind]} Costs ${RACE_CONFIG.villageUpgrades.cost} gold; `)
-      + tr(`a obra começa ${RACE_CONFIG.villageUpgrades.deliverySeconds}s depois do pagamento.`, `work starts ${RACE_CONFIG.villageUpgrades.deliverySeconds}s after payment.`);
-    button.append(costBadges(RACE_CONFIG.villageUpgrades.cost, 0, 0));
-    button.addEventListener('click', () => {
-      const result = this.send({ type: 'village-upgrade', team: this.side, villageId });
-      if (result.accepted) this.soundSystem.play('order');
-      const feedback = document.querySelector('#command-feedback');
-      if (feedback) feedback.textContent = result.accepted
-        ? tr(`Ouro enviado: ${UPGRADE_NAMES[kind]}.`, `Gold sent: ${UPGRADE_NAMES[kind]}.`) : tr(`Melhoria indisponível: ${rejection(result.reason)}.`, `Upgrade unavailable: ${rejection(result.reason)}.`);
-      this.refreshSelection();
-      this.refreshTeamStatus();
-    }, { signal: this.domListeners.signal });
-    actionBar.append(button);
+    // One button per work the village still lacks; the default order only decides which comes first.
+    for (const choice of this.simulation.upgrades.availableKinds(villageId)) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.id = choice === kind ? 'btn-village-upgrade' : `btn-village-upgrade-${choice}`;
+      button.dataset.upgradeKind = choice;
+      button.innerHTML = actionLabel(`blue-${choice === 'goldmine' ? 'house' : choice}`, '⚒', UPGRADE_NAMES[choice]);
+      button.dataset.tooltipTitle = UPGRADE_NAMES[choice];
+      button.dataset.tooltipDescription = tr(`${UPGRADE_TEXT[choice]} Custa ${RACE_CONFIG.villageUpgrades.cost} de ouro; `, `${UPGRADE_TEXT[choice]} Costs ${RACE_CONFIG.villageUpgrades.cost} gold; `)
+        + tr(`a obra começa ${RACE_CONFIG.villageUpgrades.deliverySeconds}s depois do pagamento.`, `work starts ${RACE_CONFIG.villageUpgrades.deliverySeconds}s after payment.`);
+      button.append(costBadges(RACE_CONFIG.villageUpgrades.cost, 0, 0));
+      button.addEventListener('click', () => {
+        const result = this.send({ type: 'village-upgrade', team: this.side, villageId, upgradeKind: choice });
+        if (result.accepted) this.soundSystem.play('order');
+        const feedback = document.querySelector('#command-feedback');
+        if (feedback) feedback.textContent = result.accepted
+          ? tr(`Ouro enviado: ${UPGRADE_NAMES[choice]}.`, `Gold sent: ${UPGRADE_NAMES[choice]}.`) : tr(`Melhoria indisponível: ${rejection(result.reason)}.`, `Upgrade unavailable: ${rejection(result.reason)}.`);
+        this.refreshSelection();
+        this.refreshTeamStatus();
+      }, { signal: this.domListeners.signal });
+      actionBar.append(button);
+    }
   }
 
   private drawCoin(graphics: Phaser.GameObjects.Graphics, mine: BuildingEntity): void {
