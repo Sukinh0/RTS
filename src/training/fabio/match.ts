@@ -132,7 +132,7 @@ export function playFabioMatch({ challenger, opponent, seed, side, maxSeconds, e
   const winner = simulation.result?.winner;
   const result = !winner ? 'draw' : winner === side ? 'win' : 'loss';
   const own = facts(side);
-  const parts = qualityParts(own, facts(side === 'blue' ? 'red' : 'blue'));
+  const parts = qualityParts(own, facts(side === 'blue' ? 'red' : 'blue'), { seconds, maxSeconds, won: result === 'win' });
   const matchQuality = qualityOf(parts);
   return {
     result, side, seconds, quality: matchQuality, points: points(result, matchQuality), parts,
