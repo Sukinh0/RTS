@@ -64,6 +64,16 @@ export class AIMemory {
       }
     }
 
+    // Classic fog: a building seen earlier and now in the dark is still known, at its last-seen place.
+    for (const remembered of fog.knownBuildings(this.team)) {
+      if (remembered.team === this.team || remembered.team === 'neutral' || this.knownEnemyBuildings.has(remembered.id)) continue;
+      this.knownEnemyBuildings.set(remembered.id, {
+        id: remembered.id, kind: remembered.kind, x: remembered.x, y: remembered.y,
+        width: remembered.width, height: remembered.height, lastSeenTick: currentTick,
+      });
+      if (remembered.kind === 'base') this.enemyBaseLocation = [remembered.x, remembered.y];
+    }
+
     // Prune enemy buildings if their location is currently visible and building is gone
     for (const [id, building] of this.knownEnemyBuildings.entries()) {
       if (fog.isLive(this.team, building.x, building.y)) {

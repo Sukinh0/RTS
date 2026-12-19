@@ -224,7 +224,9 @@ export class AIController implements TeamController {
     // A slightly stronger economy gives the AI enough workers to replace
     // losses while still building its army instead of choosing one or the other.
     const { workersEarly, workersMid, workersLate } = this.strategy;
-    const workerTarget = ownAttackers.length >= 6 ? workersLate : ownAttackers.length >= 3 ? workersMid : workersEarly;
+    // One extra worker stands in for the retired builder: the hands that raise and repair.
+    const builderHands = ownAttackers.length >= 2 ? 1 : 0;
+    const workerTarget = (ownAttackers.length >= 6 ? workersLate : ownAttackers.length >= 3 ? workersMid : workersEarly) + builderHands;
     const queuedWorkers = ownHouses.reduce((total, house) => total
       + this.simulation.production.queueFor(house.id).filter((item) => item.unitKind === 'worker').length, 0);
     const needsWorkers = ownWorkers.length + queuedWorkers < workerTarget;
@@ -238,7 +240,7 @@ export class AIController implements TeamController {
     // economy: a two-worker economy must still be able to grow.
     const buildingOpeningArmy = ownBarracks.length > 0
       && ownMilitary.length + capacity.militaryQueued < this.openingArmy
-      && (troopsOrdered < this.openingArmy || ownWorkers.length >= 3);
+      && (troopsOrdered < this.openingArmy || ownWorkers.length >= 5);
     const holdOpeningHouse = ownHouses.length === 0 && ownBarracks.length > 0 && troopsOrdered < 2
       && stock.coins < houseConfig.coins + BALANCE.units.soldier.coins;
     const wantsHouse = plan ? plan.goal === 'house'
@@ -251,7 +253,7 @@ export class AIController implements TeamController {
     };
 
     // 1. Worker Economy Assignment across Gold, Wood, and Stone
-    this.assignIdleWorkers(ownWorkers, stock.wood, stock.stone, plan !== null);
+    this.assignIdleWorkers(ownWorkers, stock.wood, stock.stone, plan !== null, ownAttackers.length >= 2 && ownWorkers.length >= 5);
     if (plan) this.gatherForPlan(ownWorkers, plan);
 
     // 2. Exploration / Scouting
@@ -752,7 +754,8 @@ export class AIController implements TeamController {
       return threat ? 'Defend' : 'AttackArmy';
     }
 
-    const defaultMarch: Point = this.memory.enemyBaseLocation ?? nextEnemySearch(this.simulation, this.team, [base.x, base.y]);
+    const defaultMarch: Point = this.memory.enemyBaseLocation ?? this.nearestKnownEnemyBuilding(base)
+      ?? nextEnemySearch(this.simulation, this.team, [base.x, base.y]);
     this.marchRaid(raidIds, defaultMarch);
     this.setDecision(
       threat ? 'Defend' : 'AttackBase',
@@ -890,14 +893,19 @@ export class AIController implements TeamController {
 
   private findFreeBuilder(builders: UnitEntity[], currentTick: number): UnitEntity | null {
     // Workers do the building: take one with no job first, then a wood or stone gatherer; never a gold miner.
-    const free = (builder: UnitEntity) => this.simulation.construction.taskFor(builder.id) === null
-      && builder.moveTarget === null && currentTick >= builder.cooldownUntilTick;
-    const idle = builders.find((builder) => free(builder) && this.simulation.economy.taskFor(builder.id) === null);
+    // A gatherer on its way to wood or stone has a move target but is still free to be pulled; an idle one must not be walking.
+    const ready = (builder: UnitEntity) => this.simulation.construction.taskFor(builder.id) === null
+      && currentTick >= builder.cooldownUntilTick;
+    const idle = builders.find((builder) => ready(builder) && builder.moveTarget === null
+      && this.simulation.economy.taskFor(builder.id) === null);
     if (idle) return idle;
-    return builders.find((builder) => free(builder) && this.simulation.economy.taskFor(builder.id)?.kind !== 'mine') ?? null;
+    return null;
   }
 
-  private assignIdleWorkers(workers: UnitEntity[], currentWood: number, currentStone: number, saving: boolean): void {
+  private assignIdleWorkers(workers: UnitEntity[], currentWood: number, currentStone: number, saving: boolean, keepHand = false): void {
+    // One idle worker stays at the base as the pair of hands for repairs and fortifications (the retired builder's job).
+    const hand = keepHand ? [...workers].reverse().find((w) => this.simulation.economy.taskFor(w.id) === null
+      && this.simulation.construction.taskFor(w.id) === null) ?? null : null;
     const hasIncomeWorker = workers.some((worker) =>
       this.simulation.economy.taskFor(worker.id)?.kind === 'mine');
     let stoneAssigned = workers.some((worker) => {
@@ -909,7 +917,7 @@ export class AIController implements TeamController {
       const hasEconomyTask = this.simulation.economy.taskFor(worker.id) !== null;
       const hasBuildTask = this.simulation.construction.taskFor(worker.id) !== null;
       const isMoving = worker.moveTarget !== null;
-      if (hasEconomyTask || hasBuildTask || isMoving) continue;
+      if (hasEconomyTask || hasBuildTask || isMoving || worker === hand) continue;
 
       // Prioritize wood if wood is low, else mine
       if (currentWood < 150 && this.memory.discoveredForests.length > 0
@@ -1202,6 +1210,18 @@ export class AIController implements TeamController {
   }
 
   /** Point at the configured distance from the base, on the line towards the enemy. */
+  /** Where the closest enemy building seen earlier stood: a better march than a blind search while the base is unknown. */
+  private nearestKnownEnemyBuilding(from: { x: number; y: number }): Point | null {
+    let best: Point | null = null;
+    let bestDistance = Infinity;
+    for (const building of this.memory.knownEnemyBuildings.values()) {
+      if (building.kind === 'village') continue;
+      const distance = euclid(building.x - from.x, building.y - from.y);
+      if (distance < bestDistance) { bestDistance = distance; best = [building.x, building.y]; }
+    }
+    return best;
+  }
+
   private forwardPoint(base: BuildingEntity, distance: number): Point {
     const enemy = this.memory.enemyBaseLocation ?? nextEnemySearch(this.simulation, this.team, [base.x, base.y]);
     const length = euclid(enemy[0] - base.x, enemy[1] - base.y) || 1;

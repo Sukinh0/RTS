@@ -794,11 +794,10 @@ export class FabioController implements TeamController {
     // `tuning.builders` caps how many workers repair or fortify at once; the rest keep the economy going.
     const working = builders.filter((b) => this.simulation.construction.taskFor(b.id) !== null).length;
     if (working >= Math.max(1, this.tuning.builders)) return;
-    const available = builders.filter((b) => !this.simulation.construction.taskFor(b.id)
-      && !b.moveTarget && tick >= b.cooldownUntilTick);
-    // Never pull a gold miner off the mine for it, unless it is the only pair of hands there is.
-    const builder = available.find((b) => this.simulation.economy.taskFor(b.id) === null)
-      ?? available.find((b) => this.simulation.economy.taskFor(b.id)?.kind !== 'mine');
+    const available = builders.filter((b) => !this.simulation.construction.taskFor(b.id) && tick >= b.cooldownUntilTick);
+    // An idle worker first, then a wood or stone gatherer (even on its way); never a gold miner.
+    const builder = available.find((b) => !b.moveTarget && this.simulation.economy.taskFor(b.id) === null)
+      ?? available.find((b) => this.simulation.economy.taskFor(b.id) !== null && this.simulation.economy.taskFor(b.id)?.kind !== 'mine');
     if (!builder) return;
     const stock = this.simulation.teams[this.team];
     const damaged = buildings.filter((b) => !b.underConstruction && b.hp < b.maxHp

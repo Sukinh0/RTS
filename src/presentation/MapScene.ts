@@ -2838,7 +2838,7 @@ export class MapScene extends Phaser.Scene {
       ? tr(`Pelotão ${platoon.id}${platoon.mode === 'defense' ? ' · defesa' : ''} · ${platoon.memberIds.length}/${PLATOON.max}`, `Platoon ${platoon.id}${platoon.mode === 'defense' ? ' · defense' : ''} · ${platoon.memberIds.length}/${PLATOON.max}`)
       : tr('Pelotão', 'Platoon');
     const complete = platoon && this.simulation.platoons.isComplete(platoon)
-      ? `<p class="platoon-bonus">${tr('Pelotão completo · Marcha coesa', 'Full platoon · Cohesive march')}</p>` : '';
+      ? ` <span class="platoon-bonus">${tr('Pelotão completo · Marcha coesa', 'Full platoon · Cohesive march')}</span>` : '';
     const icons = members.map((m) => {
       const name = `${m.id === platoon?.commanderId ? tr('Comandante: ', 'Commander: ') : ''}${LABELS[m.kind]}`;
       return `<button type="button" class="platoon-member${m.id === platoon?.commanderId ? ' commander' : ''}" data-unit="${m.id}" title="${tr('Selecionar só este', 'Select only this one')} (${name})" aria-label="${name}"><span class="act-art" aria-hidden="true" data-glyph="${glyph[m.kind] ?? '●'}" style="--art: var(--art-blue-${m.kind})"></span></button>`;
@@ -2860,7 +2860,7 @@ export class MapScene extends Phaser.Scene {
       : '';
     if (!platoon && !commanderButton && !formButton) return '';
     const actions = `${retreatButton}${modeButton}${commanderButton}${receiveButton}${formButton}`;
-    return `<section class="ab-group ab-platoon"><div class="action-bar-header">${header}</div>${icons ? `<div class="platoon-members">${icons}</div>` : ''}${complete}<div class="platoon-actions">${actions}</div></section>`;
+    return `<section class="ab-group ab-platoon"><div class="action-bar-header">${header}${complete}</div>${icons ? `<div class="platoon-members">${icons}</div>` : ''}<div class="platoon-actions">${actions}</div></section>`;
   }
 
   private bindPlatoonControls(units: readonly UnitEntity[]): void {
