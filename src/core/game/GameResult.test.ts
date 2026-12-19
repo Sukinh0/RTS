@@ -51,7 +51,7 @@ describe('Fase 9: fim de partida', () => {
     const simulation = new Simulation(123, true);
     const attacker = simulation.entities.spawnUnit(winner, 'soldier', x, y);
     const base = simulation.entities.get(`${loser}-base`)!;
-    base.hp = 5;
+    base.hp = 4;
     simulation.fog.update();
 
     expect(simulation.issueCommand({ type: 'attack', team: winner, unitId: attacker.id, targetId: base.id }))

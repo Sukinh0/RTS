@@ -114,6 +114,13 @@ export const UNIT_VISUALS: Record<UnitKind, UnitVisualDefinition> = {
   } },
   // Foot scout: the Lancer's spear creates a distinct exploration silhouette without implying magic or a mount.
   // Unlike the other units, its sheets use 320 px frames, with the feet at y=198.
+  // The lancer shares the scout's Lancer sheets for now, drawn a little smaller, until it has its own art.
+  lancer: { family: 'Lancer', frameDisplaySize: 66, visibleWidth: 16.5, visibleHeight: 34.5, originY: 0.619, states: {
+    idle: { file: 'Lancer_Idle', frames: 12, frameSize: 320 },
+    move: { file: 'Lancer_Run', frames: 6, frameSize: 320 },
+    attack: { file: 'Lancer_Down_Attack', frames: 3, frameSize: 320 },
+    guard: { file: 'Lancer_Down_Defence', frames: 6, frameSize: 320 },
+  } },
   scout: { family: 'Lancer', frameDisplaySize: 74, visibleWidth: 16.5, visibleHeight: 34.5, originY: 0.619, states: {
     idle: { file: 'Lancer_Idle', frames: 12, frameSize: 320 },
     move: { file: 'Lancer_Run', frames: 6, frameSize: 320 },

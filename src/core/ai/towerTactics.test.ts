@@ -32,8 +32,8 @@ function facing(count: number) {
 
 describe('the computer and archer towers', () => {
   it(`takes down a manned tower with ${TOWER_ASSAULT_GROUP} or more fighters`, () => {
-    const { simulation, tower } = facing(5);
-    run(simulation, 40, () => !simulation.entities.get(tower.id));
+    const { simulation, tower } = facing(TOWER_ASSAULT_GROUP + 2); // the soldier is frailer now, so four is a thin margin
+    run(simulation, 120, () => !simulation.entities.get(tower.id));
     expect(simulation.entities.get(tower.id)).toBeUndefined();
   });
 

@@ -56,7 +56,7 @@ describe('Fase 7 — Attack Move System', () => {
 
     // Give time for attack to resolve (soldier damage: 5)
     advanceSeconds(simulation, 2);
-    expect(enemyWorker.hp).toBeLessThanOrEqual(5);
+    expect(enemyWorker.hp).toBeLessThanOrEqual(6);
   });
 
   it('continuar: após abater o inimigo, continua em direção ao destino original', () => {
@@ -106,8 +106,8 @@ describe('Fase 7 — Attack Move System', () => {
       destination: [120, 100],
     })).toEqual({ accepted: true });
 
-    // Engage and destroy first enemy (worker hp: 10, soldier damage: 5 -> 2 hits = ~6s)
-    advanceSeconds(simulation, 7);
+    // Engage and destroy first enemy (worker hp: 10, soldier damage: 4 -> 3 hits = ~9s)
+    advanceSeconds(simulation, 10);
     expect(simulation.entities.get(enemy1.id)).toBeUndefined();
 
     // Spots and engages second enemy

@@ -64,8 +64,8 @@
       "productionSeconds": 6
     },
     "soldier": {
-      "hp": 18,
-      "damage": 5,
+      "hp": 14,
+      "damage": 4,
       "range": 2,
       "vision": 5,
       "movement": 5,
@@ -138,6 +138,19 @@
       "coins": 300,
       "wood": 0,
       "productionSeconds": 8
+    },
+    "lancer": {
+      "hp": 15,
+      "damage": 4,
+      "range": 2,
+      "vision": 5,
+      "movement": 5,
+      "movementCooldownSeconds": 1,
+      "cooldownSeconds": 2.5,
+      "cavalryMultiplier": 3,
+      "coins": 120,
+      "wood": 0,
+      "productionSeconds": 6
     },
     "knight": {
       "hp": 20,

@@ -112,7 +112,7 @@ describe('combat stances', () => {
     expect([soldier.x, enemy.hp]).toEqual([95, 500]);
     expect(simulation.issueCommand({ type: 'attack', team: 'blue', unitId: soldier.id, targetId: enemy.id }))
       .toEqual({ accepted: true });
-    expect(enemy.hp).toBe(495);
+    expect(enemy.hp).toBe(496);
   });
 
   it('an idle unit attacks as soon as an enemy is in range', () => {
@@ -120,7 +120,7 @@ describe('combat stances', () => {
     spawn('blue', 'soldier', 95);
     const enemy = dummy('red', 97);
     simulation.advance(FIXED_STEP_MS);
-    expect(enemy.hp).toBe(495);
+    expect(enemy.hp).toBe(496);
   });
 
   it('a move order is not interrupted, and its destination becomes the new origin', () => {

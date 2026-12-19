@@ -55,6 +55,7 @@ const units = (color: string): Record<string, Crop> => ({
   soldier: { file: `Units/${color} Units/Warrior/Warrior_Idle.png`, frame: 192 },
   shieldbearer: { file: `Units/${color} Units/Warrior/Warrior_Guard.png`, frame: 192 },
   archer: { file: `Units/${color} Units/Archer/Archer_Idle.png`, frame: 192 },
+  lancer: { file: `Units/${color} Units/Lancer/Lancer_Idle.png`, frame: 320 },
   knight: { file: `Units/${color} Units/Warrior/Warrior_Idle.png`, frame: 192 },
   ambusher: { file: `Units/${color} Units/Pawn/Pawn_Idle Knife.png`, frame: 192, variant: 'ambusher' },
   hypnotist: { file: `Units/${color} Units/Monk/Idle.png`, frame: 192, variant: 'hypnotist' },
