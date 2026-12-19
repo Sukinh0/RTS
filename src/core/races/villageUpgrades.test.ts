@@ -62,6 +62,22 @@ describe('village upgrades', () => {
     expect(order(simulation)).toEqual({ accepted: false, reason: 'upgrade-unavailable' });
   });
 
+  it('lets the player pick any work still missing; omitting the kind keeps the default order', () => {
+    const simulation = match();
+    expect(simulation.upgrades.availableKinds(VILLAGE)).toEqual(['tower', 'barracks', 'goldmine']);
+    expect(simulation.issueCommand({ type: 'village-upgrade', team: 'blue', villageId: VILLAGE, upgradeKind: 'goldmine' }))
+      .toEqual({ accepted: true });
+    seconds(simulation, 23);
+    expect(outposts(simulation).map((b) => b.kind)).toEqual(['goldmine']);
+    expect(simulation.upgrades.availableKinds(VILLAGE)).toEqual(['tower', 'barracks']);
+    // Already standing: refused. Otherwise the default order picks the first missing one.
+    expect(simulation.issueCommand({ type: 'village-upgrade', team: 'blue', villageId: VILLAGE, upgradeKind: 'goldmine' }))
+      .toEqual({ accepted: false, reason: 'upgrade-unavailable' });
+    expect(order(simulation)).toEqual({ accepted: true });
+    seconds(simulation, 23);
+    expect(outposts(simulation).map((b) => b.kind).sort()).toEqual(['goldmine', 'tower']);
+  });
+
   it('rebuilds a destroyed work before going further', () => {
     const simulation = match();
     raise(simulation, 2);

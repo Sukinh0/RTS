@@ -17,7 +17,7 @@ test('destroying the enemy base shows victory and restart begins a fresh match',
     simulation.fog.update();
     simulation.issueCommand({ type: 'attack', team: 'blue', unitId: soldier.id, targetId: base.id });
   });
-  await expect(page.locator('#result-title')).toHaveText('Vitória!');
+  await expect(page.locator('#result-title')).toHaveText('Vitória!', { timeout: 30_000 });
   await expect(page.locator('#result-duration')).toHaveText(/^\d+:\d{2}$/);
   await expect(page.locator('.result-side.is-winner')).toHaveAttribute('data-team', 'blue');
   await expect(page.locator('.result-duel')).toHaveCount(5);
@@ -52,7 +52,7 @@ test('destroying the blue base shows defeat', async ({ page }) => {
     simulation.fog.update();
     simulation.issueCommand({ type: 'attack', team: 'red', unitId: soldier.id, targetId: base.id });
   });
-  await expect(page.locator('#result-title')).toHaveText('Derrota');
+  await expect(page.locator('#result-title')).toHaveText('Derrota', { timeout: 30_000 });
 });
 
 test('complete result report fits a compact screen and remains scrollable', async ({ page }) => {

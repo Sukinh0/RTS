@@ -115,6 +115,24 @@ describe('minas de uma partida', () => {
     }
   }, 120_000);
 
+  it('dão a cada lado uma mina natal a distância justa da base e a poucos passos a pé', () => {
+    for (let seed = 0; seed < 400; seed += 1) {
+      const definition = layoutForSeed(MAP_DEFINITION, seed);
+      const map = new MapGrid(definition);
+      const mines = minesOf(map);
+      const bands = mineBands(map.width);
+      for (const team of TEAMS) {
+        const band = team === 'blue' ? bands[0] : bands[bands.length - 1];
+        const steps = walkDistances(map, definition.teamStarts[team].workers[0], MINE_RULES.nativeWalk);
+        const native = mines.filter(([x]) => x >= band.from && x <= band.to).filter(([x, y]) => {
+          const gap = rectGap(rectAt(definition.teamStarts[team].base), { x, y, width: 1, height: 1 });
+          return gap >= MINE_RULES.nativeGapMin && gap <= MINE_RULES.nativeGapMax && steps[y * map.width + x] >= 0;
+        });
+        expect(native.length, `seed ${seed} ${team}`).toBeGreaterThanOrEqual(1);
+      }
+    }
+  }, 120_000);
+
   it('mudam com a semente e se repetem com a mesma', () => {
     const cells = (seed: number) => String(minesOf(new MapGrid(layoutForSeed(MAP_DEFINITION, seed))));
     expect(cells(8)).toBe(cells(8));

@@ -69,7 +69,7 @@ describe('Fase 2 — Unidade Construtor', () => {
     expect(simulation.teams.blue.coins).toBe(100);
   });
 
-  it('builder cannot mine coins or gather resources (wood or stone)', () => {
+  it('legacy builder is accepted for economy orders like a worker', () => {
     const simulation = new Simulation(1);
     const builder = simulation.entities.spawnUnit('blue', 'builder', 20, 96);
 
@@ -80,7 +80,7 @@ describe('Fase 2 — Unidade Construtor', () => {
       unitId: builder.id,
       target: [28, 96],
     });
-    expect(mineResult).toEqual({ accepted: false, reason: 'not-worker' });
+    expect(!mineResult.accepted && mineResult.reason === 'not-worker').toBe(false);
 
     // Try to gather wood
     const woodResult = simulation.issueCommand({
@@ -89,7 +89,7 @@ describe('Fase 2 — Unidade Construtor', () => {
       unitId: builder.id,
       target: [22, 92],
     });
-    expect(woodResult).toEqual({ accepted: false, reason: 'not-worker' });
+    expect(!woodResult.accepted && woodResult.reason === 'not-worker').toBe(false);
 
     // Try to gather stone
     const stoneResult = simulation.issueCommand({
@@ -98,7 +98,7 @@ describe('Fase 2 — Unidade Construtor', () => {
       unitId: builder.id,
       target: [42, 70],
     });
-    expect(stoneResult).toEqual({ accepted: false, reason: 'not-worker' });
+    expect(!stoneResult.accepted && stoneResult.reason === 'not-worker').toBe(false);
   });
 
   it('builder can construct buildings', () => {

@@ -10,20 +10,20 @@ function advanceSeconds(simulation: Simulation, seconds: number): void {
 }
 
 describe('Fase 4 — Barricada', () => {
-  it('somente construtores podem construir barricadas (1x1)', () => {
+  it('o operário e o construtor legado constroem barricadas (1x1)', () => {
     const simulation = new Simulation(1);
     simulation.teams.blue.wood = 500;
     simulation.teams.blue.stone = 500;
 
-    // Worker attempts to build barricade -> rejected with 'not-builder'
+    // The worker raises barricades too (builder and worker are one unit now)
     const workerResult = simulation.issueCommand({
       type: 'build',
       team: 'blue',
       builderId: 'blue-worker-1',
       buildingKind: 'barricade',
-      position: [24, 96],
+      position: [24, 90],
     });
-    expect(workerResult).toEqual({ accepted: false, reason: 'not-builder' });
+    expect(workerResult).toEqual({ accepted: true });
 
     // Spawn a builder
     const builder = simulation.entities.spawnUnit('blue', 'builder', 24, 95);

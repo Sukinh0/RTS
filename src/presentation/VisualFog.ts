@@ -67,6 +67,8 @@ export class VisualFog {
   private footprintRevision = -1;
   /** Bumps whenever a cell goes from unknown to seen (or the memory is wiped): the only moment the fog mask changes. */
   unknownRevision = 0;
+  /** Bumps whenever any cell changes state (unknown / explored / visible) or the memory is wiped: the fog mask repaints only then. */
+  stateRevision = 0;
   private readonly visible: Uint8Array;
   private positions: ReadonlyMap<string, VisualPoint> = new Map();
   // Numeric vision signature, compared in place: no per-frame string building.
@@ -96,6 +98,7 @@ export class VisualFog {
     this.lastEntities = null;
     this.footprintRevision = -1;
     this.unknownRevision += 1;
+    this.stateRevision += 1;
   }
 
   update(positions: ReadonlyMap<string, VisualPoint>, force = false): boolean {
@@ -152,6 +155,7 @@ export class VisualFog {
         const next = this.visible[index] ? 2 : this.states[index] ? 1 : 0;
         if (this.states[index] !== next) {
           if (this.states[index] === 0) this.unknownRevision += 1;
+          this.stateRevision += 1;
           this.states[index] = next;
           changed = true;
         }
@@ -161,6 +165,9 @@ export class VisualFog {
           this.terrain[index] = terrain;
           this.dirtyTerrain.push([x, y]);
         }
+        // Only live cells refresh the building memory: explored cells keep the last building seen,
+        // so nothing raised, hurt or destroyed out of sight shows up until the cell is in view again.
+        if (next !== 2) continue;
         const building = buildingsByCell.get(index);
         if (building) this.buildings.set(index, this.snapshotBuilding(building));
         else this.buildings.delete(index);
@@ -187,6 +194,7 @@ export class VisualFog {
         if (this.states[index] !== 0) continue;
         this.states[index] = 1;
         this.unknownRevision += 1;
+        this.stateRevision += 1;
         this.terrain[index] = this.map.terrainAtIndex(index);
         this.dirtyTerrain.push([index % this.map.width, Math.floor(index / this.map.width)]);
         changed = true;
@@ -232,10 +240,15 @@ export class VisualFog {
     return (['unknown', 'explored', 'visible'] as const)[this.states[this.index(x, y)]];
   }
 
-  /** A cell without fog: anything in it is shown live, even outside current vision radii. */
+  /** A cell that is no longer unknown: its terrain and remembered buildings are drawn. */
   isRevealed(x: number, y: number): boolean {
     const state = this.stateAt(x, y);
     return state !== null && state !== 'unknown';
+  }
+
+  /** A cell in current vision: only here are enemy troops and live building state shown. */
+  isLive(x: number, y: number): boolean {
+    return this.stateAt(x, y) === 'visible';
   }
 
   cellAt(x: number, y: number): VisualCell | null {
@@ -254,6 +267,25 @@ export class VisualFog {
     return [...unique.values()].map((building) => ({ ...building }));
   }
 
+  /**
+   * Buildings remembered on explored ground that are not in live sight: drawn from the last snapshot,
+   * so what changed since (damage, work, destruction) stays hidden until the cell is in view again.
+   */
+  ghostBuildings(): BuildingEntity[] {
+    if (this.revealAll) return [];
+    const live = new Set(this.visibleEntities().map((entity) => entity.id));
+    const ghosts: BuildingEntity[] = [];
+    const seen = new Set<string>();
+    for (const memory of this.buildings.values()) {
+      if (live.has(memory.id) || seen.has(memory.id) || memory.team === this.team) continue;
+      seen.add(memory.id);
+      ghosts.push({
+        ...memory, category: 'building', underConstruction: false, buildProgressTicks: 0, buildTotalTicks: 0, rallyPoint: null,
+      });
+    }
+    return ghosts;
+  }
+
   visibleEntities(): GameEntity[] {
     // Memoized per frame: update() invalidates it, and a changed roster does too.
     const all = this.entities.all();
@@ -266,7 +298,7 @@ export class VisualFog {
     if (this.revealAll || entity.team === this.team) return true;
     if (entity.category === 'unit') {
       const position = this.position(entity);
-      if (!this.isRevealed(Math.round(position.x), Math.round(position.y))) return false;
+      if (!this.isLive(Math.round(position.x), Math.round(position.y))) return false;
       if (entity.hidden) return this.enemyWithin(position, entity.team, RACE_CONFIG.units.ambusher.revealDistance);
       if (entity.inCover && !this.enemyWithin(position, entity.team, FOREST_COVER.revealDistance)) return false;
       if (entity.kind === 'scout') {
@@ -277,7 +309,7 @@ export class VisualFog {
     }
     for (let y = entity.y; y < entity.y + entity.height; y += 1) {
       for (let x = entity.x; x < entity.x + entity.width; x += 1) {
-        if (this.isRevealed(x, y)) return true;
+        if (this.isLive(x, y)) return true;
       }
     }
     return false;

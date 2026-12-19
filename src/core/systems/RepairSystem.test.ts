@@ -9,7 +9,7 @@ function advanceSeconds(simulation: Simulation, seconds: number): void {
 }
 
 describe('Fase 5 — Reparos', () => {
-  it('apenas construtores reparam; operários são rejeitados', () => {
+  it('operários e o construtor legado reparam', () => {
     const simulation = new Simulation(1);
     simulation.teams.blue.wood = 500;
     simulation.teams.blue.stone = 500;
@@ -17,16 +17,16 @@ describe('Fase 5 — Reparos', () => {
     const base = simulation.entities.get('blue-base') as BuildingEntity;
     base.hp = 100; // max is 150
 
-    // Worker attempts repair -> 'not-builder'
+    // Worker repairs too
     const workerRes = simulation.issueCommand({
       type: 'repair',
       team: 'blue',
       builderId: 'blue-worker-1',
       buildingId: base.id,
     });
-    expect(workerRes).toEqual({ accepted: false, reason: 'not-builder' });
+    expect(workerRes).toEqual({ accepted: true });
 
-    // Builder attempts repair -> accepted
+    // Legacy builder attempts repair -> accepted
     const builder = simulation.entities.spawnUnit('blue', 'builder', 20, 99);
     const builderRes = simulation.issueCommand({
       type: 'repair',
@@ -249,8 +249,7 @@ describe('Fase 5 — Reparos', () => {
     // Give red resources and a builder near red base (170, 100)
     simulation.teams.red.wood = 200;
     simulation.teams.red.stone = 200;
-    const redBuilder = simulation.entities.spawnUnit('red', 'builder', 170, 99);
-
+    // The worker repairs now: no separate builder is needed
     // Damage red base: 150 -> 80
     const redBase = simulation.entities.get('red-base') as BuildingEntity;
     redBase.hp = 80;
@@ -260,9 +259,10 @@ describe('Fase 5 — Reparos', () => {
 
     // AI should have issued repair on red base
     expect(redAI.currentIntent).toBe('Repair');
-    const task = simulation.construction.taskFor(redBuilder.id);
-    expect(task).not.toBeNull();
-    expect(task?.buildingId).toBe(redBase.id);
+    const repairer = simulation.entities.all().find((e) => e.category === 'unit' && e.team === 'red'
+      && simulation.construction.taskFor(e.id) !== null);
+    expect(repairer?.kind).toBe('worker');
+    expect(simulation.construction.taskFor(repairer!.id)?.buildingId).toBe(redBase.id);
 
     // Advance until fully repaired
     advanceSeconds(simulation, 16);
@@ -328,11 +328,11 @@ describe('Fase 5 — Reparos', () => {
     expect(barracks.hp).toBe(barracks.maxHp);
   });
 
-  it('operário retoma casa e quartel, mas não torre', () => {
+  it('operário retoma casa, quartel e torre', () => {
     const simulation = new Simulation(1);
     const tower = simulation.entities.createBuilding('blue', 'tower', 24, 95, true);
     expect(simulation.issueCommand({ type: 'repair', team: 'blue', builderId: 'blue-worker-1', buildingId: tower.id }))
-      .toEqual({ accepted: false, reason: 'not-builder' });
+      .toEqual({ accepted: true });
     const house = simulation.entities.createBuilding('blue', 'house', 24, 105, true);
     expect(simulation.issueCommand({ type: 'repair', team: 'blue', builderId: 'blue-worker-1', buildingId: house.id }))
       .toEqual({ accepted: true });

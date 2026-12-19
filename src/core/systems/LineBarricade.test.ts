@@ -28,6 +28,16 @@ function createTestSim(): { sim: Simulation; builder: UnitEntity } {
 }
 
 describe('V1.1.2 — Validação Atômica de Linha de Barricadas', () => {
+  it('o operário também ergue uma linha de barricadas', () => {
+    const { sim } = createTestSim();
+    const worker = sim.entities.spawnUnit('blue', 'worker', 45, 97);
+    const res = sim.issueCommand({
+      type: 'build-line', team: 'blue', builderId: worker.id, buildingKind: 'barricade',
+      cells: [[46, 97], [47, 97]],
+    });
+    expect(res.accepted).toBe(true);
+  });
+
   it('linha completamente válida é aceita e reserva recursos', () => {
     const { sim, builder } = createTestSim();
     const cells: Point[] = [[46, 95], [47, 95], [48, 95]]; // 3 barricades

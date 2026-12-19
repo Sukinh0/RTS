@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { BuildingEntity } from '../entities/EntityStore';
 import { Simulation } from '../game/Simulation';
+import { BALANCE } from '../../config/balance';
 import { PLATOON, canJoinPlatoon } from './PlatoonSystem';
 
 function game(enabled = true) {
@@ -118,54 +119,65 @@ describe('commanders', () => {
   });
 });
 
-describe('the lock on leaving the base', () => {
+describe('leaving the base needs no minimum', () => {
   const tooSmall = { accepted: false, reason: 'platoon-too-small' };
 
   function outside(base: { x: number; y: number }): [number, number] {
     return [base.x + 60, base.y];
   }
 
-  it('turns back a platoon of fewer than six that tries to leave the base', () => {
+  it.each([1, 2, 3, PLATOON.max])('lets a platoon of %i leave the base freely', (count) => {
     const { simulation, base, make } = game();
-    const units = Array.from({ length: PLATOON.minToLeave - 1 }, () => make());
-    expect(simulation.issueCommand({ type: 'move', team: 'blue', unitId: units[0].id, destination: outside(base) })).toEqual(tooSmall);
-    expect(simulation.issueCommand({ type: 'attack-move', team: 'blue', unitId: units[1].id, destination: outside(base) })).toEqual(tooSmall);
-  });
-
-  it('lets it move freely inside the base area', () => {
-    const { simulation, base, make } = game();
-    const unit = make();
-    const inside: [number, number] = [base.x + 3, base.y + base.height + 4];
-    simulation.map.setTerrain(inside[0], inside[1], 'plain');
-    expect(simulation.issueCommand({ type: 'move', team: 'blue', unitId: unit.id, destination: inside })).not.toEqual(tooSmall);
-  });
-
-  it('lets a platoon of six or more leave', () => {
-    const { simulation, base, make } = game();
-    const units = Array.from({ length: PLATOON.minToLeave }, () => make());
+    const units = Array.from({ length: count }, () => make());
     expect(simulation.issueCommand({ type: 'move', team: 'blue', unitId: units[0].id, destination: outside(base) })).not.toEqual(tooSmall);
+    expect(simulation.issueCommand({ type: 'attack-move', team: 'blue', unitId: units[count - 1].id, destination: outside(base) }).accepted).toBe(true);
   });
 
-  it('blocks an attack on a target outside the base too', () => {
+  it('lets even a lone unit attack a target outside the base', () => {
     const { simulation, base, make } = game();
     const unit = make();
     const [x, y] = outside(base);
     const enemy = simulation.entities.spawnUnit('red', 'soldier', x, y);
-    expect(simulation.issueCommand({ type: 'attack', team: 'blue', unitId: unit.id, targetId: enemy.id })).toEqual(tooSmall);
+    simulation.fog.update();
+    expect(simulation.issueCommand({ type: 'attack', team: 'blue', unitId: unit.id, targetId: enemy.id })).not.toEqual(tooSmall);
+  });
+});
+
+describe('the cohesive march of a complete platoon', () => {
+  const min = BALANCE.platoons.cohesionMinUnits;
+
+  it('gives no bonus below the minimum and the configured one at or above it', () => {
+    const { platoons, make } = game();
+    const units = Array.from({ length: min - 1 }, () => make());
+    expect(units.every((unit) => platoons.marchMultiplier(unit) === 1)).toBe(true);
+    const sixth = make();
+    expect(platoons.isComplete(platoons.platoonOf(sixth.id)!)).toBe(true);
+    expect(units.every((unit) => platoons.marchMultiplier(unit) === BALANCE.platoons.marchSpeedMultiplier)).toBe(true);
   });
 
-  it('does not block a unit that is already outside, the scout, or a game with platoons off', () => {
-    const { simulation, platoons, base, make } = game();
-    const unit = make();
-    const scout = make('scout');
-    expect(simulation.issueCommand({ type: 'move', team: 'blue', unitId: scout.id, destination: outside(base) })).not.toEqual(tooSmall);
-    unit.x = base.x + 40;
-    unit.y = base.y;
-    expect(platoons.blocksLeaving('blue', unit.id, [base.x + 80, base.y])).toBe(false);
-    unit.x = base.x + 2;
-    unit.y = base.y + base.height + 2;
-    platoons.enabled = false;
-    expect(platoons.blocksLeaving('blue', unit.id, outside(base))).toBe(false);
+  it('is lost far from the commander and in immediate contact with the enemy', () => {
+    const { simulation, platoons, make } = game();
+    const units = Array.from({ length: min }, () => make());
+    const straggler = units[min - 1];
+    straggler.x += BALANCE.platoons.cohesionRadius + 4;
+    expect(platoons.marchMultiplier(straggler)).toBe(1);
+    expect(platoons.marchMultiplier(units[1])).toBe(BALANCE.platoons.marchSpeedMultiplier);
+    simulation.entities.spawnUnit('red', 'soldier', units[1].x, units[1].y + 2);
+    expect(platoons.marchMultiplier(units[1])).toBe(1);
+  });
+
+  it('shortens the step of a complete platoon, and only theirs', () => {
+    const firstStep = (count: number) => {
+      const { simulation, base, make } = game();
+      const units = Array.from({ length: count }, () => make());
+      const walker = units[1];
+      for (let x = walker.x - 2; x <= walker.x + 12; x += 1) simulation.map.setTerrain(x, walker.y, 'plain');
+      expect(simulation.issueCommand({ type: 'move', team: 'blue', unitId: walker.id, destination: [walker.x + 10, walker.y] }).accepted).toBe(true);
+      simulation.advance(100);
+      void base;
+      return walker.moveReadyTick - simulation.clock.ticks;
+    };
+    expect(firstStep(min)).toBeLessThan(firstStep(min - 1));
   });
 });
 
@@ -307,7 +319,7 @@ describe('merging small platoons for the computer', () => {
     const all = platoons.all('blue');
     expect(all).toHaveLength(1);
     expect(all[0].memberIds.length).toBe(a.length + 1 + c.length);
-    expect(all[0].memberIds.length).toBeGreaterThanOrEqual(PLATOON.minToLeave);
+    expect(all[0].memberIds.length).toBeGreaterThanOrEqual(BALANCE.platoons.cohesionMinUnits);
     expect(platoons.platoonOf(b.id)).toBe(all[0]);
   });
 

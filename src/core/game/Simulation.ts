@@ -203,6 +203,7 @@ export class Simulation extends SeededMatch {
     this.rng = new SeededRng(seed);
     this.formations = new FormationController(this);
     this.movement.setSpeedLimitProvider((unit) => this.formations.getEffectiveSpeed(unit));
+    this.movement.setMarchBonusProvider((unit) => this.platoons.marchMultiplier(unit));
     this.combat = new CombatSystem(this.entities, this.fog, (entity) => {
       if (entity.category === 'unit') {
         for (const ai of this.aiControllers.values()) {
@@ -241,6 +242,8 @@ export class Simulation extends SeededMatch {
       this.handOverBuildings(village, team);
     });
     this.production.setIdleBuildings((building) => this.upgrades.isIdle(building));
+    this.production.setColonizedVillages((team) => this.entities.all().filter((e) => e.category === 'building'
+      && e.kind === 'village' && e.team === team && this.villages.stateOf(e.id)?.choice === 'colonize').length);
     this.upgrades.setOnBuilt(() => this.fog.update());
     this.villages.create(this.map.definition);
     this.production.setOnUnitSpawned((unit, _building, rally) => {
@@ -404,16 +407,6 @@ export class Simulation extends SeededMatch {
       const target = this.entities.get(command.targetId);
       if (target && this.platoons.defenseBlocks(command.unitId, target.x, target.y)) {
         return { accepted: false, reason: 'platoon-defending' };
-      }
-    }
-    if ((command.type === 'move' || command.type === 'attack-move')
-      && this.platoons.blocksLeaving(command.team, command.unitId, command.destination)) {
-      return { accepted: false, reason: 'platoon-too-small' };
-    }
-    if (command.type === 'attack') {
-      const target = this.entities.get(command.targetId);
-      if (target && this.platoons.blocksLeaving(command.team, command.unitId, [target.x, target.y])) {
-        return { accepted: false, reason: 'platoon-too-small' };
       }
     }
     if (command.type === 'retreat-platoon') {

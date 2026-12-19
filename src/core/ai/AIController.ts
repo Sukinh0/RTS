@@ -61,7 +61,7 @@ function seededChoice(seed: number, team: Team, salt: number, options: number): 
 /** Enemy fighters this close to the base cancel any saving. */
 const THREAT_RADIUS = 30;
 
-interface DefensePlan { goal: 'house' | 'builder' | 'tower'; coins: number; wood: number; stone: number }
+interface DefensePlan { goal: 'house' | 'tower'; coins: number; wood: number; stone: number }
 
 export class AIController implements TeamController {
   readonly memory: AIMemory;
@@ -186,7 +186,8 @@ export class AIController implements TeamController {
     if (!ownBase || ownBase.hp <= 0) return;
 
     const ownWorkers = ownEntities.filter((e): e is UnitEntity => e.category === 'unit' && e.kind === 'worker');
-    const ownBuilders = ownEntities.filter((e): e is UnitEntity => e.category === 'unit' && e.kind === 'builder');
+    // The worker raises and repairs everything now; the legacy builder, if one exists, helps too.
+    const ownBuilders = ownEntities.filter((e): e is UnitEntity => e.category === 'unit' && (e.kind === 'builder' || e.kind === 'worker'));
     const ownHouses = ownEntities.filter((e): e is BuildingEntity => e.category === 'building' && e.kind === 'house');
     const ownBarracks = ownEntities.filter((e): e is BuildingEntity => e.category === 'building' && isTrainingKind(e.kind));
     const ownBarricades = ownEntities.filter((e): e is BuildingEntity => e.category === 'building' && e.kind === 'barricade');
@@ -223,7 +224,9 @@ export class AIController implements TeamController {
     // A slightly stronger economy gives the AI enough workers to replace
     // losses while still building its army instead of choosing one or the other.
     const { workersEarly, workersMid, workersLate } = this.strategy;
-    const workerTarget = ownAttackers.length >= 6 ? workersLate : ownAttackers.length >= 3 ? workersMid : workersEarly;
+    // One extra worker stands in for the retired builder: the hands that raise and repair.
+    const builderHands = ownAttackers.length >= 2 ? 1 : 0;
+    const workerTarget = (ownAttackers.length >= 6 ? workersLate : ownAttackers.length >= 3 ? workersMid : workersEarly) + builderHands;
     const queuedWorkers = ownHouses.reduce((total, house) => total
       + this.simulation.production.queueFor(house.id).filter((item) => item.unitKind === 'worker').length, 0);
     const needsWorkers = ownWorkers.length + queuedWorkers < workerTarget;
@@ -237,7 +240,7 @@ export class AIController implements TeamController {
     // economy: a two-worker economy must still be able to grow.
     const buildingOpeningArmy = ownBarracks.length > 0
       && ownMilitary.length + capacity.militaryQueued < this.openingArmy
-      && (troopsOrdered < this.openingArmy || ownWorkers.length >= 3);
+      && (troopsOrdered < this.openingArmy || ownWorkers.length >= 5);
     const holdOpeningHouse = ownHouses.length === 0 && ownBarracks.length > 0 && troopsOrdered < 2
       && stock.coins < houseConfig.coins + BALANCE.units.soldier.coins;
     const wantsHouse = plan ? plan.goal === 'house'
@@ -250,7 +253,7 @@ export class AIController implements TeamController {
     };
 
     // 1. Worker Economy Assignment across Gold, Wood, and Stone
-    this.assignIdleWorkers(ownWorkers, stock.wood, stock.stone, plan !== null);
+    this.assignIdleWorkers(ownWorkers, stock.wood, stock.stone, plan !== null, ownAttackers.length >= 2 && ownWorkers.length >= 5);
     if (plan) this.gatherForPlan(ownWorkers, plan);
 
     // 2. Exploration / Scouting
@@ -426,8 +429,7 @@ export class AIController implements TeamController {
     // exist. Otherwise workerTarget fills the first house and the AI cannot
     // produce anyone capable of repairing / constructing fortifications.
     const scoutingPost = this.wantsForwardPost(ownBase, ownTowers, ownAttackers.length);
-    const builderNeedsSlot = ownBuilders.length === 0 && (ownAttackers.length >= 2 || scoutingPost)
-      && capacity.civilianCapacity - (capacity.civilianUnits + capacity.civilianQueued) <= 1;
+    const builderNeedsSlot = false; // workers build and repair: no slot is held back for a separate builder
     const holdExtraWorkers = (buildingOpeningArmy || plan !== null) && ownWorkers.length >= 3;
     if (needsWorkers && !builderNeedsSlot && !holdExtraWorkers && stock.coins >= BALANCE.units.worker.coins
       && capacity.civilianUnits + capacity.civilianQueued < capacity.civilianCapacity) {
@@ -452,32 +454,9 @@ export class AIController implements TeamController {
           }
         }
       }
-    } else if (ownBuilders.length === 0 && (ownAttackers.length >= 2 || scoutingPost || plan?.goal === 'builder') && stock.coins >= BALANCE.units.builder.coins
-      && capacity.civilianUnits + capacity.civilianQueued < capacity.civilianCapacity) {
-      const readyHouses = ownHouses.filter((h) => !h.underConstruction);
-      for (const building of readyHouses) {
-        const queue = this.simulation.production.queueFor(building.id);
-        if (queue.length === 0) {
-          const res = this.simulation.issueCommand({
-            type: 'produce',
-            team: this.team,
-            buildingId: building.id,
-            unitKind: 'builder',
-          });
-          if (res.accepted) {
-            this.setDecision(
-              militaryIntent ?? 'ProduceWorker',
-              60,
-              'Produce Builder for Fortifications & Repairs',
-              `Produce builder at house ${building.id}`,
-            );
-            return;
-          }
-        }
-      }
     }
 
-    const wantsBuilder = ownBuilders.length === 0 && ownAttackers.length >= 2;
+    const wantsBuilder = false;
     const stats = this.simulation.stats.snapshot()[this.team];
     const wantsTower = (stats.troopsProduced >= 3 && ownTowers.length === 0
       && stock.stone >= 50 && stock.wood >= 100)
@@ -536,14 +515,8 @@ export class AIController implements TeamController {
       { goal, coins: price.coins, wood: price.wood, stone: price.stone ?? 0 });
     if (houses.length === 0) return cost('house', BALANCE.buildings.house);
     if (builders.length > 0) return cost('tower', BALANCE.buildings.tower);
-    const queued = houses.some((house) => this.simulation.production.queueFor(house.id)
-      .some((item) => item.unitKind === 'builder'));
-    if (queued) return cost('tower', BALANCE.buildings.tower);
-    const capacity = this.simulation.production.getCapacity(this.team);
-    if (capacity.civilianUnits + capacity.civilianQueued >= capacity.civilianCapacity) {
-      return cost('house', BALANCE.buildings.house);
-    }
-    return cost('builder', { coins: BALANCE.units.builder.coins, wood: 0 });
+    // No worker alive to raise it: the economy rebuilds one before any defence plan.
+    return null;
   }
 
   /**
@@ -781,7 +754,8 @@ export class AIController implements TeamController {
       return threat ? 'Defend' : 'AttackArmy';
     }
 
-    const defaultMarch: Point = this.memory.enemyBaseLocation ?? nextEnemySearch(this.simulation, this.team, [base.x, base.y]);
+    const defaultMarch: Point = this.memory.enemyBaseLocation ?? this.nearestKnownEnemyBuilding(base)
+      ?? nextEnemySearch(this.simulation, this.team, [base.x, base.y]);
     this.marchRaid(raidIds, defaultMarch);
     this.setDecision(
       threat ? 'Defend' : 'AttackBase',
@@ -918,18 +892,20 @@ export class AIController implements TeamController {
   }
 
   private findFreeBuilder(builders: UnitEntity[], currentTick: number): UnitEntity | null {
-    for (const builder of builders) {
-      const hasBuildTask = this.simulation.construction.taskFor(builder.id) !== null;
-      const isMoving = builder.moveTarget !== null;
-      const isReady = currentTick >= builder.cooldownUntilTick;
-      if (!hasBuildTask && !isMoving && isReady) {
-        return builder;
-      }
-    }
+    // Workers do the building: take one with no job first, then a wood or stone gatherer; never a gold miner.
+    // A gatherer on its way to wood or stone has a move target but is still free to be pulled; an idle one must not be walking.
+    const ready = (builder: UnitEntity) => this.simulation.construction.taskFor(builder.id) === null
+      && currentTick >= builder.cooldownUntilTick;
+    const idle = builders.find((builder) => ready(builder) && builder.moveTarget === null
+      && this.simulation.economy.taskFor(builder.id) === null);
+    if (idle) return idle;
     return null;
   }
 
-  private assignIdleWorkers(workers: UnitEntity[], currentWood: number, currentStone: number, saving: boolean): void {
+  private assignIdleWorkers(workers: UnitEntity[], currentWood: number, currentStone: number, saving: boolean, keepHand = false): void {
+    // One idle worker stays at the base as the pair of hands for repairs and fortifications (the retired builder's job).
+    const hand = keepHand ? [...workers].reverse().find((w) => this.simulation.economy.taskFor(w.id) === null
+      && this.simulation.construction.taskFor(w.id) === null) ?? null : null;
     const hasIncomeWorker = workers.some((worker) =>
       this.simulation.economy.taskFor(worker.id)?.kind === 'mine');
     let stoneAssigned = workers.some((worker) => {
@@ -941,7 +917,7 @@ export class AIController implements TeamController {
       const hasEconomyTask = this.simulation.economy.taskFor(worker.id) !== null;
       const hasBuildTask = this.simulation.construction.taskFor(worker.id) !== null;
       const isMoving = worker.moveTarget !== null;
-      if (hasEconomyTask || hasBuildTask || isMoving) continue;
+      if (hasEconomyTask || hasBuildTask || isMoving || worker === hand) continue;
 
       // Prioritize wood if wood is low, else mine
       if (currentWood < 150 && this.memory.discoveredForests.length > 0
@@ -1234,6 +1210,18 @@ export class AIController implements TeamController {
   }
 
   /** Point at the configured distance from the base, on the line towards the enemy. */
+  /** Where the closest enemy building seen earlier stood: a better march than a blind search while the base is unknown. */
+  private nearestKnownEnemyBuilding(from: { x: number; y: number }): Point | null {
+    let best: Point | null = null;
+    let bestDistance = Infinity;
+    for (const building of this.memory.knownEnemyBuildings.values()) {
+      if (building.kind === 'village') continue;
+      const distance = euclid(building.x - from.x, building.y - from.y);
+      if (distance < bestDistance) { bestDistance = distance; best = [building.x, building.y]; }
+    }
+    return best;
+  }
+
   private forwardPoint(base: BuildingEntity, distance: number): Point {
     const enemy = this.memory.enemyBaseLocation ?? nextEnemySearch(this.simulation, this.team, [base.x, base.y]);
     const length = euclid(enemy[0] - base.x, enemy[1] - base.y) || 1;

@@ -14,12 +14,17 @@ function match(overrides: Partial<AIStrategy>): Simulation {
 }
 
 /** Reveals a patch of plain ground to red, as an earlier scouting trip would. */
-function reveal(simulation: Simulation, x: number, y: number): void {
+/** Opens the fog around a point; with `keepLookout` a tower stays there, so the area is live and not just explored. */
+function reveal(simulation: Simulation, x: number, y: number, keepLookout = false): void {
   for (let dy = -8; dy <= 8; dy += 1) {
     for (let dx = -8; dx <= 8; dx += 1) simulation.map.setTerrain(x + dx, y + dy, 'plain');
   }
-  const lookout = simulation.entities.spawnUnit('red', 'scout', x, y);
+  // A tower keeps the area live without an AI-driven unit wandering off.
+  const lookout = keepLookout
+    ? simulation.entities.createBuilding('red', 'tower', x, y - 6)
+    : simulation.entities.spawnUnit('red', 'scout', x, y);
   simulation.fog.update();
+  if (keepLookout) return;
   simulation.entities.remove(lookout.id);
   simulation.fog.update();
 }
@@ -73,7 +78,7 @@ describe('AI strategy capabilities', () => {
   it('holds a new wave while revealed enemy fighters approach', () => {
     for (const earlyWarningDistance of [0, 60]) {
       const simulation = match({ earlyWarningDistance });
-      reveal(simulation, 128, 101);
+      reveal(simulation, 128, 101, true);
       for (const y of [96, 98, 100]) simulation.entities.spawnUnit('red', 'soldier', 172, y);
       for (const y of [100, 102]) simulation.entities.spawnUnit('blue', 'soldier', 128, y);
       simulation.fog.update();

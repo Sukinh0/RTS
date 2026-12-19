@@ -1,11 +1,11 @@
 import { euclid } from '../../map/euclid';
+import { BALANCE } from '../../config/balance';
 import type { Team } from '../../map/MapGrid';
 import type { EntityStore, UnitEntity, UnitKind } from '../entities/EntityStore';
 import type { CommandResult, FormPlatoonCommand, RetreatPlatoonCommand, SetCommanderCommand, SetPlatoonModeCommand } from '../commands/MoveCommand';
 
-/** Platoon size rules: a platoon is 6 to 12 units. */
+/** Platoon size rules: a platoon is up to 12 units; any size may leave the base. */
 export const PLATOON = {
-  minToLeave: 6,
   max: 12,
   /**
    * The ground around the base that is free to move on in any number. Not the building radius
@@ -146,13 +146,13 @@ export class PlatoonSystem {
   }
 
   /**
-   * Platoons below six that are all inside the base area fold into the biggest of them, up to twelve.
-   * Without this, units made while another platoon was out or retreating end up in groups of one to
-   * four that the lock never lets out: the army grows and never leaves.
+   * Platoons below the cohesion size that are all inside the base area fold into the biggest of them, up to twelve.
+   * Nothing stops a small group from leaving, but a bigger one marches faster: this keeps units made
+   * while another platoon was out or retreating from ending up in groups of one to four.
    */
   private mergeSmall(team: Team): void {
     const small = this.all(team)
-      .filter((p) => p.memberIds.length < PLATOON.minToLeave && !this.retreating.has(p.id) && this.isAtBase(p))
+      .filter((p) => p.memberIds.length < BALANCE.platoons.cohesionMinUnits && !this.retreating.has(p.id) && this.isAtBase(p))
       .sort((a, b) => b.memberIds.length - a.memberIds.length);
     if (small.length < 2) return;
     const target = small[0];
@@ -214,16 +214,25 @@ export class PlatoonSystem {
     return !!commander && this.inBaseArea(platoon.team, commander.x, commander.y);
   }
 
+  /** Whether the platoon is big enough for the cohesive march. */
+  isComplete(platoon: Platoon): boolean {
+    return platoon.memberIds.length >= BALANCE.platoons.cohesionMinUnits;
+  }
+
   /**
-   * The lock: a unit inside the base cannot be sent out of it by a platoon with fewer than six.
-   * Once outside, or for a unit with no platoon, nothing is blocked.
+   * The positive incentive: a unit of a complete platoon (6+ alive), out of immediate contact with
+   * enemies and within a few cells of its living commander, marches faster. 1 means no bonus.
    */
-  blocksLeaving(team: Team, unitId: string, to: readonly [number, number]): boolean {
-    if (!this.on(team)) return false;
-    const platoon = this.platoonOf(unitId);
-    const unit = this.entities.get(unitId);
-    if (!platoon || !unit || platoon.memberIds.length >= PLATOON.minToLeave) return false;
-    return this.inBaseArea(team, unit.x, unit.y) && !this.inBaseArea(team, to[0], to[1]);
+  marchMultiplier(unit: UnitEntity): number {
+    const platoon = this.platoonOf(unit.id);
+    if (!platoon || !this.on(platoon.team) || !this.isComplete(platoon)) return 1;
+    const commander = this.entities.get(platoon.commanderId);
+    if (!commander || commander.category !== 'unit' || commander.hp <= 0) return 1;
+    if (euclid(unit.x - commander.x, unit.y - commander.y) > BALANCE.platoons.cohesionRadius) return 1;
+    // Immediate contact: any opposing unit or building within a few cells.
+    const inContact = this.entities.nearby(unit.x, unit.y, 3)
+      .some((other) => other.team !== unit.team && other.hp > 0);
+    return inContact ? 1 : BALANCE.platoons.marchSpeedMultiplier;
   }
 
   private receivingPlatoon(team: Team): Platoon | null {

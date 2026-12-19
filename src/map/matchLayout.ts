@@ -62,6 +62,13 @@ export const MINE_RULES = {
   spacing: 25,
   /** Only so that a mine and its workers do not sit on top of a village. */
   villageGap: 2,
+  /**
+   * The first mine of each side's spawn band is its native mine: not too close to the base nor too
+   * far, and a short walk from the first worker, so bad luck never costs a player the opening.
+   */
+  nativeGapMin: 14,
+  nativeGapMax: 28,
+  nativeWalk: 36,
 } as const;
 
 export const POOL_SIZE = 50;
@@ -285,9 +292,34 @@ function placeMines(definition: MapDefinition, seed: number): MapDefinition {
         { x: v.x, y: v.y, width: VILLAGE.width, height: VILLAGE.height }) >= MINE_RULES.villageGap)
       && mines.every((other) => rectGap(mine, other) >= MINE_RULES.spacing);
   };
-  for (const band of mineBands(definition.width)) {
+  const bands = mineBands(definition.width);
+  // Walking distance from each side's first worker, only as far as the native mine can be.
+  const nativeWalk = (['blue', 'red'] as const).map((team) =>
+    walkDistances(grid, definition.teamStarts[team].workers[0], MINE_RULES.nativeWalk));
+  const isNative = (mine: Patch, team: Team) => {
+    const gap = rectGap(mine, baseRect(definition.teamStarts[team].base));
+    return gap >= MINE_RULES.nativeGapMin && gap <= MINE_RULES.nativeGapMax
+      && nativeWalk[team === 'blue' ? 0 : 1][mine.y * grid.width + mine.x] >= 0;
+  };
+  bands.forEach((band, bandIndex) => {
+    // The first band belongs to blue, the last to red; its first mine is that side's native mine.
+    const team: Team | null = bandIndex === 0 ? 'blue' : bandIndex === bands.length - 1 ? 'red' : null;
     for (let n = 0; n < band.count; n += 1) {
       let placed = false;
+      if (team && n === 0) {
+        // Every cell that fits, drawn from by the seed: it never fails while any place exists.
+        const candidates: Patch[] = [];
+        for (let y = MINE_RULES.edgeMargin; y <= definition.height - MINE_RULES.edgeMargin - 1; y += 1) {
+          for (let x = band.from; x <= band.to; x += 1) {
+            const mine: Patch = { terrain: 'mine', x, y, width: 1, height: 1, mirrorX: false };
+            if (fits(mine) && isNative(mine, team)) candidates.push(mine);
+          }
+        }
+        if (candidates.length > 0) {
+          mines.push(candidates[between(0, candidates.length - 1)]);
+          placed = true;
+        }
+      }
       for (let attempt = 0; attempt < 3000 && !placed; attempt += 1) {
         const mine: Patch = {
           terrain: 'mine', x: between(band.from, band.to),
@@ -298,7 +330,7 @@ function placeMines(definition: MapDefinition, seed: number): MapDefinition {
       }
       if (!placed) throw new Error(`No room for a mine between columns ${band.from} and ${band.to}`);
     }
-  }
+  });
   return { ...definition, startPatches: mines };
 }
 

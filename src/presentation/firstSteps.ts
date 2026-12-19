@@ -19,7 +19,7 @@ export interface Step {
 export const STEPS: readonly Step[] = [
   { id: 'select', icon: 'blue-worker', glyph: '☝', title: tr('Selecione um operário', 'Select a worker'), hint: tr('Clique nele no mapa.', 'Click it on the map.') },
   { id: 'gather', icon: 'gold', glyph: '✦', title: tr('Colete ouro ou madeira', 'Gather gold or wood'), hint: tr('Botão direito no recurso.', 'Right-click the resource.') },
-  { id: 'build', icon: 'hammer', glyph: '⚒', title: tr('Construa um quartel', 'Build a barracks'), hint: tr('Escolha um construtor e use as ações.', 'Pick a builder and use the actions.') },
+  { id: 'build', icon: 'hammer', glyph: '⚒', title: tr('Construa um quartel', 'Build a barracks'), hint: tr('Escolha um operário e use as ações.', 'Pick a worker and use the actions.') },
   { id: 'train', icon: 'blue-soldier', glyph: '⚔', title: tr('Treine tropas', 'Train troops'), hint: tr('Selecione o quartel e treine.', 'Select the barracks and train.') },
   { id: 'fight', icon: 'shield', glyph: '♜', title: tr('Vença um combate', 'Win a fight'), hint: tr('Mande as tropas contra o inimigo.', 'Send your troops at the enemy.') },
 ];
