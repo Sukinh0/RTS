@@ -167,3 +167,22 @@ Teste curto (4 candidatas, partidas de 900 s): em média por partida 10 soldados
 
 ## Campo de tiro e estábulo
 Cada tropa é treinada no seu prédio. A IA começa só com o quartel e, enquanto não tem o prédio de uma tropa, treina soldado no lugar. Quando o exército enche, ela constrói primeiro o campo de tiro (se tem arqueiros no plano) e o estábulo (cavaleiros ou batedor), e só depois mais quartéis, que continuam limitados por `maxBarracks`. O mesmo vale para a IA antiga (`AIController`), que constrói o campo de tiro como segundo prédio.
+
+
+## IA 0.2 no jogo: dificuldades, raças e novas capacidades
+
+**Dificuldade** (seletor no menu de raça, ou `?dificuldade=facil|normal|implacavel`; `?ia=ia02` abre a Implacável):
+
+- **Tranquila**: a IA de sempre (`AIController`).
+- **Normal**: o Fabio original (`enableFabio`), com raça sorteada pela semente da partida.
+- **Implacável**: a campeã IA 0.2 (`public/ia-02.json`, ou a campeã embutida em `src/core/ai/champion.ts`), com pelotões, piso de tropas, reação a fortificação e raça sorteada.
+
+**Raças** (`raceTactics.ts`): custos pela raça; Raffitz mantém 1–2 emboscadores parados nos flancos; Puggnas, 1 estrategista atrás do exército; Tengui coloniza a primeira vila (Santuário), recua feridos ao Santuário e leva 1 hipnotizador (alvo: cavaleiro, arqueiro, escudeiro, emboscador, soldado). Com exército estável e moedas de sobra ele paga a melhoria de vila.
+
+**Macro**: treina em todos os prédios livres por decisão; operários excedentes procuram uma 2ª mina; paciência limitada a 240 s; fortificação ligada. `useLegacyRules()` volta ao comportamento antigo (usado só em duelos de comparação).
+
+**Harass** (`harass.ts`): 2–3 unidades rápidas caçam operários fora de torres e recuam se superadas.
+
+**Micro de combate** (`combatMicro.ts`): a cada 10 ticks, só em contato: no máximo 3 atacantes corpo a corpo por alvo, foco e recuo curto dos arqueiros, cavaleiros evitam escudeiros, cerco dividido à base.
+
+**Treino mais rápido e sem platô**: o `FogOfWar` guarda em cache a visão das construções (cerca de 25% mais rápido por partida, resultado idêntico). Cada geração testa a média exata, metade de candidatos com 2–4 genes mudados e metade com mutação ampla; só os 30% melhores (mín. 6) jogam as sementes extras. O campo de promoção inclui três estilos fixos (`sparring.ts`: rush, raid e boom) e a nota premia vitória rápida (peso 0,18). O relatório mostra gerações sem promoção, empates e ritmo.

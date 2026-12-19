@@ -3,6 +3,7 @@ import { availableParallelism } from 'node:os';
 import { join, resolve } from 'node:path';
 import { BALANCE } from '../../config/balance';
 import { createPool, save, saveOptional } from '../train';
+import { DEFAULT_CHAMPION_TUNING } from '../../core/ai/champion';
 import { FABIO_ORIGINAL, type CompositionFloors, type FabioTuning } from '../../core/ai/FabioController';
 import type { UnitKind } from '../../core/entities/EntityStore';
 import { createFabioState, runFabioGeneration, type FabioConfig, type FabioState } from './evolution';
@@ -36,6 +37,8 @@ export function parseFloors(text: string | undefined): CompositionFloors {
  * or a `campea.json` (a champion of an earlier training).
  */
 export async function readStart(path: string): Promise<{ tuning: FabioTuning; label: string }> {
+  // `--inicio=embutida`: the champion built into the game, for when no earlier training is on hand.
+  if (path === 'embutida') return { tuning: { ...DEFAULT_CHAMPION_TUNING }, label: 'a campeã embutida no jogo (IA06)' };
   const data = JSON.parse(await readFile(resolve(path), 'utf8')) as {
     leader?: string; profiles?: Record<string, FabioTuning>; tuning?: FabioTuning;
   };
