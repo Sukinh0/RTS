@@ -11,6 +11,10 @@ import { dispatchGroupAttackMove, dispatchGroupMove } from '../commands/dispatch
 import type { BuildingEntity, BuildingKind, GameEntity, UnitEntity, UnitKind } from '../entities/EntityStore';
 import { isTrainingKind, trainingBuildingFor } from '../entities/training';
 import { SeededRng } from '../game/SeededRng';
+import { combatMicro, inContact, MICRO_INTERVAL_TICKS, MICRO_RANGE } from './combatMicro';
+import {
+  harassShouldRetreat, harassTarget, HARASS_AFTER_SECONDS, HARASS_COOLDOWN_SECONDS, HARASS_MAX_SECONDS, pickHarassers,
+} from './harass';
 import { buildingCost, unitCost, uniqueUnitOf, type Race } from '../races/races';
 import type { Simulation } from '../game/Simulation';
 import type { AIDebugState, TeamController } from './AIController';
@@ -56,6 +60,8 @@ export type CompositionFloors = Partial<Record<UnitKind, number>>;
 
 /** The order the floors are filled in: the front line first, then the ranged, then the mobile. */
 /** Coins in the bank that count as piled up, and how many barracks that lets him add past the tuned number. */
+/** Troops ordered in one decision, at most: one for each trainer with room. */
+const MAX_TRAIN_ROUNDS = 6;
 const SURPLUS_COINS = 300;
 /** Coins banked and wood below which the idle hands all go to wood, except one that keeps mining. */
 const WOOD_RUSH_COINS = 400;
@@ -125,6 +131,8 @@ export const MAX_EXTRA_TOWERS = 4;
 /** How much a searching worker is pulled back toward the base (see `resourceSearchPoint`). */
 const SEARCH_BASE_WEIGHT = 1.4;
 const VILLAGE_GUARD_RADIUS = 10;
+/** However patient the genes make him, he goes out after this long: the first village is taken early. */
+export const MAX_PATIENCE_SECONDS = 240;
 export const MIN_ATTACK_GROUP = 5;
 export const MIN_REINFORCEMENT = 5;
 /** An attack worn down below this comes back to regroup. */
@@ -164,6 +172,17 @@ export class FabioController implements TeamController {
   private lastThreatTick = -Infinity;
   private attacksStarted = 0;
   private via: Point | null = null;
+  /** A small fast group that bothers the enemy workers while the main army gathers. */
+  private readonly harassGroup = new Set<string>();
+  private harassCooldownUntil = 0;
+  private harassStartTick = 0;
+  private lastMicroTick = -999;
+  usesMicro = true;
+  usesHarass = true;
+  private maxTrainRounds = MAX_TRAIN_ROUNDS;
+  private patienceCap = MAX_PATIENCE_SECONDS;
+  /** Units that have another job this tick: the combat pass leaves them alone. */
+  private microSkip = new Set<string>();
   private readonly enemyTowers = new EnemyTowers();
   private readonly unseenFire = new UnseenFire();
   /** Off only to compare how much its own archer towers are worth. */
@@ -185,11 +204,22 @@ export class FabioController implements TeamController {
   ) {
     this.memory = new AIMemory(team);
     this.habits = habitsFor(simulation.seed, team);
+    // Walls and towers in sight change how he attacks: on from the start, off only when a test turns it off.
+    this.fortification.enabled = true;
   }
 
   /** The race this side plays; null in the game without races. */
   get race(): Race | null {
     return this.simulation.races[this.team];
+  }
+
+  /** The rules before the combat micro, the harass group, training in every trainer and the patience cap: a yardstick for the duels. */
+  useLegacyRules(): void {
+    this.usesMicro = false;
+    this.usesHarass = false;
+    this.maxTrainRounds = 1;
+    this.patienceCap = Infinity;
+    this.fortification.enabled = false;
   }
 
   getDebugState(): AIDebugState {
@@ -202,6 +232,7 @@ export class FabioController implements TeamController {
   update(currentTick: number): void {
     this.memory.update(this.simulation.fog, this.simulation.entities, this.simulation.map, currentTick);
     if (currentTick < this.startDelayTicks) return;
+    this.microPass(currentTick);
     if (currentTick - this.lastDecisionTick < this.decisionIntervalTicks) return;
     this.lastDecisionTick = currentTick;
     this.decide(currentTick);
@@ -303,6 +334,67 @@ export class FabioController implements TeamController {
     const guards = buildings.filter((b) => b.garrison).length;
     if (this.simulation.production.getCapacity(this.team).militaryCapacity - guards - 1 < MIN_ATTACK_GROUP) return false;
     return !units.some((u) => u.kind === 'archer' && !this.raid.has(u.id)) && this.queued(buildings, 'archer') === 0;
+  }
+
+  // ---- Combat micro and harass ------------------------------------------
+
+  /** Every few ticks, only while his fighters are close to enemies he can see. */
+  private microPass(tick: number): void {
+    if (!this.usesMicro || tick - this.lastMicroTick < MICRO_INTERVAL_TICKS || this.retreating) return;
+    this.lastMicroTick = tick;
+    const mine = this.simulation.entities.all().filter((e): e is UnitEntity => e.category === 'unit' && e.team === this.team && e.hp > 0
+      && e.damage > 0 && e.kind !== 'scout');
+    if (mine.length === 0) return;
+    const visible = this.simulation.fog.visibleEntities(this.team).filter((e) => e.team !== this.team);
+    if (!inContact(mine, visible)) return;
+    const skip = new Set(this.microSkip);
+    for (const id of this.harassGroup) skip.add(id);
+    for (const unit of mine) if (this.simulation.garrisons.isHeadingTo(unit.id)) skip.add(unit.id);
+    combatMicro(this.simulation, this.team, tick, mine, visible, skip);
+  }
+
+  /**
+   * A pair or trio of fast units goes after workers outside tower cover while the main attack still gathers,
+   * and falls back as soon as the defenders around it outnumber it by one. Returns the units it holds.
+   */
+  private runHarass(
+    tick: number, fighters: UnitEntity[], enemies: GameEntity[], enemyFighters: UnitEntity[], home: Point,
+  ): Set<string> {
+    const busy = new Set<string>();
+    if (!this.usesHarass) return busy;
+    const alive = fighters.filter((u) => this.harassGroup.has(u.id));
+    if (this.harassGroup.size > 0 && alive.length !== this.harassGroup.size) {
+      for (const id of [...this.harassGroup]) if (!alive.some((u) => u.id === id)) this.harassGroup.delete(id);
+    }
+    if (this.harassGroup.size > 0) {
+      const lead = alive[0];
+      const near = enemyFighters.filter((e) => distance(e, lead) <= MICRO_RANGE);
+      if (alive.length < 2 || harassShouldRetreat(near.length, alive.length) || tick - this.harassStartTick > HARASS_MAX_SECONDS * 30) {
+        dispatchGroupMove(this.simulation, this.team, alive.map((u) => u.id), home);
+        this.harassGroup.clear();
+        this.harassCooldownUntil = tick + HARASS_COOLDOWN_SECONDS * 30;
+        return busy;
+      }
+      const target = harassTarget(lead, enemies, (e) => this.enemyTowers.covers(e));
+      const ids = alive.map((u) => u.id);
+      if (target) dispatchGroupAttack(this.simulation, this.team, ids, target.id);
+      else this.march(ids, nextEnemySearch(this.simulation, this.team, [lead.x, lead.y]));
+      for (const id of ids) busy.add(id);
+      return busy;
+    }
+    if (tick < HARASS_AFTER_SECONDS * 30 || tick < this.harassCooldownUntil || this.retreating) return busy;
+    const free = this.sortable(fighters.filter((u) => !this.raid.has(u.id) && u.id !== this.holderId
+      && !this.villageGroup.has(u.id) && !this.simulation.garrisons.isHeadingTo(u.id)));
+    const picked = pickHarassers(free);
+    if (!picked) return busy;
+    // A worker in sight is the target; with none, the group goes looking along the enemy's side of the map.
+    const target = harassTarget(picked[0], enemies, (e) => this.enemyTowers.covers(e));
+    this.harassStartTick = tick;
+    for (const unit of picked) { this.harassGroup.add(unit.id); busy.add(unit.id); }
+    const ids = picked.map((u) => u.id);
+    if (target) dispatchGroupAttack(this.simulation, this.team, ids, target.id);
+    else this.march(ids, nextEnemySearch(this.simulation, this.team, [picked[0].x, picked[0].y]));
+    return busy;
   }
 
   // ---- Races -----------------------------------------------------------
@@ -426,7 +518,8 @@ export class FabioController implements TeamController {
         type: role === 'mine' ? 'mine' : 'gather', team: this.team, unitId: worker.id, target,
       }).accepted) return;
     }
-    if (nearest.length === 0 && !worker.moveTarget) this.exploreWith(worker);
+    // Every known mine full (4 workers each): the extra hand goes looking for a second, safe one.
+    if ((nearest.length === 0 || role === 'mine') && !worker.moveTarget) this.exploreWith(worker);
   }
 
   private exploreWith(worker: UnitEntity): void {
@@ -565,15 +658,21 @@ export class FabioController implements TeamController {
     if (trained >= this.habits.soldiersBeforeBuilder && trained > 0
       && !units.some((u) => u.kind === 'builder') && this.queued(buildings, 'builder') === 0 && !underAttack
       && coins < unitCost(this.race, 'builder').coins + unitCost(this.race, 'soldier').coins) return;
-    let kind = this.nextTroop(units, buildings, trained);
-    if (underAttack && coins < unitCost(this.race, kind).coins) kind = 'soldier';
-    // Each troop is trained where it belongs; with no such building yet, a soldier takes its place.
+    // Every free trainer gets an order while there are coins and room, not one troop per decision.
     const unique = uniqueUnitOf(this.race);
-    if (!buildings.some((b) => b.kind === trainingBuildingFor(kind, unique) && !b.underConstruction)) kind = 'soldier';
-    if (coins < unitCost(this.race, kind).coins) return;
-    const trainer = free(trainingBuildingFor(kind, unique) ?? 'barracks');
-    if (!trainer) return;
-    this.simulation.issueCommand({ type: 'produce', team: this.team, buildingId: trainer.id, unitKind: kind });
+    let budget = coins;
+    for (let round = 0; round < this.maxTrainRounds; round += 1) {
+      let kind = this.nextTroop(units, buildings, trained + round);
+      if (underAttack && budget < unitCost(this.race, kind).coins) kind = 'soldier';
+      // Each troop is trained where it belongs; with no such building yet, a soldier takes its place.
+      if (!buildings.some((b) => b.kind === trainingBuildingFor(kind, unique) && !b.underConstruction)) kind = 'soldier';
+      const cost = unitCost(this.race, kind).coins;
+      if (budget < cost) return;
+      const trainer = free(trainingBuildingFor(kind, unique) ?? 'barracks');
+      if (!trainer) return;
+      if (!this.simulation.issueCommand({ type: 'produce', team: this.team, buildingId: trainer.id, unitKind: kind }).accepted) return;
+      budget -= cost;
+    }
   }
 
   /** The troops he is set to train that the buildings he has cannot make: the archery and the stable come on demand. */
@@ -790,6 +889,7 @@ export class FabioController implements TeamController {
 
     if (threats.length > 0) {
       this.endVillageMission();
+      this.harassGroup.clear();
       const target = [...threats].sort((a, b) => distance(a, base) - distance(b, base))[0];
       // Troops far away only come back when the home guard is outnumbered.
       const near = fighters.filter((u) => distance(u, target) <= HOME_RADIUS + 10);
@@ -802,6 +902,8 @@ export class FabioController implements TeamController {
 
     const villageBusy = this.runVillages(tick, fighters, enemyFighters, home);
     if (villageBusy.size > 0) fighters = fighters.filter((u) => !villageBusy.has(u.id));
+    const harassBusy = this.runHarass(tick, fighters, enemies, enemyFighters, home);
+    if (harassBusy.size > 0) fighters = fighters.filter((u) => !harassBusy.has(u.id));
     // With platoons, a group below six cannot leave the base: only the units that can go count for an attack.
     const sortie = (units: UnitEntity[]) => this.sortable(units);
 
@@ -840,7 +942,7 @@ export class FabioController implements TeamController {
     const needed = heavy ? Math.max(usual, Math.min(room, this.fortification.groupWanted(MIN_ATTACK_GROUP, this.failedAttacks))) : usual;
     const reserves = free.filter((u) => !this.raid.has(u.id) && u.id !== this.holderId);
     const ready = !this.retreating && (this.defendedOnce
-      || tick >= (this.habits.patienceSeconds + this.tuning.patienceShift) * 30
+      || tick >= Math.min(this.patienceCap, this.habits.patienceSeconds + this.tuning.patienceShift) * 30
       || free.length >= attackArmy + 2);
     if (this.raid.size === 0) {
       // The middle guard stays only when a full group still leaves without it.
