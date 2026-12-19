@@ -2752,6 +2752,35 @@ export class MapScene extends Phaser.Scene {
   }
 
   /** Building buttons for the base and for villages that are ours: the closest free builder takes the job. */
+  private emergencyKey(): string {
+    const { available, free } = this.simulation.production.emergencyWorker(this.side);
+    return available ? (free ? ':rescue-free' : ':rescue') : '';
+  }
+
+  /** Anti-softlock: with no civilian and no house left, the Base itself trains a worker. */
+  private addEmergencyWorkerControl(actionBar: Element, selected: ReadonlyArray<UnitEntity | BuildingEntity>): void {
+    const base = selected.find((e): e is BuildingEntity => e.category === 'building' && e.kind === 'base' && e.team === this.side);
+    const emergency = this.simulation.production.emergencyWorker(this.side);
+    if (!base || !emergency.available) return;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.id = 'btn-produce-worker';
+    button.innerHTML = actionLabel('blue-worker', '⛏', tr('Operário de emergência', 'Emergency worker'));
+    button.dataset.tooltipTitle = tr('Operário de emergência', 'Emergency worker');
+    button.dataset.tooltipDescription = emergency.free
+      ? tr('Sem operários nem casa e sem ouro para um: a Base forma um de graça, uma única vez, em o dobro do tempo.', 'No workers, no house and no gold for one: the Base trains one for free, once, in twice the time.')
+      : tr('Sem operários nem casa: a Base treina um operário pelo preço normal.', 'No workers and no house: the Base trains a worker at the normal price.');
+    button.addEventListener('click', () => {
+      const res = this.send({ type: 'produce', team: this.side, buildingId: base.id, unitKind: 'worker' });
+      if (res.accepted) this.soundSystem.play('order');
+      const fb = document.querySelector('#command-feedback');
+      if (fb) fb.textContent = res.accepted ? tr('Operário de emergência na fila da Base.', 'Emergency worker queued at the Base.') : tr(`Produção indisponível: ${rejection(res.reason)}.`, `Production unavailable: ${rejection(res.reason)}.`);
+      this.refreshSelection();
+      this.refreshTeamStatus();
+    }, { signal: this.domListeners.signal });
+    actionBar.append(button);
+  }
+
   private addCentralBuildControls(actionBar: Element): void {
     const wrapper = document.createElement('div');
     wrapper.innerHTML = `
@@ -4200,7 +4229,7 @@ export class MapScene extends Phaser.Scene {
         const village = building.kind === 'village' ? this.simulation.villages.stateOf(building.id) : undefined;
         targetMode = village
           ? `village:${building.id}:${village.pending ? 'pending' : village.choice ?? 'none'}:${this.villageWorksKey(building.id)}:${rallyKey}:${rallyModeKey}`
-          : `${building.kind}:${building.id}:${building.underConstruction ? 'building' : 'ready'}:${rallyKey}:${rallyModeKey}${garrisonKey}`;
+          : `${building.kind}:${building.id}:${building.underConstruction ? 'building' : 'ready'}:${rallyKey}:${rallyModeKey}${garrisonKey}${building.kind === 'base' ? this.emergencyKey() : ''}`;
       } else if (ownUnits.some((u) => isMilitaryKind(u.kind))) {
         const militaryCount = ownUnits.filter((u) => isMilitaryKind(u.kind)).length;
         targetMode = `units:${ownUnits.length}:${militaryCount}:${this.attackMoveMode ? 'on' : 'off'}:${this.selection.formation ?? 'none'}:${sharedStance(ownUnits) ?? 'mixed'}:${this.platoonKey(ownUnits)}`;
@@ -4308,6 +4337,7 @@ export class MapScene extends Phaser.Scene {
         } else if (targetMode.startsWith('base:')) {
           actionBar.removeAttribute('hidden');
           actionBar.innerHTML = '';
+          this.addEmergencyWorkerControl(actionBar, selected);
           this.addCentralBuildControls(actionBar);
         } else if (targetMode.startsWith('house:')) {
           const house = (selected.find((e): e is BuildingEntity => e.category === 'building' && e.kind === 'house' && e.team === this.side) ?? selected[0]) as BuildingEntity;

@@ -240,6 +240,8 @@ export class Simulation extends SeededMatch {
       this.handOverBuildings(village, team);
     });
     this.production.setIdleBuildings((building) => this.upgrades.isIdle(building));
+    this.production.setColonizedVillages((team) => this.entities.all().filter((e) => e.category === 'building'
+      && e.kind === 'village' && e.team === team && this.villages.stateOf(e.id)?.choice === 'colonize').length);
     this.upgrades.setOnBuilt(() => this.fog.update());
     this.villages.create(this.map.definition);
     this.production.setOnUnitSpawned((unit, _building, rally) => {

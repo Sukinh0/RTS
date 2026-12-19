@@ -78,7 +78,7 @@ export class ProductionSystem {
     const building = this.entities.get(command.buildingId);
     if (!building || building.category !== 'building') return { accepted: false, reason: 'unknown-building' };
     if (building.team !== command.team) return { accepted: false, reason: 'wrong-owner' };
-    if (building.kind !== 'house' && !isTrainingKind(building.kind) && building.kind !== 'village') {
+    if (building.kind !== 'house' && building.kind !== 'base' && !isTrainingKind(building.kind) && building.kind !== 'village') {
       return { accepted: false, reason: 'unsupported-building' };
     }
     if (command.point !== null) {
@@ -121,6 +121,29 @@ export class ProductionSystem {
   /** Whether this building is standing and able to train units (not a ruin, a site or an allied village's). */
   trains(building: BuildingEntity): boolean {
     return !building.underConstruction && building.hp > 0 && !this.isIdle(building);
+  }
+
+  private colonizedVillages: (team: Team) => number = () => 0;
+  private readonly rescuesUsed = new Set<Team>();
+
+  /** How many villages of this side are colonized: with one, gold keeps coming and no rescue is free. */
+  setColonizedVillages(rule: (team: Team) => number): void {
+    this.colonizedVillages = rule;
+  }
+
+  /**
+   * Anti-softlock. A side left with no civilian (none alive, none queued) and no ready house to
+   * train one from may train a worker at the Base. If it also has no colonized village and cannot
+   * pay for one, it gets a single free rescue per match, which takes twice as long.
+   */
+  emergencyWorker(team: Team): { available: boolean; free: boolean } {
+    const capacity = this.getCapacity(team);
+    const hasHouse = this.entities.all().some((e) => e.category === 'building' && e.team === team
+      && e.kind === 'house' && !e.underConstruction && e.hp > 0);
+    const available = capacity.civilianUnits + capacity.civilianQueued === 0 && !hasHouse;
+    const free = available && !this.rescuesUsed.has(team) && this.colonizedVillages(team) === 0
+      && this.stocks[team].coins < this.costRule(team, 'worker').coins;
+    return { available, free };
   }
 
   getCapacity(team: Team): TeamCapacity {
@@ -188,7 +211,12 @@ export class ProductionSystem {
     if (building.underConstruction) return { accepted: false, reason: 'under-construction' };
     if (this.isIdle(building)) return { accepted: false, reason: 'unsupported-building' };
 
-    if (building.kind === 'house') {
+    let rescue = false;
+    if (building.kind === 'base') {
+      if (command.unitKind !== 'worker' || !this.emergencyWorker(command.team).available) {
+        return { accepted: false, reason: 'invalid-unit-kind' };
+      }
+    } else if (building.kind === 'house') {
       if (command.unitKind !== 'worker' && command.unitKind !== 'builder') return { accepted: false, reason: 'invalid-unit-kind' };
     } else if (isTrainingKind(building.kind)) {
       // A village's barracks trains every troop; the base's buildings each train their own.
@@ -218,13 +246,17 @@ export class ProductionSystem {
     const unitConfig = BALANCE.units[command.unitKind];
     const cost = this.costRule(command.team, command.unitKind);
     const stock = this.stocks[command.team];
-    if (stock.coins < cost.coins) return { accepted: false, reason: 'insufficient-coins' };
-    if (stock.wood < cost.wood) return { accepted: false, reason: 'insufficient-wood' };
+    if (building.kind === 'base' && this.emergencyWorker(command.team).free) {
+      rescue = true;
+      this.rescuesUsed.add(command.team);
+    } else {
+      if (stock.coins < cost.coins) return { accepted: false, reason: 'insufficient-coins' };
+      if (stock.wood < cost.wood) return { accepted: false, reason: 'insufficient-wood' };
+      stock.coins -= cost.coins;
+      stock.wood -= cost.wood;
+    }
 
-    stock.coins -= cost.coins;
-    stock.wood -= cost.wood;
-
-    const totalTicks = Math.round(unitConfig.productionSeconds * TICKS_PER_SECOND);
+    const totalTicks = Math.round(unitConfig.productionSeconds * TICKS_PER_SECOND) * (rescue ? 2 : 1);
     const item: ProductionItem = {
       unitKind: command.unitKind,
       progressTicks: 0,
