@@ -17,7 +17,7 @@ import { canBuildKind, pickBuilder } from '../core/commands/pickBuilder';
 import { canJoinPlatoon, PLATOON } from '../core/systems/PlatoonSystem';
 import type { CommandResult, GameCommand } from '../core/commands/MoveCommand';
 import type { BuildingEntity, BuildingKind, GameEntity, Stance, UnitEntity, UnitKind } from '../core/entities/EntityStore';
-import { buildingTrains, isTrainingKind } from '../core/entities/training';
+import { allTrainableTroops, isTrainingKind, requiredBuildingFor, troopsOf, type TrainingKind } from '../core/entities/training';
 import type { MovementEvent } from '../core/systems/MovementSystem';
 import { TICKS_PER_SECOND } from '../config/runtime';
 import { SelectionModel } from '../input/SelectionModel';
@@ -40,6 +40,7 @@ import type { UpgradeKind } from '../core/races/VillageUpgradeSystem';
 import { villageTexture } from './villageArt';
 import { renderResult } from './resultScreen';
 import { mineTexture, scaffoldTexture, WORKS_SCALE } from './worksArt';
+import { stableTexture } from './stableArt';
 import { drawSanctuary } from './sanctuaryArt';
 import { CLICK_SLOP, pickEntity } from './pointerPicking';
 import { TouchGestures, type TouchButton } from '../input/TouchGestures';
@@ -107,6 +108,16 @@ const LABELS: Record<string, string> = {
   scout: tr('Batedor', 'Scout'), archer: tr('Arqueiro', 'Archer'), knight: tr('Cavaleiro', 'Knight'), lancer: tr('Lanceiro', 'Lancer'), ambusher: tr('Emboscador', 'Ambusher'), hypnotist: tr('Hipnotizador', 'Hypnotist'), strategist: tr('Estrategista', 'Strategist'), house: tr('Casa', 'House'), barracks: tr('Quartel', 'Barracks'), archery: tr('Campo de Tiro', 'Archery'), stable: tr('Estábulo', 'Stable'), barricade: tr('Barricada', 'Barricade'),
   tower: tr('Torre de Vigilância', 'Watchtower'), village: tr('Vila', 'Village'), goldmine: tr('Mina da vila', 'Village mine'),
 };
+/** How each troop's training button looks; which building shows it is decided by the configuration. */
+const TROOP_BUTTONS: Partial<Record<UnitKind, { glyph: string; label: () => string }>> = {
+  soldier: { glyph: '⚔', label: () => tr('Soldado', 'Soldier') },
+  archer: { glyph: '➶', label: () => tr('Arqueiro', 'Archer') },
+  shieldbearer: { glyph: '🛡', label: () => tr('Escudeiro', 'Shieldbearer') },
+  scout: { glyph: '◉', label: () => tr('Batedor', 'Scout') },
+  lancer: { glyph: '↟', label: () => tr('Lanceiro', 'Lancer') },
+  knight: { glyph: '♞', label: () => tr('Cavaleiro', 'Knight') },
+};
+
 const REJECTION_REASONS: Record<string, string> = {
   'platoons-off': tr('os pelotões não estão ativos', 'platoons are not active'),
   'not-platoon-unit': tr('batedor, operário e construtor não entram em pelotão', 'scouts, workers and builders do not join platoons'),
@@ -132,6 +143,7 @@ const REJECTION_REASONS: Record<string, string> = {
   'unit-cap-reached': tr('limite global de 60 unidades atingido', 'global limit of 60 units reached'),
   'civilian-capacity-reached': tr('capacidade civil esgotada (construa Casas)', 'civilian capacity full (build Houses)'),
   'military-capacity-reached': tr('capacidade militar esgotada (construa Quartéis)', 'military capacity full (build Barracks)'),
+  'missing-prerequisite-building': tr('falta um prédio necessário: veja o requisito no tooltip da construção', 'a required building is missing: see the requirement in the build tooltip'),
   'not-builder': tr('só o operário coleta, constrói todas as estruturas e repara', 'only the worker gathers, builds every structure and repairs'),
   'building-limit-reached': tr('limite de construções atingido', 'building limit reached'),
   'building-at-max-hp': tr('construção já com vida máxima', 'building already at full health'),
@@ -3373,6 +3385,7 @@ export class MapScene extends Phaser.Scene {
       ? barricadeTextureKey(building.underConstruction ? 0 : this.barricadeTopology.maskFor(building.id))
       : building.kind === 'village' ? this.villageKey(building)
       : building.kind === 'goldmine' && building.team !== 'neutral' ? mineTexture(this, building.team) ?? buildingKey(building.team, 'goldmine')
+      : building.kind === 'stable' && building.team !== 'neutral' ? stableTexture(this, building.team)
       : buildingKey(building.team, building.kind);
     const resolvedKey = this.textures.exists(key) ? key : buildingKey(building.team, building.kind);
     if (!this.textures.exists(resolvedKey)) return null;
@@ -4335,17 +4348,19 @@ export class MapScene extends Phaser.Scene {
             actionBar.setAttribute('hidden', '');
             actionBar.innerHTML = '';
           } else {
-            // A village's barracks trains every troop; the base's buildings train their own.
-            const trains = (kind: UnitKind) => barracks.outpost !== undefined || buildingTrains(barracks.kind, kind);
+            // What a building trains comes from balance.v1.json; a village's barracks trains every troop.
+            const unique = uniqueUnitOf(this.simulation.races[this.side]);
+            const troops = (barracks.outpost !== undefined ? allTrainableTroops(unique) : troopsOf(barracks.kind as TrainingKind, unique))
+              .filter((kind) => kind !== unique);
+            const makesUnique = !!unique && (barracks.outpost !== undefined || troopsOf(barracks.kind as TrainingKind, unique).includes(unique));
+            const troopButtons = troops.map((kind) => {
+              const look = TROOP_BUTTONS[kind];
+              return look ? `<button id="btn-produce-${kind}" type="button">${actionLabel(`blue-${kind}`, look.glyph, look.label())}</button>` : '';
+            }).join('');
             actionBar.innerHTML = `
               <div class="action-bar-header">${tr('Treinar', 'Train')}</div>
-              ${trains('soldier') ? `<button id="btn-produce-soldier" type="button">${actionLabel('blue-soldier', '⚔', tr('Soldado', 'Soldier'))}</button>` : ''}
-              ${trains('archer') ? `<button id="btn-produce-archer" type="button">${actionLabel('blue-archer', '➶', tr('Arqueiro', 'Archer'))}</button>` : ''}
-              ${trains('shieldbearer') ? `<button id="btn-produce-shieldbearer" type="button">${actionLabel('blue-shieldbearer', '🛡', tr('Escudeiro', 'Shieldbearer'))}</button>` : ''}
-              ${trains('scout') ? `<button id="btn-produce-scout" type="button">${actionLabel('blue-scout', '◉', tr('Batedor', 'Scout'))}</button>` : ''}
-              ${trains('lancer') ? `<button id="btn-produce-lancer" type="button">${actionLabel('blue-lancer', '↟', tr('Lanceiro', 'Lancer'))}</button>` : ''}
-              ${trains('knight') ? `<button id="btn-produce-knight" type="button">${actionLabel('blue-knight', '♞', tr('Cavaleiro', 'Knight'))}</button>` : ''}
-              ${barracks.kind === 'barracks' ? this.uniqueUnitButton() : ''}
+              ${troopButtons}
+              ${makesUnique ? this.uniqueUnitButton() : ''}
               <div class="secondary-actions">
                 <button id="btn-set-rally" type="button" aria-label="${tr('Definir ponto de reunião', 'Set rally point')}" class="btn-set-rally ${this.rallyPlacementMode && this.rallyBuildingId === barracks.id ? 'active' : ''}">${actionLabel('rally', '⚑', tr('Reunião', 'Rally'))}</button>
                 ${barracks.rallyPoint ? tr(`<button id="btn-clear-rally" type="button" aria-label="${tr('Remover ponto de reunião', 'Remove rally point')}" class="btn-clear-rally">${actionLabel('clear', '×', tr('Remover', 'Remove'))}</button>`, 'Remove') : ''}
@@ -4362,14 +4377,8 @@ export class MapScene extends Phaser.Scene {
                 this.refreshTeamStatus();
               }, { signal: this.domListeners.signal });
             };
-            bindProduce('#btn-produce-soldier', 'soldier');
-            bindProduce('#btn-produce-archer', 'archer');
-            bindProduce('#btn-produce-shieldbearer', 'shieldbearer');
-            bindProduce('#btn-produce-scout', 'scout');
-            bindProduce('#btn-produce-knight', 'knight');
-            bindProduce('#btn-produce-lancer', 'lancer');
-            const unique = uniqueUnitOf(this.simulation.races[this.side]);
-            if (unique) bindProduce('#btn-produce-unique', unique);
+            for (const kind of troops) bindProduce(`#btn-produce-${kind}`, kind);
+            if (unique && makesUnique) bindProduce('#btn-produce-unique', unique);
             document.querySelector('#btn-set-rally')?.addEventListener('click', () => {
               this.soundSystem.play('click');
               this.toggleRallyPlacementMode(barracks.id);
@@ -4628,7 +4637,9 @@ export class MapScene extends Phaser.Scene {
       if (!button) continue;
       const stats = { ...BALANCE.buildings[item.kind], ...buildingCost(this.simulation.races[this.side], item.kind) };
       button.dataset.tooltipTitle = LABELS[item.kind];
-      button.dataset.tooltipDescription = tr(`${item.description} Custa ${resourceCost(stats.coins, stats.wood, stats.stone)}; construção ${stats.buildSeconds}s.`, `${item.description} Costs ${resourceCost(stats.coins, stats.wood, stats.stone)}; builds in ${stats.buildSeconds}s.`);
+      const needs = requiredBuildingFor(item.kind);
+      const requirement = needs ? tr(` Requer: ${LABELS[needs]} pronto.`, ` Requires: a finished ${LABELS[needs]}.`) : '';
+      button.dataset.tooltipDescription = tr(`${item.description}${requirement} Custa ${resourceCost(stats.coins, stats.wood, stats.stone)}; construção ${stats.buildSeconds}s.`, `${item.description}${requirement} Costs ${resourceCost(stats.coins, stats.wood, stats.stone)}; builds in ${stats.buildSeconds}s.`);
       button.append(costBadges(stats.coins, stats.wood, stats.stone));
     }
     const tips: Record<string, [string, string]> = {

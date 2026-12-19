@@ -674,8 +674,12 @@ export class FabioController implements TeamController {
   private missingTrainer(buildings: BuildingEntity[]): 'archery' | 'stable' | null {
     const has = (kind: BuildingKind) => buildings.some((b) => b.kind === kind);
     const wants = (kind: UnitKind, ratio: number) => (this.floors[kind] ?? 0) > 0 || ratio > 0;
-    if (!has('archery') && wants('archer', this.tuning.archerRatio)) return 'archery';
-    if (!has('stable') && (wants('knight', this.tuning.knightRatio) || wants('scout', 1))) return 'stable';
+    // Which building makes a troop is read from the configuration, not assumed here.
+    const home = (kind: UnitKind) => trainingBuildingFor(kind, uniqueUnitOf(this.race));
+    const archery = home('archer');
+    if (archery && archery !== 'barracks' && !has(archery) && wants('archer', this.tuning.archerRatio)) return archery as 'archery' | 'stable';
+    const stable = home('knight');
+    if (stable && stable !== 'barracks' && !has(stable) && (wants('knight', this.tuning.knightRatio) || wants('scout', 1))) return stable as 'archery' | 'stable';
     return null;
   }
 

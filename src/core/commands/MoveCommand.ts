@@ -186,6 +186,7 @@ export type GameCommand =
 
 export type CommandFailureReason =
   | 'game-over'
+  | 'missing-prerequisite-building'
   | 'unknown-unit'
   | 'wrong-owner'
   | 'unsupported-building'

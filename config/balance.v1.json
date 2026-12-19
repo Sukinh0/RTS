@@ -230,6 +230,9 @@
       "buildSeconds": 12,
       "civilianCapacity": 0,
       "militaryCapacity": 6,
+      "trains": ["soldier", "shieldbearer", "lancer"],
+      "trainsUnique": true,
+      "requiresBuilding": null,
       "repairRateHpPerSecond": 4,
       "repairCostPerSecond": {
         "wood": 2,
@@ -247,6 +250,9 @@
       "buildSeconds": 12,
       "civilianCapacity": 0,
       "militaryCapacity": 6,
+      "trains": ["archer"],
+      "trainsUnique": false,
+      "requiresBuilding": null,
       "repairRateHpPerSecond": 4,
       "repairCostPerSecond": {
         "wood": 2,
@@ -264,6 +270,9 @@
       "buildSeconds": 12,
       "civilianCapacity": 0,
       "militaryCapacity": 6,
+      "trains": ["knight", "scout"],
+      "trainsUnique": false,
+      "requiresBuilding": null,
       "repairRateHpPerSecond": 4,
       "repairCostPerSecond": {
         "wood": 2,

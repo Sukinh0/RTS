@@ -5,7 +5,7 @@ import { findPath } from '../../map/findPath';
 import type { Point, Team } from '../../map/MapGrid';
 import type { BuildCommand, BuildLineCommand, CommandFailureReason, CommandResult, RepairCommand } from '../commands/MoveCommand';
 import { EntityStore, type BuildingKind, type BuildingEntity, type UnitEntity } from '../entities/EntityStore';
-import { isTrainingKind } from '../entities/training';
+import { isTrainingKind, requiredBuildingFor } from '../entities/training';
 import type { TeamStock } from './EconomySystem';
 import { FogOfWar } from './FogOfWar';
 import { MovementSystem } from './MovementSystem';
@@ -182,6 +182,13 @@ export class ConstructionSystem {
 
     if (command.buildingKind !== 'house' && !isTrainingKind(command.buildingKind) && command.buildingKind !== 'barricade' && command.buildingKind !== 'tower') {
       return { accepted: false, reason: 'invalid-unit-kind' };
+    }
+
+    // A building may need another one standing first (`requiresBuilding` in balance.v1.json).
+    const required = requiredBuildingFor(command.buildingKind);
+    if (required && !this.entities.all().some((e) => e.category === 'building' && e.team === command.team
+      && e.kind === required && !e.underConstruction)) {
+      return { accepted: false, reason: 'missing-prerequisite-building' };
     }
 
     const [bx, by] = command.position;

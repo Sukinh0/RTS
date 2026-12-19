@@ -3,7 +3,7 @@ import { TICKS_PER_SECOND } from '../../config/runtime';
 import type { Point, Team } from '../../map/MapGrid';
 import type { CommandResult, ProduceCommand, SetRallyPointCommand } from '../commands/MoveCommand';
 import { EntityStore, type BuildingEntity, type UnitEntity, type UnitKind } from '../entities/EntityStore';
-import { buildingTrains, isTrainingKind } from '../entities/training';
+import { allTrainableTroops, buildingTrains, isTrainingKind } from '../entities/training';
 import type { TeamStock } from './EconomySystem';
 import { FogOfWar } from './FogOfWar';
 
@@ -193,8 +193,7 @@ export class ProductionSystem {
     } else if (isTrainingKind(building.kind)) {
       // A village's barracks trains every troop; the base's buildings each train their own.
       const trains = building.kind === 'barracks' && building.outpost !== undefined
-        ? ['soldier', 'archer', 'shieldbearer', 'scout', 'knight', 'lancer'].includes(command.unitKind)
-          || command.unitKind === this.uniqueUnit(command.team)
+        ? allTrainableTroops(this.uniqueUnit(command.team)).includes(command.unitKind)
         : buildingTrains(building.kind, command.unitKind, this.uniqueUnit(command.team));
       if (!trains) return { accepted: false, reason: 'invalid-unit-kind' };
     } else {
