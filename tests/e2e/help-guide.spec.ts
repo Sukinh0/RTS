@@ -8,7 +8,7 @@ test('help guide shows controls and troops as icons, and brings the first steps 
   const dialog = page.locator('#help-dialog');
   await expect(dialog).toBeVisible();
   await expect(dialog.locator('.help-cards li')).toHaveCount(3);
-  await expect(dialog.locator('.help-troops li')).toHaveCount(7);
+  await expect(dialog.locator('.help-troops li')).toHaveCount(8);
   await expect(dialog.locator('.help-keys kbd').first()).toBeVisible();
   await expect(dialog.getByText('Tiny Swords')).toBeVisible();
 

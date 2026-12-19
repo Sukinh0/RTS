@@ -53,12 +53,12 @@ test('combat stances: buttons and keys change the stance, and units react to it'
     sim.advance(1_000);
   });
   expect(await soldier(page)).toEqual({ stance: 'hold', x: 28, y: 99 });
-  expect(await enemyHp(page)).toBe(18);
+  expect(await enemyHp(page)).toBe(14);
 
   // Alert: with no other order, the soldier goes to it and strikes.
   await page.keyboard.press('z');
   await pressed('alert');
-  await expect.poll(() => enemyHp(page), { timeout: 15_000 }).toBeLessThan(18);
+  await expect.poll(() => enemyHp(page), { timeout: 15_000 }).toBeLessThan(14);
   expect((await soldier(page))!.x).toBeGreaterThan(28);
 });
 

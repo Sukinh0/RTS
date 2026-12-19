@@ -7,8 +7,8 @@ Todos os valores devem vir de `config/balance.v1.json`. Não espalhar números m
 | Unidade | Vida | Dano | Alcance | Visão | Movimento | Cooldown | Moedas | Madeira |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | Operário | 10 | 4 | 1 | 5 | 5 | 3s | 150 | 0 |
-| Soldado | 12 | 4 | 2 | 5 | 3 | 3s | 100 | 0 |
-| Lanceiro | 15 | 4 (x3 contra cavaleiro) | 2 | 5 | 5 | 3s | 120 | 0 |
+| Soldado | 14 | 4 | 2 | 5 | 3 | 3s | 100 | 0 |
+| Lanceiro | 15 | 4 (x3 contra cavaleiro) | 2 | 5 | 5 | 2,5s | 120 | 0 |
 | Escudeiro | 25 | Reflexão 80% | 1 | 3 | 2 | 3s | 150 | 0 |
 | Batedor | 8 | — | — | 8 | 6 | 5s | 200 | 0 |
 | Arqueiro | 10 | 8 | 4 | 6 | 3 | 4s | 180 | 0 |

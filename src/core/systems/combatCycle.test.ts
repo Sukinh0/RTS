@@ -93,7 +93,7 @@ describe('a mixed army beats armies of one troop', () => {
     expect(r.blue).toBeGreaterThan(0);
   });
 
-  it.each([['soldier', 9], ['archer', 6], ['knight', 5], ['lancer', 8]] as Array<[UnitKind, number]>)('8 mixed troops beat %s x%i', (kind, n) => {
+  it.each([['soldier', 9], ['archer', 6], ['knight', 5], ['lancer', 6]] as Array<[UnitKind, number]>)('8 mixed troops beat %s x%i', (kind, n) => {
     const r = fight(mixed8, many(kind, n));
     expect(r.red).toBe(0);
     expect(r.blue).toBeGreaterThan(0);

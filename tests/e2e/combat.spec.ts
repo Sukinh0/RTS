@@ -47,7 +47,7 @@ test('combat: soldier can attack enemy unit, deal damage, and trigger cooldown i
 
   // Check selection details
   await expect(page.locator('#selection-count')).toHaveText('Soldado');
-  await expect(page.locator('#selection-count')).toHaveAttribute('data-tooltip-description', /dano 5; alcance 2/i);
+  await expect(page.locator('#selection-count')).toHaveAttribute('data-tooltip-description', /dano 4; alcance 2/i);
 
   // Right-click the red soldier at (29, 99) to order attack
   const enemyPos = await screenCell(page, 29, 99);
@@ -57,14 +57,14 @@ test('combat: soldier can attack enemy unit, deal damage, and trigger cooldown i
   await expect(page.locator('#command-feedback')).toContainText('ordem(ns) de ataque contra Soldado enviada(s)');
   await page.evaluate(() => (window as Window & { __simulation?: Simulation }).__simulation!.advance(1_000));
 
-  // Verify enemy HP has been reduced to 13 once soldier moves in and attacks
+  // Verify enemy HP has been reduced to 10 once soldier moves in and attacks
   await expect.poll(async () => {
     return page.evaluate(() => {
       const sim = (window as Window & { __simulation?: Simulation }).__simulation;
       const enemy = sim?.entities.all().find((e) => e.category === 'unit' && e.kind === 'soldier' && e.team === 'red');
       return enemy?.hp;
     });
-  }, { timeout: 15_000 }).toBe(13);
+  }, { timeout: 15_000 }).toBe(10);
 });
 
 test('combat: worker can attack an adjacent enemy for four damage', async ({ page }) => {
@@ -115,7 +115,7 @@ test('combat: soldier attacking adjacent shieldbearer receives reflected damage'
   await page.mouse.click(shieldPos.x, shieldPos.y, { button: 'right' });
 
   // Verify both shieldbearer and soldier took damage
-  // Shieldbearer took 5 (35 -> 30), Soldier took 4 reflection (18 -> 14)
+  // Shieldbearer took 4 (35 -> 31), Soldier took 3 reflection (14 -> 11)
   await expect.poll(async () => {
     return page.evaluate(() => {
       const sim = (window as Window & { __simulation?: Simulation }).__simulation;
@@ -123,9 +123,9 @@ test('combat: soldier attacking adjacent shieldbearer receives reflected damage'
       const shield = sim?.entities.atCell(27, 99);
       return { soldierHp: soldier?.hp, shieldHp: shield?.hp };
     });
-  }).toEqual({ soldierHp: 14, shieldHp: 30 });
+  }).toEqual({ soldierHp: 11, shieldHp: 31 });
 
-  await expect(page.locator('#selection-details')).toContainText('HP 14/18');
+  await expect(page.locator('#selection-details')).toContainText('HP 11/14');
 });
 
 test('combat: attack-move button and shortcut A allow soldier to march, auto-engage enemy and resume', async ({ page }) => {
@@ -170,5 +170,5 @@ test('combat: attack-move button and shortcut A allow soldier to march, auto-eng
       const enemy = sim?.entities.all().find((e) => e.team === 'red' && e.kind === 'soldier');
       return enemy?.hp;
     });
-  }, { timeout: 15_000 }).toBeLessThan(18);
+  }, { timeout: 15_000 }).toBeLessThan(14);
 });

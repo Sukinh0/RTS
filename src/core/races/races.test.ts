@@ -19,7 +19,7 @@ describe('race bonuses', () => {
 
   it('makes Tengui fighters tougher and dearer, not their civilians', () => {
     const sim = match('tengui');
-    expect(sim.instantSpawn('blue', 'soldier')).toMatchObject({ hp: 14, maxHp: 14 });
+    expect(sim.instantSpawn('blue', 'soldier')).toMatchObject({ hp: 17, maxHp: 17 });
     expect(sim.instantSpawn('blue', 'worker')).toMatchObject({ maxHp: 10 });
     expect(sim.instantSpawn('red', 'soldier')).toMatchObject({ maxHp: BALANCE.units.soldier.hp });
     expect(unitCost('tengui', 'archer')).toEqual({ coins: 216, wood: 0 });
