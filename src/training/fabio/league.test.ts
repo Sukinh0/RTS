@@ -129,7 +129,7 @@ describe('profile league', () => {
       expect(Object.values(blendWeights(profile.goal, 0.5)).reduce((a, b) => a + b, 0)).toBeCloseTo(1);
     }
     expect(blendWeights(PROFILES[1].goal, 0)).toEqual(QUALITY_WEIGHTS);
-    const parts = { untouched: 0.2, losses: 0.2, economy: 1, buildings: 0.2, kills: 0.2, vision: 0.2 };
+    const parts = { untouched: 0.2, losses: 0.2, economy: 1, buildings: 0.2, kills: 0.2, vision: 0.2, speed: 0.2 };
     const match: FabioOutcome[] = [{ result: 'win', side: 'blue', seconds: 1, quality: 0.5, points: points('win', 0.5), parts }];
     const [economist] = scoredFor(PROFILES[1], match);
     const [wall] = scoredFor(PROFILES[2], match);

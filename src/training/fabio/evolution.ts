@@ -6,13 +6,22 @@ import { FABIO_ORIGINAL, type CompositionFloors, type FabioTuning } from '../../
 import { SeededRng } from '../../core/game/SeededRng';
 import { BENCHMARK_SEED, curriculumSeeds } from './curriculum';
 import { decodeFabio, encodeFabio, FABIO_GENES } from './genome';
+import { SPARRING } from './sparring';
 import type { FabioJob, FabioOutcome } from './match';
 import { recordMatches, type MapStats, type TelemetrySink } from './telemetry';
 
 const SIDES = ['blue', 'red'] as const;
 const WEAK_SIDE_WEIGHT = 0.3;
-/** The smallest spread a gene keeps: below it the population stops exploring (the ia-05 run sat 18 generations without a promotion). */
-const MIN_SPREAD = 0.15;
+/** The smallest spread a gene keeps in the wide half of the population, which can now fine-tune. */
+const MIN_SPREAD = 0.06;
+/** The sparse half moves 2 to 4 genes at a time, and moves them at least this much. */
+const SPARSE_SPREAD = 0.18;
+const SPARSE_GENES = [2, 4] as const;
+/** The first look at a candidate: this many seeds against each opponent. */
+const FIRST_SEEDS = 2;
+/** The share of the population that gets the second look, and the fewest finalists. */
+const FINALIST_SHARE = 0.3;
+const MIN_FINALISTS = 6;
 export { BENCHMARK_SEED };
 
 export interface FabioConfig {
@@ -142,21 +151,41 @@ export async function runFabioGeneration(
   const normal = () => Math.sqrt(-2 * Math.log(1 - rng.next())) * Math.cos(2 * Math.PI * rng.next());
   // Training seeds come in balanced lots of open, bottleneck and water maps.
   const freshSeeds = (count: number) => curriculumSeeds(rng, count);
-  const candidates = Array.from({ length: config.population }, () => state.mean.map(
-    (mean, i) => Math.min(1, Math.max(0, mean + normal() * state.spread[i]))));
+  const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
+  // One candidate is the mean itself; half of the rest change only two to four genes (fine tuning
+  // that leaves the good genes where they are), and the other half explores widely.
+  const sparse = (): number[] => {
+    const count = SPARSE_GENES[0] + Math.floor(rng.next() * (SPARSE_GENES[1] - SPARSE_GENES[0] + 1));
+    const chosen = new Set<number>();
+    while (chosen.size < count) chosen.add(Math.floor(rng.next() * state.mean.length));
+    return state.mean.map((mean, i) => (chosen.has(i)
+      ? clamp01(mean + normal() * Math.max(SPARSE_SPREAD, state.spread[i])) : mean));
+  };
+  const wide = (): number[] => state.mean.map((mean, i) => clamp01(mean + normal() * state.spread[i]));
+  const candidates: number[][] = [state.mean.slice()];
+  for (let i = 1; i < config.population; i += 1) candidates.push(i % 2 === 1 ? sparse() : wide());
 
   const pastIndex = state.hallOfFame.length ? Math.floor(rng.next() * state.hallOfFame.length) : -1;
   const past = pastIndex >= 0 ? state.hallOfFame[pastIndex] : FABIO_ORIGINAL;
   const opponents = [state.champion, FABIO_ORIGINAL, past];
   const names = ['campea', 'original', pastIndex >= 0 ? `passada${pastIndex + 1}` : 'original'];
-  const seeds = opponents.map(() => freshSeeds(config.seedsPerOpponent));
-  const groups = await runGroups(run, candidates.map((vector) => opponents.flatMap(
-    (opponent, i) => jobsFor(decodeFabio(vector), opponent, seeds[i], config.maxSeconds,
-      { challenger: 'ia02', opponent: names[i] }))));
-  matches += groups.reduce((sum, group) => sum + group.length, 0);
-
-  const ranked = candidates.map((vector, i) => ({ vector, score: tally(groups[i]).score }))
+  const against = (vector: number[], opponentSeeds: number[][]) => opponents.flatMap(
+    (opponent, i) => jobsFor(decodeFabio(vector), opponent, opponentSeeds[i], config.maxSeconds,
+      { challenger: 'ia02', opponent: names[i] }));
+  // Racing: everyone gets a short first look, and only the best third gets the long second one.
+  const firstSeeds = opponents.map(() => freshSeeds(Math.min(FIRST_SEEDS, config.seedsPerOpponent)));
+  const first = await runGroups(run, candidates.map((vector) => against(vector, firstSeeds)));
+  matches += first.reduce((sum, group) => sum + group.length, 0);
+  const byFirst = candidates.map((vector, i) => ({ vector, i, score: tally(first[i]).score })).sort((a, b) => b.score - a.score);
+  const finalistCount = Math.min(candidates.length, Math.max(MIN_FINALISTS, Math.ceil(candidates.length * FINALIST_SHARE)));
+  const finalists = byFirst.slice(0, finalistCount);
+  const moreSeeds = opponents.map(() => freshSeeds(Math.max(FIRST_SEEDS, config.seedsPerOpponent)));
+  const second = await runGroups(run, finalists.map(({ vector }) => against(vector, moreSeeds)));
+  matches += second.reduce((sum, group) => sum + group.length, 0);
+  const finalScores = finalists.map((f, k) => ({ vector: f.vector, score: tally([...first[f.i], ...second[k]]).score }))
     .sort((a, b) => b.score - a.score);
+  // Finalists rank above the rest, by their full record; the rest keep their first look.
+  const ranked = [...finalScores, ...byFirst.slice(finalistCount).map(({ vector, score }) => ({ vector, score }))];
   const elites = ranked.slice(0, Math.max(2, Math.round(config.population / 4)));
   const weights = elites.map((_, i) => Math.log(elites.length + 1) - Math.log(i + 1));
   const total = weights.reduce((sum, w) => sum + w, 0);
@@ -171,7 +200,8 @@ export async function runFabioGeneration(
   // also hold up against the original and the past champions.
   const challenger = decodeFabio(ranked[0].vector);
   const proof = freshSeeds(config.promotionSeeds);
-  const rivals = [FABIO_ORIGINAL, ...state.hallOfFame.slice(-2)];
+  // The original, the three sparring styles and the latest champions: a rush or a raid must not beat him.
+  const rivals = [FABIO_ORIGINAL, ...SPARRING, ...state.hallOfFame.slice(-2)];
   const fieldSeeds = proof.slice(0, Math.max(2, Math.ceil(proof.length / rivals.length)));
   const field = (who: FabioTuning) => rivals.flatMap((o) => jobsFor(who, o, fieldSeeds, config.maxSeconds));
   const [headToHead, challengerField, championField] = await runGroups(run, [
@@ -179,8 +209,12 @@ export async function runFabioGeneration(
     field(challenger), field(state.champion)]);
   matches += headToHead.length + challengerField.length + championField.length;
   const duel = tally(headToHead);
+  // Games against the sparring styles sit right after the original in the field, two sides per seed.
+  const perRival = fieldSeeds.length * SIDES.length;
+  const sparLosses = (field: readonly FabioOutcome[]) => tally(field.slice(perRival, perRival * (1 + SPARRING.length))).losses;
   const promoted = duel.wins > duel.losses * 1.15
-    && tally(challengerField).score >= tally(championField).score;
+    && tally(challengerField).score >= tally(championField).score
+    && sparLosses(challengerField) <= sparLosses(championField) + 1;
   if (promoted) {
     if (state.championVersion > 0) state.hallOfFame = [...state.hallOfFame, state.champion].slice(-12);
     state.champion = challenger;

@@ -5,7 +5,7 @@ import { profileById, PROFILES, type Profile } from './profiles';
 import type { Quality } from './score';
 
 const PART_NAMES: Record<keyof Quality, string> = {
-  untouched: 'não ser atingido', losses: 'poucas perdas', economy: 'economia', buildings: 'construções', kills: 'abates', vision: 'visão do mapa',
+  untouched: 'não ser atingido', losses: 'poucas perdas', economy: 'economia', buildings: 'construções', kills: 'abates', vision: 'visão do mapa', speed: 'vitória rápida',
 };
 const goalOf = (profile: Profile) => (Object.keys(PART_NAMES) as (keyof Quality)[])
   .sort((a, b) => profile.goal[b] - profile.goal[a]).slice(0, 2).map((key) => PART_NAMES[key]).join(' e ');

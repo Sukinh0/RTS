@@ -23,6 +23,16 @@ interface TeamFog {
   terrainRevision: number;
   /** What the building memory was last rebuilt from; an identical signature means the rebuild would be a no-op. */
   buildingSignature: number[] | null;
+  /** What every building of the team sees; rebuilt only when the buildings or the sight rule change. */
+  buildingVisible: Uint8Array;
+  /** What buildingVisible was last built from. */
+  staticSignature: Array<number | string> | null;
+  /** The cells of buildingVisible that are set, in order. */
+  buildingCells: Int32Array;
+  /** Cells visible after the last pass, so the next one only touches what changed. */
+  visibleCells: number[];
+  /** Cells that are no longer unknown. */
+  revealedCount: number;
 }
 
 const TOWER_HALF_SPAN = 9;
@@ -41,16 +51,30 @@ export class FogOfWar {
       buildings: new Map(),
       terrainRevision: -1,
       buildingSignature: null,
+      buildingVisible: new Uint8Array(map.width * map.height),
+      staticSignature: null,
+      buildingCells: new Int32Array(0),
+      visibleCells: [],
+      revealedCount: 0,
     });
     this.teams = { blue: makeFog(), red: makeFog() };
   }
 
   private readonly buildingSignature: number[] = [];
   private sightRule: (owner: Owner, radius: number) => number = (_owner, radius) => radius;
+  /** Bumped whenever the sight rule is set, so the cached building sight is built again. */
+  private sightRevision = 0;
+  private readonly staticSignature: Array<number | string> = [];
 
   /** How far a side's buildings see, given the standard radius. */
   setSightRule(rule: (owner: Owner, radius: number) => number): void {
     this.sightRule = rule;
+    this.sightRevision += 1;
+  }
+
+  /** Something the sight rule reads has changed (a race was chosen): the cached building sight is stale. */
+  invalidateBuildingSight(): void {
+    this.sightRevision += 1;
   }
 
   private towerHalfSpan(team: Team): number {
@@ -66,6 +90,10 @@ export class FogOfWar {
       fog.buildings.clear();
       fog.terrainRevision = -1;
       fog.buildingSignature = null;
+      fog.staticSignature = null;
+      fog.buildingCells = new Int32Array(0);
+      fog.visibleCells = [];
+      fog.revealedCount = 0;
     }
   }
 
@@ -148,59 +176,98 @@ export class FogOfWar {
   private updateTeam(team: Team): void {
     const fog = this.teams[team];
     const visible = fog.visible;
-    visible.fill(0);
+    this.refreshBuildingSight(team, fog);
+    const state = fog.state;
+    const before = fog.visibleCells;
+    // Cells seen last pass go back to explored first; the ones seen now are set again below.
+    for (let i = 0; i < before.length; i += 1) {
+      visible[before[i]] = 0;
+    }
+    // Buildings seldom change; the units are stamped on top, every pass.
+    const now: number[] = [];
+    for (const index of fog.buildingCells) {
+      visible[index] = 1;
+      now.push(index);
+    }
     for (const entity of this.entities.all()) {
-      if (entity.team !== team) continue;
-      if (entity.category === 'unit') {
-        const radius = entity.vision;
-        // A disc is one run of cells per row, so each row is filled at once.
-        for (let y = Math.max(0, entity.y - radius); y <= Math.min(this.map.height - 1, entity.y + radius); y += 1) {
-          const half = Math.floor(Math.sqrt(radius ** 2 - (y - entity.y) ** 2));
-          visible.fill(1, this.index(Math.max(0, entity.x - half), y),
-            this.index(Math.min(this.map.width - 1, entity.x + half), y) + 1);
-        }
-      } else {
-        if (entity.kind === 'tower') {
-          if (!entity.underConstruction) {
-            const halfSpan = this.towerHalfSpan(team);
-            const minX = Math.max(0, entity.x - halfSpan);
-            const maxX = Math.min(this.map.width - 1, entity.x + entity.width - 1 + halfSpan);
-            const minY = Math.max(0, entity.y - halfSpan);
-            const maxY = Math.min(this.map.height - 1, entity.y + entity.height - 1 + halfSpan);
-            for (let y = minY; y <= maxY; y += 1) {
-              for (let x = minX; x <= maxX; x += 1) {
-                visible[this.index(x, y)] = 1;
-              }
-            }
-          }
-        } else {
-          const radius = this.sightRule(team, BALANCE.buildings[entity.kind].vision);
-          for (let y = Math.max(0, entity.y - radius); y <= Math.min(this.map.height - 1, entity.y + entity.height - 1 + radius); y += 1) {
-            for (let x = Math.max(0, entity.x - radius); x <= Math.min(this.map.width - 1, entity.x + entity.width - 1 + radius); x += 1) {
-              const nearestX = Math.max(entity.x, Math.min(x, entity.x + entity.width - 1));
-              const nearestY = Math.max(entity.y, Math.min(y, entity.y + entity.height - 1));
-              if ((x - nearestX) ** 2 + (y - nearestY) ** 2 <= radius ** 2) visible[this.index(x, y)] = 1;
-            }
-          }
+      if (entity.team !== team || entity.category !== 'unit') continue;
+      const radius = entity.vision;
+      // A disc is one run of cells per row.
+      for (let y = Math.max(0, entity.y - radius); y <= Math.min(this.map.height - 1, entity.y + radius); y += 1) {
+        const half = Math.floor(Math.sqrt(radius ** 2 - (y - entity.y) ** 2));
+        const from = this.index(Math.max(0, entity.x - half), y);
+        const to = this.index(Math.min(this.map.width - 1, entity.x + half), y);
+        for (let index = from; index <= to; index += 1) {
+          if (visible[index] === 0) { visible[index] = 1; now.push(index); }
         }
       }
     }
 
-    // This pass runs after every movement tick, so it must not look up each cell's occupant,
-    // and it reads terrain only for newly revealed cells unless the map has changed.
-    const mapChanged = fog.terrainRevision !== this.map.navigationRevision;
-    fog.terrainRevision = this.map.navigationRevision;
-    const state = fog.state;
-    let revealed = 0;
-    for (let index = 0; index < visible.length; index += 1) {
-      const before = state[index];
-      if (visible[index]) state[index] = 2;
-      else if (before !== 0) state[index] = 1;
-      else continue;
-      revealed += 1;
-      if (before === 0 || mapChanged) fog.terrain[index] = this.map.terrainAtIndex(index);
+    // This pass runs after every movement tick, so it only visits the cells whose state can change:
+    // the ones seen last pass and the ones seen now. Terrain is read for newly revealed cells,
+    // and for every revealed cell when the map itself has changed.
+    for (let i = 0; i < before.length; i += 1) {
+      const index = before[i];
+      if (!visible[index]) state[index] = 1;
     }
-    this.rememberBuildings(fog, revealed);
+    for (let i = 0; i < now.length; i += 1) {
+      const index = now[i];
+      if (state[index] === 0) {
+        fog.revealedCount += 1;
+        fog.terrain[index] = this.map.terrainAtIndex(index);
+      }
+      state[index] = 2;
+    }
+    fog.visibleCells = now;
+    if (fog.terrainRevision !== this.map.navigationRevision) {
+      fog.terrainRevision = this.map.navigationRevision;
+      for (let index = 0; index < state.length; index += 1) {
+        if (state[index] !== 0) fog.terrain[index] = this.map.terrainAtIndex(index);
+      }
+    }
+    this.rememberBuildings(fog, fog.revealedCount);
+  }
+
+  /** Rebuilds what the team's buildings see, but only when a building or the sight rule changed since the last build. */
+  private refreshBuildingSight(team: Team, fog: TeamFog): void {
+    const signature = this.staticSignature;
+    signature.length = 0;
+    signature.push(this.sightRevision);
+    for (const entity of this.entities.all()) {
+      if (entity.team !== team || entity.category !== 'building') continue;
+      signature.push(entity.kind, entity.x, entity.y, entity.width, entity.height, entity.underConstruction ? 1 : 0);
+    }
+    const previous = fog.staticSignature;
+    if (previous && previous.length === signature.length && previous.every((value, i) => value === signature[i])) return;
+    fog.staticSignature = signature.slice();
+    const visible = fog.buildingVisible;
+    visible.fill(0);
+    for (const entity of this.entities.all()) {
+      if (entity.team !== team || entity.category !== 'building') continue;
+      if (entity.kind === 'tower') {
+        if (entity.underConstruction) continue;
+        const halfSpan = this.towerHalfSpan(team);
+        const minX = Math.max(0, entity.x - halfSpan);
+        const maxX = Math.min(this.map.width - 1, entity.x + entity.width - 1 + halfSpan);
+        const minY = Math.max(0, entity.y - halfSpan);
+        const maxY = Math.min(this.map.height - 1, entity.y + entity.height - 1 + halfSpan);
+        for (let y = minY; y <= maxY; y += 1) {
+          for (let x = minX; x <= maxX; x += 1) visible[this.index(x, y)] = 1;
+        }
+        continue;
+      }
+      const radius = this.sightRule(team, BALANCE.buildings[entity.kind].vision);
+      for (let y = Math.max(0, entity.y - radius); y <= Math.min(this.map.height - 1, entity.y + entity.height - 1 + radius); y += 1) {
+        for (let x = Math.max(0, entity.x - radius); x <= Math.min(this.map.width - 1, entity.x + entity.width - 1 + radius); x += 1) {
+          const nearestX = Math.max(entity.x, Math.min(x, entity.x + entity.width - 1));
+          const nearestY = Math.max(entity.y, Math.min(y, entity.y + entity.height - 1));
+          if ((x - nearestX) ** 2 + (y - nearestY) ** 2 <= radius ** 2) visible[this.index(x, y)] = 1;
+        }
+      }
+    }
+    const cells: number[] = [];
+    for (let index = 0; index < visible.length; index += 1) if (visible[index]) cells.push(index);
+    fog.buildingCells = Int32Array.from(cells);
   }
 
   /** Revealed cells remember exactly the buildings that stand on them now. */
