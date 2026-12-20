@@ -4,7 +4,7 @@
  * peças são costuradas e os quadros recortados em um canvas, e o resultado vira variável CSS.
  * Sem o pacote (ou se um arquivo faltar), o CSS usa as cores e os símbolos de reserva.
  */
-import { stableIconUrl } from './stableArt';
+import { paintPackStable, stableIconUrl, STABLE_CANVAS } from './stableArt';
 import { paintUnitFrame, type UniqueKind } from './unitVariants';
 
 export type Run = readonly [start: number, length: number];
@@ -179,8 +179,17 @@ export async function applyHudArt(root: HTMLElement, base: string): Promise<void
       set(`--cursor-${name}`, `url("${art.toDataURL()}") ${cursor.hotX} ${cursor.hotY}, ${cursor.fallback}`);
     })),
   ]);
-  // The stable's own icon does not depend on the pack, so it is there with or without it.
-  set('--art-blue-stable', `url("${stableIconUrl('blue')}")`);
-  set('--art-red-stable', `url("${stableIconUrl('red')}")`);
+  // The stable is the pack's Archery without its targets; without the pack, the painted barn stands in.
+  for (const [team, color] of [['blue', 'Yellow'], ['red', 'Red']] as const) {
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = STABLE_CANVAS.width;
+      canvas.height = STABLE_CANVAS.height;
+      paintPackStable(canvas.getContext('2d')!, await loadImage(url(`Buildings/${color} Buildings/Archery.png`)));
+      set(`--art-${team}-stable`, `url("${canvas.toDataURL()}")`);
+    } catch {
+      set(`--art-${team}-stable`, `url("${stableIconUrl(team)}")`);
+    }
+  }
   root.classList.add('has-hud-art');
 }
