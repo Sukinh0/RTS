@@ -5,10 +5,10 @@ import type { Simulation } from '../game/Simulation';
 
 type BuildableKind = Extract<BuildingKind, 'house' | 'barracks' | 'archery' | 'stable' | 'barricade' | 'tower'>;
 
-/** Barricades and towers are builder-only; houses and barracks also go to workers. */
-export function canBuildKind(unit: UnitEntity, kind: BuildableKind): boolean {
-  if (unit.kind === 'builder') return true;
-  return unit.kind === 'worker' && (kind === 'house' || kind === 'barracks' || kind === 'archery' || kind === 'stable');
+/** The worker raises every building; the separate builder survives only for old saves and tests. */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export function canBuildKind(unit: UnitEntity, _kind: BuildableKind): boolean {
+  return unit.kind === 'worker' || unit.kind === 'builder';
 }
 
 /**

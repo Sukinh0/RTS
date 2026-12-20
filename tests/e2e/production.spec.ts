@@ -91,7 +91,7 @@ test('base does not produce units and requires house to train workers', async ({
   await expect(trainBtn).not.toBeVisible();
 });
 
-test('house can produce a builder and builder has construction action bar', async ({ page }) => {
+test('house trains only workers (no builder button) and the base holds the construction bar', async ({ page }) => {
   // Gameplay interactions are isolated from autonomous red AI; battle AI is covered by seeded tournaments.
   await page.goto('/?noai=1');
   await expect(page.locator('#game')).toHaveAttribute('data-ready', 'true');
@@ -111,10 +111,14 @@ test('house can produce a builder and builder has construction action bar', asyn
   await page.mouse.click(houseSpot.x, houseSpot.y);
   await expect(page.locator('#selection-count')).toHaveText('Casa');
 
-  const produceBuilderBtn = page.locator('#btn-produce-builder');
-  await expect(produceBuilderBtn).toBeVisible();
-  await produceBuilderBtn.click();
-  await expect(page.locator('#command-feedback')).toContainText('Construtor adicionado à fila');
+  // The worker builds everything now: the Builder button is gone.
+  await expect(page.locator('#btn-produce-builder')).toHaveCount(0);
+  const produceWorkerBtn = page.locator('#btn-produce-worker');
+  await expect(produceWorkerBtn).toBeVisible();
+  const workersBefore = await page.evaluate(() => (window as Window & { __simulation?: Simulation }).__simulation!
+    .entities.all().filter((e: GameEntity) => e.kind === 'worker' && e.team === 'blue').length);
+  await produceWorkerBtn.click();
+  await expect(page.locator('#command-feedback')).toContainText('Operário adicionado à fila');
 
   // Training still runs through the genuine production system, but is
   // clock-stepped to avoid timing-dependent failures in software-rendered CI.
@@ -122,22 +126,11 @@ test('house can produce a builder and builder has construction action bar', asyn
   await expect.poll(async () => {
     return page.evaluate(() => {
       const sim = (window as Window & { __simulation?: Simulation }).__simulation;
-      return sim?.entities.all().some((e: GameEntity) => e.kind === 'builder' && e.team === 'blue');
+      return sim?.entities.all().filter((e: GameEntity) => e.kind === 'worker' && e.team === 'blue').length;
     });
-  }, { timeout: 15_000 }).toBe(true);
+  }, { timeout: 15_000 }).toBe(workersBefore + 1);
 
-  // Find builder position and select it
-  const builderCoord = await page.evaluate(() => {
-    const sim = (window as Window & { __simulation?: Simulation }).__simulation;
-    const b = sim?.entities.all().find((e: GameEntity) => e.kind === 'builder' && e.team === 'blue');
-    return b ? { x: b.x, y: b.y, id: b.id } : null;
-  });
-  expect(builderCoord).not.toBeNull();
-
-  const builderPos = await screenCell(page, builderCoord!.x, builderCoord!.y);
-  await page.mouse.click(builderPos.x, builderPos.y);
-
-  // The builder has no construction buttons any more: they live on the base
+  // Construction buttons live on the base.
   await expect(page.locator('#btn-build-house')).toHaveCount(0);
   await selectBase(page, screenCell);
   await expect(page.locator('#action-bar')).toContainText('Construir');

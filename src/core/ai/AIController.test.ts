@@ -249,7 +249,7 @@ describe('Fase 8 IA', () => {
     simulation.entities.spawnUnit('red', 'soldier', 174, 98);
     for (const x of [173, 172]) simulation.entities.spawnUnit('red', 'soldier', x, 98);
     simulation.fog.update();
-    expect(simulation.fog.isEntityVisible('red', tower)).toBe(true);
+    expect(simulation.fog.isEntityVisible('red', tower)).toBe(false);
     advanceSeconds(simulation, 2);
     expect(simulation.redAI!.currentIntent).toBe('AttackBase');
   });
@@ -456,7 +456,7 @@ describe('Fase 10 IA — Utility AI e Observabilidade', () => {
     expect(debug.desiredResources).toHaveProperty('stone');
   });
 
-  it('trains a builder and uses builder to construct barricades with wood and stone', () => {
+  it('never buys a separate builder: its workers raise barricades with wood and stone', () => {
     const simulation = new Simulation(42, true);
     // Grant resources
     simulation.teams.red.coins = 1000;
@@ -470,11 +470,10 @@ describe('Fase 10 IA — Utility AI e Observabilidade', () => {
     simulation.entities.createBuilding('red', 'house', 172, 94);
     simulation.fog.update();
 
-    // Advance for AI to produce worker and then builder
+    // Advance for the AI to work: no builder is trained, the workers do the building
     advanceSeconds(simulation, 15);
 
-    const builder = simulation.entities.all().find((e): e is UnitEntity => e.team === 'red' && e.kind === 'builder');
-    expect(builder).toBeDefined();
+    expect(simulation.entities.all().some((e) => e.team === 'red' && e.kind === 'builder')).toBe(false);
 
     // Advance for builder to place and build barricade
     advanceSeconds(simulation, 12);
@@ -504,7 +503,7 @@ describe('Fase 10 IA — Utility AI e Observabilidade', () => {
     expect(tower).toBeDefined();
   });
 
-  it('builder repairs a damaged base prioritizing survival', () => {
+  it('a worker repairs a damaged base prioritizing survival', () => {
     const simulation = new Simulation(42, true);
     simulation.teams.red.wood = 500;
     simulation.teams.red.stone = 500;
@@ -512,15 +511,15 @@ describe('Fase 10 IA — Utility AI e Observabilidade', () => {
     const base = simulation.entities.get('red-base') as BuildingEntity;
     base.hp = 50; // Damaged
 
-    const builder = simulation.entities.spawnUnit('red', 'builder', 174, 98);
     simulation.fog.update();
 
     advanceSeconds(simulation, 2);
 
     expect(simulation.redAI!.currentIntent).toBe('Repair');
-    const task = simulation.construction.taskFor(builder.id);
-    expect(task).toBeDefined();
-    expect(task?.phase).toMatch(/travel|repairing/);
+    const repairer = simulation.entities.all().find((e): e is UnitEntity => e.category === 'unit' && e.team === 'red'
+      && simulation.construction.taskFor(e.id) !== null);
+    expect(repairer?.kind).toBe('worker');
+    expect(simulation.construction.taskFor(repairer!.id)?.phase).toMatch(/travel|repairing/);
   });
 
   it('targets and attacks enemy barricades and towers in the field', () => {

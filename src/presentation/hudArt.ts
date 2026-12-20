@@ -4,6 +4,7 @@
  * peças são costuradas e os quadros recortados em um canvas, e o resultado vira variável CSS.
  * Sem o pacote (ou se um arquivo faltar), o CSS usa as cores e os símbolos de reserva.
  */
+import { stableIconUrl } from './stableArt';
 import { paintUnitFrame, type UniqueKind } from './unitVariants';
 
 export type Run = readonly [start: number, length: number];
@@ -68,7 +69,7 @@ const buildings = (color: string): Record<string, Crop> => ({
   house: { file: `Buildings/${color} Buildings/House1.png` },
   barracks: { file: `Buildings/${color} Buildings/Barracks.png` },
   archery: { file: `Buildings/${color} Buildings/Archery.png` },
-  stable: { file: `Buildings/${color} Buildings/Barracks.png` },
+  // The stable has no sheet in the pack: its icon is painted by stableArt.ts.
   tower: { file: `Buildings/${color} Buildings/Tower.png` },
   barricade: { file: 'Terrain/Resources/Wood/Wood Resource/Wood Resource.png' },
 });
@@ -178,5 +179,8 @@ export async function applyHudArt(root: HTMLElement, base: string): Promise<void
       set(`--cursor-${name}`, `url("${art.toDataURL()}") ${cursor.hotX} ${cursor.hotY}, ${cursor.fallback}`);
     })),
   ]);
+  // The stable's own icon does not depend on the pack, so it is there with or without it.
+  set('--art-blue-stable', `url("${stableIconUrl('blue')}")`);
+  set('--art-red-stable', `url("${stableIconUrl('red')}")`);
   root.classList.add('has-hud-art');
 }

@@ -64,7 +64,7 @@ export const STATIC_ENGLISH: Record<string, string> = {
   "Cancelar ação": "Cancel action",
   "Quem faz o quê": "Who does what",
   "Coleta recursos e se defende.": "Gathers resources and defends itself.",
-  "Constrói as estruturas.": "Builds structures.",
+  "Coleta, constrói todas as estruturas e repara.": "Gathers, builds every structure and repairs.",
   "Luta de perto.": "Fights up close.",
   "Inimigos próximos têm de mirar nele.": "Nearby enemies must target it.",
   "Ataca de longe.": "Attacks from afar.",

@@ -5,7 +5,7 @@ import { findPath } from '../../map/findPath';
 import type { Point, Team } from '../../map/MapGrid';
 import type { BuildCommand, BuildLineCommand, CommandFailureReason, CommandResult, RepairCommand } from '../commands/MoveCommand';
 import { EntityStore, type BuildingKind, type BuildingEntity, type UnitEntity } from '../entities/EntityStore';
-import { isTrainingKind } from '../entities/training';
+import { isTrainingKind, requiredBuildingFor } from '../entities/training';
 import type { TeamStock } from './EconomySystem';
 import { FogOfWar } from './FogOfWar';
 import { MovementSystem } from './MovementSystem';
@@ -178,13 +178,17 @@ export class ConstructionSystem {
     if (!builder || builder.category !== 'unit') return { accepted: false, reason: 'unknown-unit' };
     if (builder.team !== command.team) return { accepted: false, reason: 'wrong-owner' };
     if (builder.kind !== 'worker' && builder.kind !== 'builder') return { accepted: false, reason: 'not-worker' };
-    if ((command.buildingKind === 'barricade' || command.buildingKind === 'tower') && builder.kind !== 'builder') {
-      return { accepted: false, reason: 'not-builder' };
-    }
     if (currentTick < builder.cooldownUntilTick) return { accepted: false, reason: 'cooldown' };
 
     if (command.buildingKind !== 'house' && !isTrainingKind(command.buildingKind) && command.buildingKind !== 'barricade' && command.buildingKind !== 'tower') {
       return { accepted: false, reason: 'invalid-unit-kind' };
+    }
+
+    // A building may need another one standing first (`requiresBuilding` in balance.v1.json).
+    const required = requiredBuildingFor(command.buildingKind);
+    if (required && !this.entities.all().some((e) => e.category === 'building' && e.team === command.team
+      && e.kind === required && !e.underConstruction)) {
+      return { accepted: false, reason: 'missing-prerequisite-building' };
     }
 
     const [bx, by] = command.position;
@@ -289,7 +293,7 @@ export class ConstructionSystem {
     const builder = this.entities.get(command.builderId);
     if (!builder || builder.category !== 'unit') return { valid: false, reason: 'unknown-unit' };
     if (builder.team !== command.team) return { valid: false, reason: 'wrong-owner' };
-    if (builder.kind !== 'builder') return { valid: false, reason: 'not-builder' };
+    if (builder.kind !== 'worker' && builder.kind !== 'builder') return { valid: false, reason: 'not-builder' };
     if (currentTick < builder.cooldownUntilTick) return { valid: false, reason: 'cooldown' };
 
     const { cells } = command;
@@ -578,7 +582,7 @@ export class ConstructionSystem {
     if (building.underConstruction && building.outpost) return { accepted: false, reason: 'unsupported-building' };
     // The same order on an unfinished building takes the work up again.
     if (building.underConstruction) return this.resume(builder, building, currentTick);
-    if (builder.kind !== 'builder') return { accepted: false, reason: 'not-builder' };
+    if (builder.kind !== 'worker' && builder.kind !== 'builder') return { accepted: false, reason: 'not-builder' };
     if (building.hp >= building.maxHp) return { accepted: false, reason: 'building-at-max-hp' };
 
     if (currentTick < builder.cooldownUntilTick) return { accepted: false, reason: 'cooldown' };
@@ -646,10 +650,8 @@ export class ConstructionSystem {
 
   /** Continues an abandoned building: nothing is charged again and progress is kept. */
   private resume(builder: UnitEntity, building: BuildingEntity, currentTick: number): CommandResult {
-    const advanced = building.kind === 'barricade' || building.kind === 'tower';
-    if (builder.kind !== 'builder' && (advanced || builder.kind !== 'worker')) {
-      return { accepted: false, reason: advanced ? 'not-builder' : 'not-worker' };
-    }
+    // The worker raises everything; the legacy builder is still accepted.
+    if (builder.kind !== 'builder' && builder.kind !== 'worker') return { accepted: false, reason: 'not-worker' };
     // Only one unit works on a foundation, as when it was started.
     if ([...this.tasks.values()].some((task) => task.buildingId === building.id)) {
       return { accepted: false, reason: 'under-construction' };

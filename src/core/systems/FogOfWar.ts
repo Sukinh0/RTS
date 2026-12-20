@@ -35,6 +35,9 @@ interface TeamFog {
   revealedCount: number;
 }
 
+// Cell states: 0 unknown, 1 explored, 2 visible (see STATE_NAMES).
+const CELL_VISIBLE = 2;
+
 const TOWER_HALF_SPAN = 9;
 
 const STATE_NAMES: FogState[] = ['unknown', 'explored', 'visible'];
@@ -132,16 +135,22 @@ export class FogOfWar {
     return [...unique.values()].map((building) => ({ ...building }));
   }
 
-  /** A cell without fog: anything in it is observed live, even outside current vision radii. */
+  /** A cell that is no longer unknown (explored or visible): its terrain and remembered buildings are known. */
   isRevealed(team: Team, x: number, y: number): boolean {
     const state = this.stateAt(team, x, y);
     return state !== null && state !== 'unknown';
   }
 
+  /** Live sight: the cell is inside some friendly vision right now (not merely explored earlier). */
+  isLive(team: Team, x: number, y: number): boolean {
+    return this.map.contains(x, y) && this.teams[team].state[this.index(x, y)] === CELL_VISIBLE;
+  }
+
   isEntityVisible(team: Team, entity: GameEntity): boolean {
     if (entity.team === team) return true;
     if (entity.category === 'unit') {
-      if (!this.isRevealed(team, entity.x, entity.y)) return false;
+      // Classic RTS fog: enemy units show only on cells in current vision, never on merely explored ground.
+      if (!this.isLive(team, entity.x, entity.y)) return false;
       // A hidden ambusher stays out of sight even on revealed ground, towers included.
       if (entity.hidden) return this.enemyWithin(entity, RACE_CONFIG.units.ambusher.revealDistance);
       if (entity.inCover && !this.enemyWithin(entity, FOREST_COVER.revealDistance)) return false;
@@ -151,7 +160,7 @@ export class FogOfWar {
     }
     for (let y = entity.y; y < entity.y + entity.height; y += 1) {
       for (let x = entity.x; x < entity.x + entity.width; x += 1) {
-        if (this.isRevealed(team, x, y)) return true;
+        if (this.isLive(team, x, y)) return true;
       }
     }
     return false;
@@ -225,7 +234,11 @@ export class FogOfWar {
         if (state[index] !== 0) fog.terrain[index] = this.map.terrainAtIndex(index);
       }
     }
-    this.rememberBuildings(fog, fog.revealedCount);
+    // The building memory depends on which cells are live now: an order-independent hash of the live
+    // set (plus its size) stands in for "did vision change" without comparing arrays.
+    let liveHash = 0;
+    for (let i = 0; i < now.length; i += 1) liveHash = (liveHash + Math.imul(now[i] + 1, 2654435761)) >>> 0;
+    this.rememberBuildings(fog, now.length, liveHash);
   }
 
   /** Rebuilds what the team's buildings see, but only when a building or the sight rule changed since the last build. */
@@ -270,20 +283,24 @@ export class FogOfWar {
     fog.buildingCells = Int32Array.from(cells);
   }
 
-  /** Revealed cells remember exactly the buildings that stand on them now. */
-  private rememberBuildings(fog: TeamFog, revealed: number): void {
-    // Memory depends only on the roster, each building's hp/owner and which cells are revealed
-    // (revealing is monotonic, so an equal count means the same cells). Unchanged: nothing to redo.
+  /**
+   * Live cells mirror exactly the buildings standing on them now; explored cells keep the last
+   * snapshot seen while they were live, so nothing built, damaged or destroyed in the dark leaks out.
+   */
+  private rememberBuildings(fog: TeamFog, liveCount: number, liveHash: number): void {
+    // Memory depends only on the roster, each building's hp/owner and which cells are live now.
     const signature = this.buildingSignature;
     signature.length = 0;
-    signature.push(this.entities.revision, revealed);
+    signature.push(this.entities.revision, liveCount, liveHash);
     for (const entity of this.entities.all()) {
       if (entity.category === 'building') signature.push(entity.hp, entity.maxHp, entity.team === 'blue' ? 1 : entity.team === 'red' ? 2 : 0);
     }
     const previous = fog.buildingSignature;
     if (previous && previous.length === signature.length && previous.every((value, i) => value === signature[i])) return;
     fog.buildingSignature = signature.slice();
+    // A live cell with no building on it forgets whatever was remembered there.
     for (const index of fog.buildings.keys()) {
+      if (fog.state[index] !== CELL_VISIBLE) continue;
       const occupant = this.entities.atCell(index % this.map.width, Math.floor(index / this.map.width));
       if (occupant?.category !== 'building') fog.buildings.delete(index);
     }
@@ -294,7 +311,7 @@ export class FogOfWar {
       for (let y = entity.y; y < entity.y + entity.height; y += 1) {
         for (let x = entity.x; x < entity.x + entity.width; x += 1) {
           const index = this.index(x, y);
-          if (fog.state[index] !== 0 && this.entities.atCell(x, y) === entity) seen.push([index, snapshot]);
+          if (fog.state[index] === CELL_VISIBLE && this.entities.atCell(x, y) === entity) seen.push([index, snapshot]);
         }
       }
     }

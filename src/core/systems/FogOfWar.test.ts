@@ -22,21 +22,54 @@ describe('Fase 4 fog and stealth', () => {
     expect(simulation.fog.cell('blue', 100, 20)).toEqual({ state: 'explored', terrain: 'plain', building: null });
   });
 
-  it('shows buildings and troops live in revealed areas after vision leaves', () => {
+  it('keeps explored ground frozen: no live troops, buildings or changes, only the last building seen', () => {
     const simulation = new Simulation(1);
     expect(simulation.entities.moveUnit('blue-worker-1', 172, 100)).toBe(true);
     simulation.fog.update();
+    const redBase = simulation.entities.get('red-base');
+    if (!redBase) throw new Error('Missing red base');
+    expect(simulation.fog.stateAt('blue', 176, 100)).toBe('visible');
+    const seenHp = redBase.hp;
+    expect(simulation.fog.isEntityVisible('blue', redBase)).toBe(true);
     expect(simulation.entities.moveUnit('blue-worker-1', 25, 99)).toBe(true);
     simulation.fog.update();
     expect(simulation.fog.stateAt('blue', 176, 100)).toBe('explored');
-    const redBase = simulation.entities.get('red-base');
-    if (!redBase) throw new Error('Missing red base');
     redBase.hp = 50;
     const soldier = simulation.entities.spawnUnit('red', 'soldier', 172, 100);
     simulation.fog.update();
     const visible = simulation.fog.visibleEntities('blue').map((entity) => entity.id);
-    expect(visible).toEqual(expect.arrayContaining(['red-base', soldier.id]));
+    expect(visible).not.toContain('red-base');
+    expect(visible).not.toContain(soldier.id);
+    expect(simulation.fog.isEntityVisible('blue', redBase)).toBe(false);
+    // The remembered base is the one last seen, not the damaged one standing there now.
+    expect(simulation.fog.knownBuildings('blue').find((building) => building.id === 'red-base')?.hp).toBe(seenHp);
+    // Back in sight, both the live troop and the live building state show again.
+    expect(simulation.entities.moveUnit('blue-worker-1', 172, 101)).toBe(true);
+    simulation.fog.update();
+    expect(simulation.fog.visibleEntities('blue').map((entity) => entity.id)).toEqual(expect.arrayContaining(['red-base', soldier.id]));
     expect(simulation.fog.knownBuildings('blue').find((building) => building.id === 'red-base')?.hp).toBe(50);
+  });
+
+  it('does not reveal buildings raised or destroyed in the dark until the cell is live again', () => {
+    const simulation = new Simulation(1);
+    simulation.map.setTerrain(100, 20, 'plain');
+    simulation.map.setTerrain(101, 20, 'plain');
+    simulation.map.setTerrain(102, 20, 'plain');
+    const lookout = simulation.entities.spawnUnit('blue', 'scout', 100, 20);
+    simulation.fog.update();
+    const house = simulation.entities.createBuilding('red', 'house', 100, 20);
+    simulation.fog.update();
+    expect(simulation.fog.knownBuildings('blue').some((building) => building.id === house.id)).toBe(true);
+    simulation.entities.remove(lookout.id);
+    simulation.fog.update();
+    expect(simulation.fog.stateAt('blue', 100, 20)).toBe('explored');
+    // Destroyed while unseen: the memory stays, a ghost until someone looks again.
+    simulation.entities.remove(house.id);
+    simulation.fog.update();
+    expect(simulation.fog.knownBuildings('blue').some((building) => building.id === house.id)).toBe(true);
+    simulation.entities.spawnUnit('blue', 'scout', 100, 20);
+    simulation.fog.update();
+    expect(simulation.fog.knownBuildings('blue').some((building) => building.id === house.id)).toBe(false);
   });
 
   it('keeps an undetected scout hidden in a revealed area', () => {

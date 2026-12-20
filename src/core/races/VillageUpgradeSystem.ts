@@ -67,6 +67,11 @@ export class VillageUpgradeSystem {
     return UPGRADE_ORDER.find((kind) => !this.standing(villageId, kind)) ?? null;
   }
 
+  /** Every work the village still lacks, in the default order: the choices the player has. */
+  availableKinds(villageId: string): UpgradeKind[] {
+    return UPGRADE_ORDER.filter((kind) => !this.standing(villageId, kind));
+  }
+
   jobOf(villageId: string): { kind: UpgradeKind; delivering: boolean } | null {
     const job = this.works.get(villageId)?.job;
     return job ? { kind: job.kind, delivering: job.buildingId === null } : null;
@@ -80,8 +85,10 @@ export class VillageUpgradeSystem {
     if (!this.races[command.team] || !state.choice) return { accepted: false, reason: 'upgrade-unavailable' };
     const works = this.worksOf(village.id);
     if (works.job) return { accepted: false, reason: 'upgrade-in-progress' };
-    const kind = this.nextKind(village.id);
-    if (!kind) return { accepted: false, reason: 'upgrade-unavailable' };
+    const kind = command.upgradeKind ?? this.nextKind(village.id);
+    if (!kind || !UPGRADE_ORDER.includes(kind) || this.standing(village.id, kind)) {
+      return { accepted: false, reason: 'upgrade-unavailable' };
+    }
     if (!this.findSpot(village, kind)) return { accepted: false, reason: 'blocked' };
     const stock = this.stocks[command.team];
     if (stock.coins < CONFIG.cost) return { accepted: false, reason: 'insufficient-coins' };

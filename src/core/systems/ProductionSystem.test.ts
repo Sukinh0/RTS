@@ -202,4 +202,53 @@ describe('Fase 6 production', () => {
     });
     expect(produceResult).toEqual({ accepted: false, reason: 'invalid-unit-kind' });
   });
+
+  describe('emergency worker at the Base (anti-softlock)', () => {
+    const stranded = () => {
+      const simulation = new Simulation(1);
+      for (const e of simulation.entities.all()) {
+        if (e.team === 'blue' && (e.category === 'unit' || (e.category === 'building' && e.kind === 'house'))) {
+          simulation.entities.remove(e.id);
+        }
+      }
+      return simulation;
+    };
+    const produce = (simulation: Simulation) =>
+      simulation.issueCommand({ type: 'produce', team: 'blue', buildingId: 'blue-base', unitKind: 'worker' });
+
+    it('opens only with no civilian and no ready house, and then charges the normal price', () => {
+      const simulation = stranded();
+      simulation.teams.blue.coins = BALANCE.units.worker.coins;
+      simulation.teams.blue.wood = 0;
+      expect(simulation.production.emergencyWorker('blue')).toEqual({ available: true, free: false });
+      const before = simulation.teams.blue.coins;
+      expect(produce(simulation)).toEqual({ accepted: true });
+      expect(simulation.teams.blue.coins).toBe(before - BALANCE.units.worker.coins);
+      // A queued worker already counts as a civilian: no second emergency order.
+      expect(simulation.production.emergencyWorker('blue').available).toBe(false);
+      expect(produce(simulation)).toEqual({ accepted: false, reason: 'invalid-unit-kind' });
+    });
+
+    it('is closed while the side still has a worker', () => {
+      const simulation = new Simulation(1);
+      expect(simulation.production.emergencyWorker('blue').available).toBe(false);
+    });
+
+    it('with no gold and no colonized village gives one free rescue, at double time, once only', () => {
+      const simulation = stranded();
+      simulation.teams.blue.coins = 0;
+      simulation.teams.blue.wood = 0;
+      expect(simulation.production.emergencyWorker('blue')).toEqual({ available: true, free: true });
+      expect(produce(simulation)).toEqual({ accepted: true });
+      expect(simulation.teams.blue.coins).toBe(0);
+      const item = simulation.production.queueFor('blue-base')[0];
+      expect(item.totalTicks).toBe(Math.round(BALANCE.units.worker.productionSeconds * TICKS_PER_SECOND) * 2);
+      advanceSeconds(simulation, BALANCE.units.worker.productionSeconds * 2 + 1);
+      expect(simulation.entities.all().filter((e) => e.team === 'blue' && e.category === 'unit' && e.kind === 'worker')).toHaveLength(1);
+      // The rescue is spent: losing that worker too gives no second free one.
+      for (const e of simulation.entities.all()) if (e.team === 'blue' && e.category === 'unit') simulation.entities.remove(e.id);
+      expect(simulation.production.emergencyWorker('blue')).toEqual({ available: true, free: false });
+      expect(produce(simulation)).toEqual({ accepted: false, reason: 'insufficient-coins' });
+    });
+  });
 });

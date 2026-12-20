@@ -66,7 +66,7 @@ export class EconomySystem {
     const worker = this.entities.get(command.unitId);
     if (!worker || worker.category !== 'unit') return { accepted: false, reason: 'unknown-unit' };
     if (worker.team !== command.team) return { accepted: false, reason: 'wrong-owner' };
-    if (worker.kind !== 'worker') return { accepted: false, reason: 'not-worker' };
+    if (worker.kind !== 'worker' && worker.kind !== 'builder') return { accepted: false, reason: 'not-worker' };
     if (currentTick < worker.cooldownUntilTick) return { accepted: false, reason: 'cooldown' };
     const [x, y] = command.target;
     if (this.fog.stateAt(command.team, x, y) === 'unknown') return { accepted: false, reason: 'invalid-destination' };

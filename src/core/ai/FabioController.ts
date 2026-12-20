@@ -99,7 +99,7 @@ export interface FabioTuning {
   outposts: number;
   /** 1 also screens the sides of every tower, not only the front. */
   wallRing: number;
-  /** Builders kept alive; more of them build and repair in parallel. */
+  /** Workers that may repair and fortify at once (the builder is now the worker); the key keeps saved training JSONs valid. */
   builders: number;
   /** 1 raises a tower beside each village he holds. */
   villageGuard: number;
@@ -116,7 +116,7 @@ export const FABIO_ORIGINAL: Readonly<FabioTuning> = {
 
 type Resource = 'mine' | 'wood' | 'stone';
 type Goal =
-  | { type: 'unit'; kind: 'worker' | 'builder' }
+  | { type: 'unit'; kind: 'worker' }
   | { type: 'building'; kind: Extract<BuildingKind, 'house' | 'barracks' | 'archery' | 'stable' | 'tower'> };
 
 const HOME_RADIUS = 30;
@@ -270,7 +270,7 @@ export class FabioController implements TeamController {
     this.protectWorkers(base, workers, enemyFighters);
     this.assignWorkers(workers.filter((w) => !enemyFighters.some((e) => distance(e, w) <= WORKER_DANGER)
       && !this.enemyTowers.covers(w)), buildings);
-    this.runBuilder(tick, base, units.filter((u) => u.kind === 'builder'), buildings, enemyFighters);
+    this.runBuilder(tick, base, units.filter((u) => u.kind === 'worker' || u.kind === 'builder'), buildings, enemyFighters);
     this.spend(tick, base, units, buildings, fighters.length, threats.length > 0);
     this.runScout(army.find((u) => u.kind === 'scout'), threats.length > 0);
     const sheltered = this.runRace(base, support, fighters, enemies, threats.length > 0);
@@ -383,8 +383,8 @@ export class FabioController implements TeamController {
       return busy;
     }
     if (tick < HARASS_AFTER_SECONDS * 30 || tick < this.harassCooldownUntil || this.retreating) return busy;
-    const free = this.sortable(fighters.filter((u) => !this.raid.has(u.id) && u.id !== this.holderId
-      && !this.villageGroup.has(u.id) && !this.simulation.garrisons.isHeadingTo(u.id)));
+    const free = fighters.filter((u) => !this.raid.has(u.id) && u.id !== this.holderId
+      && !this.villageGroup.has(u.id) && !this.simulation.garrisons.isHeadingTo(u.id));
     const picked = pickHarassers(free);
     if (!picked) return busy;
     // A worker in sight is the target; with none, the group goes looking along the enemy's side of the map.
@@ -550,10 +550,11 @@ export class FabioController implements TeamController {
     const surplus = this.simulation.teams[this.team].coins >= SURPLUS_COINS ? EXTRA_BARRACKS : 0;
     const barracksLimit = this.tuning.maxBarracks + surplus;
     const workers = units.filter((u) => u.kind === 'worker').length + this.queued(buildings, 'worker');
-    const builders = units.filter((u) => u.kind === 'builder').length + this.queued(buildings, 'builder');
+    // The worker builds and repairs everything: every worker is a pair of hands for the works.
+    const builders = workers;
     const trained = this.trained();
     const capacity = this.simulation.production.getCapacity(this.team);
-    const civilians = (kind: 'worker' | 'builder'): Goal =>
+    const civilians = (kind: 'worker'): Goal =>
       capacity.civilianUnits + capacity.civilianQueued >= capacity.civilianCapacity
         ? { type: 'building', kind: 'house' } : { type: 'unit', kind };
 
@@ -568,7 +569,6 @@ export class FabioController implements TeamController {
       return civilians('worker');
     }
     if (trained < this.habits.soldiersBeforeBuilder) return null;
-    if (builders === 0) return civilians('builder');
     if (trained < 2) return null;
     if (count('house') < 2) return { type: 'building', kind: 'house' };
     if (trained < 3) return null;
@@ -586,7 +586,6 @@ export class FabioController implements TeamController {
     // Later: 6 workers mid game and 8 at the end; towers before the second barracks.
     const target = trained >= 12 || tick >= 600 * 30 ? this.tuning.workersLate : this.tuning.workersMid;
     if (workers < Math.min(target, 4)) return civilians('worker');
-    if (builders < this.tuning.builders && count('tower') > 0) return civilians('builder');
     const towersHome = this.homeTowers(buildings).length;
     if (towersHome === 0 && this.tuning.towers > 0 && (this.defendedOnce || army >= 5)) return { type: 'building', kind: 'tower' };
     if (workers < target) return civilians('worker');
@@ -639,7 +638,7 @@ export class FabioController implements TeamController {
       return;
     }
     if (buildings.some((b) => b.kind === goal.kind && b.underConstruction)) return;
-    const builders = units.filter((u) => goal.kind === 'tower' ? u.kind === 'builder' : u.kind === 'worker');
+    const builders = units.filter((u) => u.kind === 'worker' || u.kind === 'builder');
     const free = builders.filter((u) => !this.simulation.construction.taskFor(u.id) && tick >= u.cooldownUntilTick);
     if (free.length === 0) return;
     const spot = goal.kind === 'tower' ? this.towerSpot(base, buildings) : this.spotNear(base.x, base.y, goal.kind, 14);
@@ -654,10 +653,6 @@ export class FabioController implements TeamController {
       && !this.simulation.upgrades.isIdle(b) && this.simulation.production.queueFor(b.id).length === 0);
     if (!buildings.some((b) => isTrainingKind(b.kind) && !b.underConstruction)) return;
     const trained = this.trained();
-    // His builder comes before (or right after) the first soldier.
-    if (trained >= this.habits.soldiersBeforeBuilder && trained > 0
-      && !units.some((u) => u.kind === 'builder') && this.queued(buildings, 'builder') === 0 && !underAttack
-      && coins < unitCost(this.race, 'builder').coins + unitCost(this.race, 'soldier').coins) return;
     // Every free trainer gets an order while there are coins and room, not one troop per decision.
     const unique = uniqueUnitOf(this.race);
     let budget = coins;
@@ -679,8 +674,12 @@ export class FabioController implements TeamController {
   private missingTrainer(buildings: BuildingEntity[]): 'archery' | 'stable' | null {
     const has = (kind: BuildingKind) => buildings.some((b) => b.kind === kind);
     const wants = (kind: UnitKind, ratio: number) => (this.floors[kind] ?? 0) > 0 || ratio > 0;
-    if (!has('archery') && wants('archer', this.tuning.archerRatio)) return 'archery';
-    if (!has('stable') && (wants('knight', this.tuning.knightRatio) || wants('scout', 1))) return 'stable';
+    // Which building makes a troop is read from the configuration, not assumed here.
+    const home = (kind: UnitKind) => trainingBuildingFor(kind, uniqueUnitOf(this.race));
+    const archery = home('archer');
+    if (archery && archery !== 'barracks' && !has(archery) && wants('archer', this.tuning.archerRatio)) return archery as 'archery' | 'stable';
+    const stable = home('knight');
+    if (stable && stable !== 'barracks' && !has(stable) && (wants('knight', this.tuning.knightRatio) || wants('scout', 1))) return stable as 'archery' | 'stable';
     return null;
   }
 
@@ -792,8 +791,13 @@ export class FabioController implements TeamController {
   private runBuilder(
     tick: number, base: BuildingEntity, builders: UnitEntity[], buildings: BuildingEntity[], enemyFighters: UnitEntity[],
   ): void {
-    const builder = builders.find((b) => !this.simulation.construction.taskFor(b.id)
-      && !b.moveTarget && tick >= b.cooldownUntilTick);
+    // `tuning.builders` caps how many workers repair or fortify at once; the rest keep the economy going.
+    const working = builders.filter((b) => this.simulation.construction.taskFor(b.id) !== null).length;
+    if (working >= Math.max(1, this.tuning.builders)) return;
+    const available = builders.filter((b) => !this.simulation.construction.taskFor(b.id) && tick >= b.cooldownUntilTick);
+    // An idle worker first, then a wood or stone gatherer (even on its way); never a gold miner.
+    const builder = available.find((b) => !b.moveTarget && this.simulation.economy.taskFor(b.id) === null)
+      ?? available.find((b) => this.simulation.economy.taskFor(b.id) !== null && this.simulation.economy.taskFor(b.id)?.kind !== 'mine');
     if (!builder) return;
     const stock = this.simulation.teams[this.team];
     const damaged = buildings.filter((b) => !b.underConstruction && b.hp < b.maxHp
@@ -866,16 +870,6 @@ export class FabioController implements TeamController {
     if (idle.length > 0) dispatchGroupAttackMove(this.simulation, this.team, idle, destination, idle.length > 1 ? 'block' : null);
   }
 
-  /**
-   * With platoons, a group below six cannot leave the base. Keeps the units an order out of it would
-   * reach: those already outside, or in a platoon of six or more. Everyone, when platoons are off.
-   */
-  private sortable(units: UnitEntity[]): UnitEntity[] {
-    if (!this.simulation.platoons.enabled) return units;
-    const target: Point = mapCenter(this.simulation);
-    return units.filter((u) => !this.simulation.platoons.blocksLeaving(this.team, u.id, target));
-  }
-
   private command(
     tick: number, base: BuildingEntity, fighters: UnitEntity[], enemies: GameEntity[],
     enemyFighters: UnitEntity[], threats: UnitEntity[],
@@ -905,7 +899,7 @@ export class FabioController implements TeamController {
     const harassBusy = this.runHarass(tick, fighters, enemies, enemyFighters, home);
     if (harassBusy.size > 0) fighters = fighters.filter((u) => !harassBusy.has(u.id));
     // With platoons, a group below six cannot leave the base: only the units that can go count for an attack.
-    const sortie = (units: UnitEntity[]) => this.sortable(units);
+    const sortie = (units: UnitEntity[]) => units;
 
     const raiders = fighters.filter((u) => this.raid.has(u.id));
     if (raiders.length > 0) {
@@ -1038,7 +1032,7 @@ export class FabioController implements TeamController {
       return busy;
     }
     if (this.raid.size > 0 || this.retreating || tick - this.lastThreatTick < VILLAGE_CALM_SECONDS * 30) return busy;
-    const free = this.sortable(fighters.filter((u) => u.id !== this.holderId && !this.simulation.garrisons.isHeadingTo(u.id)));
+    const free = fighters.filter((u) => u.id !== this.holderId && !this.simulation.garrisons.isHeadingTo(u.id));
     const target = pickVillage(villages, this.team, home, free.length);
     if (!target) return busy;
     this.villageTarget = target.id;
