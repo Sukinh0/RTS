@@ -3,7 +3,7 @@ import type { Team } from '../../map/MapGrid';
 import type { BuildingKind, UnitEntity } from '../entities/EntityStore';
 import type { Simulation } from '../game/Simulation';
 
-type BuildableKind = Extract<BuildingKind, 'house' | 'barracks' | 'archery' | 'stable' | 'barricade' | 'tower'>;
+type BuildableKind = Extract<BuildingKind, 'house' | 'barracks' | 'archery' | 'stable' | 'barricade' | 'tower' | 'lookout'>;
 
 /** The worker raises every building; the separate builder survives only for old saves and tests. */
 // eslint-disable-next-line @typescript-eslint/no-unused-vars

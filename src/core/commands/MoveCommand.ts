@@ -30,7 +30,7 @@ export interface BuildCommand {
   type: 'build';
   team: Team;
   builderId: string;
-  buildingKind: Extract<BuildingKind, 'house' | 'barracks' | 'archery' | 'stable' | 'barricade' | 'tower'>;
+  buildingKind: Extract<BuildingKind, 'house' | 'barracks' | 'archery' | 'stable' | 'barricade' | 'tower' | 'lookout'>;
   position: Point;
 }
 

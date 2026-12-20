@@ -2053,3 +2053,9 @@ html:not(.has-hud-art) #coach .coach-icon::after { content: attr(data-glyph); di
 }
 /* O minimapa mostraria só mar: no treino ele fica escondido. */
 .practice-match #minimap-section { visibility: hidden; }
+
+/* Phone: the page itself never scrolls or bounces, so Safari's toolbars stay put and the size is steady. */
+@media (pointer: coarse) {
+  html, body:not(.visual-calibration-mode) { position: fixed; inset: 0; overflow: hidden; overscroll-behavior: none; }
+  #game, #game canvas { touch-action: none; }
+}

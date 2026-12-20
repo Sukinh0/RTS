@@ -141,6 +141,8 @@ export const BUILDING_VISUALS: Record<BuildingKind, DisplayMetrics> = {
   // The archery uses the pack's Archery sheet; the stable is painted by stableArt.ts.
   archery: { width: 36, height: 48, visibleWidth: 34.5, visibleHeight: 35.1, originX: 0.5, originY: 0.957 },
   stable: { width: 36, height: 48, visibleWidth: 34.5, visibleHeight: 35.1, originX: 0.5, originY: 0.957 },
+  // The lookout post is painted by lookoutArt.ts.
+  lookout: { width: 14, height: 28, visibleWidth: 12, visibleHeight: 24, originX: 0.5, originY: 0.93 },
   tower: { width: 24, height: 48, visibleWidth: 22.5, visibleHeight: 34.5, originX: 0.5, originY: 0.898 },
   barricade: { width: 16, height: 18.67, visibleWidth: 15, visibleHeight: 11, originX: 0.5, originY: 0.839 },
   // Composed by worksArt.ts. Without the pack it borrows the house art, tinted and marked with a coin.
@@ -276,7 +278,7 @@ const staticAssets = {
 } as const;
 
 const buildingFiles: Record<BuildingKind, string> = {
-  base: 'Castle', house: 'House1', barracks: 'Barracks', archery: 'Archery', stable: '', tower: 'Tower',
+  base: 'Castle', house: 'House1', barracks: 'Barracks', archery: 'Archery', stable: '', lookout: '', tower: 'Tower',
   // No wall/fence/palisade exists in this free pack. A rock keeps the 1x1 footprint legible.
   barricade: '', village: 'House1', goldmine: 'House1',
 };

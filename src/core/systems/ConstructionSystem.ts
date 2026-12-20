@@ -180,7 +180,7 @@ export class ConstructionSystem {
     if (builder.kind !== 'worker' && builder.kind !== 'builder') return { accepted: false, reason: 'not-worker' };
     if (currentTick < builder.cooldownUntilTick) return { accepted: false, reason: 'cooldown' };
 
-    if (command.buildingKind !== 'house' && !isTrainingKind(command.buildingKind) && command.buildingKind !== 'barricade' && command.buildingKind !== 'tower') {
+    if (command.buildingKind !== 'house' && !isTrainingKind(command.buildingKind) && command.buildingKind !== 'barricade' && command.buildingKind !== 'tower' && command.buildingKind !== 'lookout') {
       return { accepted: false, reason: 'invalid-unit-kind' };
     }
 
