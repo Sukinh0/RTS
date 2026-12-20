@@ -317,3 +317,29 @@ describe('taking a match up again after both closed the game', () => {
     expect(players.map((p) => p.room.status(now()))).toEqual(['playing', 'playing']);
   });
 });
+
+describe('a page coming back while the other side kept running', () => {
+  it('takes the live history, not its own older save', () => {
+    const { net, lines, players, run, settle, now } = match();
+    run(300);
+    const stale = players[0].room.snapshot()!;
+    run(300); // blue keeps playing after the save, then loses the page
+    lines.blue.drop();
+    run(20);
+    const simulation = new Simulation(7);
+    const room = new Room(simulation, {
+      channel: net.connect('blue').channel, side: 'blue', map: 'seed-7', id: 'blue-again', saved: stale,
+      onStart: () => {},
+      onResume: (own, theirs) => {
+        simulation.setRace('blue', own);
+        simulation.setRace('red', theirs);
+        simulation.platoons.enabled = true;
+      },
+    });
+    players[0] = { side: 'blue', simulation, room, refused: [] };
+    run(600);
+    settle();
+    expect(players.map((p) => p.room.status(now()))).toEqual(['playing', 'playing']);
+    expect(stateHash(players[0].simulation)).toBe(stateHash(players[1].simulation));
+  });
+});

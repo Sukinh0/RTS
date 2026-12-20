@@ -47,6 +47,9 @@ function pageKey(code: string, side: string): string {
 /** The server pings every 15 s: this long in silence means the line is dead. */
 const SILENCE_MS = 40_000;
 const RETRY_MS = [500, 1000, 2000, 4000, 5000];
+/** The side may still look held by a line that is dead; the server frees it within seconds. */
+const SIDE_RETRIES = 12;
+const SIDE_RETRY_MS = 1500;
 
 /**
  * The connection to the room server, on the same address the game came from. It comes back by
@@ -63,6 +66,7 @@ export function serverChannel(base: string, code: string, side: 'blue' | 'red'):
   let retry: ReturnType<typeof setTimeout>;
   let silence: ReturnType<typeof setTimeout>;
   let failures = 0;
+  let refused = 0;
   let over = false;
 
   const drop = () => {
@@ -92,8 +96,14 @@ export function serverChannel(base: string, code: string, side: 'blue' | 'red'):
       if (message.type !== 'ping') receive(message);
     };
     socket.onclose = (event) => {
-      // The server refused: trying again would not help.
-      if (event.code >= 4000 && event.code < 5000) {
+      if (event.code === 4001 && refused < SIDE_RETRIES) {
+        // Maybe the line that holds the side is the one of this very player, from before the app closed.
+        refused += 1;
+        drop();
+        link(false);
+        retry = setTimeout(connect, SIDE_RETRY_MS);
+      } else if (event.code >= 4000 && event.code < 5000) {
+        // The server refused: trying again would not help.
         over = true;
         drop();
         lost(event.code === 4001 || event.code === 4003 ? 'side-taken' : 'offline');

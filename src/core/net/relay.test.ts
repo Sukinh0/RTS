@@ -87,4 +87,26 @@ describe('room server', () => {
     blue.close();
     red.close();
   });
+
+  it('lets a page take the side of a connection that no longer answers', async () => {
+    // The app was closed: the old line is still open on the server, and the new page has another key.
+    const ghost = await new Promise<WebSocket>((done) => {
+      const socket = new WebSocket(`${address}?sala=f&lado=blue&k=old`, { autoPong: false });
+      socket.on('open', () => done(socket));
+    });
+    const gone = closed(ghost);
+    const fresh = await open('sala=f&lado=blue&k=new');
+    await new Promise((done) => setTimeout(done, 5000));
+    expect(fresh.readyState).toBe(WebSocket.OPEN);
+    await gone;
+    fresh.close();
+  }, 15_000);
+
+  it('still refuses a side whose owner is there', async () => {
+    const owner = await open('sala=g&lado=blue&k=one');
+    const other = await open('sala=g&lado=blue&k=two');
+    expect(await closed(other)).toBe(4001);
+    expect(owner.readyState).toBe(WebSocket.OPEN);
+    owner.close();
+  }, 15_000);
 });
