@@ -1,3 +1,4 @@
+import { installViewportSync } from './viewportSync';
 import Phaser from 'phaser';
 import { MapScene } from './presentation/MapScene';
 import { VisualCalibrationScene } from './presentation/VisualCalibrationScene';
@@ -28,7 +29,7 @@ const initialScene = visualDebug
 
 const capPolicy = frameCapPolicy(window.location.search, window.matchMedia?.('(pointer: coarse)').matches ?? false);
 
-new Phaser.Game({
+const game = new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'game',
   width: unitVisualDebug ? 1440 : 960,
@@ -40,3 +41,4 @@ new Phaser.Game({
   render: { powerPreference: 'low-power' },
   scale: { mode: visualDebug ? Phaser.Scale.FIT : Phaser.Scale.RESIZE, parent: 'game', autoCenter: Phaser.Scale.CENTER_BOTH },
 });
+installViewportSync(game);
