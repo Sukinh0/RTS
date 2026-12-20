@@ -5,6 +5,7 @@
  * Sem o pacote (ou se um arquivo faltar), o CSS usa as cores e os símbolos de reserva.
  */
 import { stableIconUrl } from './stableArt';
+import { lookoutIconUrl } from './lookoutArt';
 import { paintUnitFrame, type UniqueKind } from './unitVariants';
 
 export type Run = readonly [start: number, length: number];
@@ -182,5 +183,7 @@ export async function applyHudArt(root: HTMLElement, base: string): Promise<void
   // The stable's own icon does not depend on the pack, so it is there with or without it.
   set('--art-blue-stable', `url("${stableIconUrl('blue')}")`);
   set('--art-red-stable', `url("${stableIconUrl('red')}")`);
+  set('--art-blue-lookout', `url("${lookoutIconUrl('blue')}")`);
+  set('--art-red-lookout', `url("${lookoutIconUrl('red')}")`);
   root.classList.add('has-hud-art');
 }

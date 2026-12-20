@@ -269,6 +269,7 @@ export class FogOfWar {
         }
         continue;
       }
+      if (entity.kind === 'lookout' && entity.underConstruction) continue;
       const radius = this.sightRule(team, BALANCE.buildings[entity.kind].vision);
       for (let y = Math.max(0, entity.y - radius); y <= Math.min(this.map.height - 1, entity.y + entity.height - 1 + radius); y += 1) {
         for (let x = Math.max(0, entity.x - radius); x <= Math.min(this.map.width - 1, entity.x + entity.width - 1 + radius); x += 1) {

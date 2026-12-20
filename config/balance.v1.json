@@ -279,6 +279,22 @@
         "stone": 1
       }
     },
+    "lookout": {
+      "note": "PONTO DE OBSERVAÇÃO: só dá visão, não ataca nem recebe guarnição. Barato e frágil.",
+      "width": 1,
+      "height": 1,
+      "hp": 30,
+      "vision": 26,
+      "coins": 0,
+      "wood": 60,
+      "stone": 20,
+      "buildSeconds": 5,
+      "maxPerTeam": 8,
+      "civilianCapacity": 0,
+      "militaryCapacity": 0,
+      "repairRateHpPerSecond": 4,
+      "repairCostPerSecond": { "wood": 1, "stone": 0 }
+    },
     "barricade": {
       "note": "BALANCEAMENTO PROVISÓRIO",
       "width": 1,

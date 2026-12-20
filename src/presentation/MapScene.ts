@@ -41,6 +41,7 @@ import { villageTexture } from './villageArt';
 import { renderResult } from './resultScreen';
 import { mineTexture, scaffoldTexture, WORKS_SCALE } from './worksArt';
 import { stableTexture } from './stableArt';
+import { lookoutTexture } from './lookoutArt';
 import { drawSanctuary } from './sanctuaryArt';
 import { CLICK_SLOP, pickEntity } from './pointerPicking';
 import { TouchGestures, type TouchButton } from '../input/TouchGestures';
@@ -106,7 +107,7 @@ function hasDifferentTerrainNeighbor(getTerrain: (x: number, y: number) => Terra
 const LABELS: Record<string, string> = {
   base: tr('Base', 'Base'), worker: tr('Operário', 'Worker'), builder: tr('Construtor', 'Builder'), soldier: tr('Soldado', 'Soldier'), shieldbearer: tr('Escudeiro', 'Shieldbearer'),
   scout: tr('Batedor', 'Scout'), archer: tr('Arqueiro', 'Archer'), knight: tr('Cavaleiro', 'Knight'), lancer: tr('Lanceiro', 'Lancer'), ambusher: tr('Emboscador', 'Ambusher'), hypnotist: tr('Hipnotizador', 'Hypnotist'), strategist: tr('Estrategista', 'Strategist'), house: tr('Casa', 'House'), barracks: tr('Quartel', 'Barracks'), archery: tr('Campo de Tiro', 'Archery'), stable: tr('Estábulo', 'Stable'), barricade: tr('Barricada', 'Barricade'),
-  tower: tr('Torre de Vigilância', 'Watchtower'), village: tr('Vila', 'Village'), goldmine: tr('Mina da vila', 'Village mine'),
+  tower: tr('Torre de Vigilância', 'Watchtower'), lookout: tr('Ponto de Observação', 'Lookout Post'), village: tr('Vila', 'Village'), goldmine: tr('Mina da vila', 'Village mine'),
 };
 /** How each troop's training button looks; which building shows it is decided by the configuration. */
 const TROOP_BUTTONS: Partial<Record<UnitKind, { glyph: string; label: () => string }>> = {
@@ -376,7 +377,7 @@ export class MapScene extends Phaser.Scene {
   private contour: ContourLayer | null = null;
   private placementGhostGraphics!: Phaser.GameObjects.Graphics;
   private formationPreviewGraphics!: Phaser.GameObjects.Graphics;
-  private placementMode: { kind: 'house' | 'barracks' | 'archery' | 'stable' | 'barricade' | 'tower'; width: number; height: number; auto?: boolean } | null = null;
+  private placementMode: { kind: 'house' | 'barracks' | 'archery' | 'stable' | 'barricade' | 'tower' | 'lookout'; width: number; height: number; auto?: boolean } | null = null;
   private barricadeDragStart: Point | null = null;
   private barricadeLineCells: Point[] = [];
   private barricadeLastEndCell: Point | null = null;
@@ -2710,7 +2711,7 @@ export class MapScene extends Phaser.Scene {
 
   /** Where the troops an allied village makes gather after they appear. */
   /** Who raises a building: the selected builder, or, for an order from the village centre, the closest free one. */
-  private builderForPlacement(kind: 'house' | 'barracks' | 'archery' | 'stable' | 'barricade' | 'tower', at: readonly [number, number]): UnitEntity | null {
+  private builderForPlacement(kind: 'house' | 'barracks' | 'archery' | 'stable' | 'barricade' | 'tower' | 'lookout', at: readonly [number, number]): UnitEntity | null {
     if (this.placementMode?.auto) return pickBuilder(this.simulation, this.side, kind, at);
     return this.selection.selectedEntities.find(
       (e): e is UnitEntity => e.category === 'unit' && e.team === this.side && canBuildKind(e, kind),
@@ -2718,7 +2719,7 @@ export class MapScene extends Phaser.Scene {
   }
 
   /** Tells the player, on screen, that the order needs a builder they do not have. */
-  private warnNoBuilder(kind: 'house' | 'barracks' | 'archery' | 'stable' | 'barricade' | 'tower'): void {
+  private warnNoBuilder(kind: 'house' | 'barracks' | 'archery' | 'stable' | 'barricade' | 'tower' | 'lookout'): void {
     const text = tr(`Você precisa de um operário livre para erguer: ${LABELS[kind]}.`, `You need a free worker to build: ${LABELS[kind]}.`);
     const feedback = document.querySelector('#command-feedback');
     if (feedback) feedback.textContent = text;
@@ -2791,9 +2792,10 @@ export class MapScene extends Phaser.Scene {
       <button id="btn-central-stable" type="button">${actionLabel('blue-stable', '♞', tr('Estábulo', 'Stable'))}</button>
       <button id="btn-central-barricade" type="button">${actionLabel('blue-barricade', '▰', tr('Barricada', 'Barricade'))}</button>
       <button id="btn-central-tower" type="button">${actionLabel('blue-tower', '♜', tr('Torre', 'Tower'))}</button>
+      <button id="btn-central-lookout" type="button">${actionLabel('blue-lookout', '◎', tr('Observação', 'Lookout'))}</button>
     `;
     actionBar.append(...Array.from(wrapper.children));
-    const bind = (id: string, kind: 'house' | 'barracks' | 'archery' | 'stable' | 'barricade' | 'tower', size: number, label: string) => {
+    const bind = (id: string, kind: 'house' | 'barracks' | 'archery' | 'stable' | 'barricade' | 'tower' | 'lookout', size: number, label: string) => {
       document.querySelector(id)?.addEventListener('click', () => {
         this.soundSystem.play('click');
         this.placementMode = { kind, width: size, height: size, auto: true };
@@ -2807,6 +2809,7 @@ export class MapScene extends Phaser.Scene {
     bind('#btn-central-stable', 'stable', 3, tr('o Estábulo', 'the Stable'));
     bind('#btn-central-barricade', 'barricade', 1, tr('a Barricada', 'a Barricade'));
     bind('#btn-central-tower', 'tower', 2, tr('a Torre de Vigilância', 'a Watchtower'));
+    bind('#btn-central-lookout', 'lookout', 1, tr('o Ponto de Observação', 'the Lookout Post'));
   }
 
   /** The platoon every selected unit belongs to, or null when the selection is not exactly one platoon's. */
@@ -3419,6 +3422,7 @@ export class MapScene extends Phaser.Scene {
       : building.kind === 'village' ? this.villageKey(building)
       : building.kind === 'goldmine' && building.team !== 'neutral' ? mineTexture(this, building.team) ?? buildingKey(building.team, 'goldmine')
       : building.kind === 'stable' && building.team !== 'neutral' ? stableTexture(this, building.team)
+      : building.kind === 'lookout' && building.team !== 'neutral' ? lookoutTexture(this, building.team)
       : buildingKey(building.team, building.kind);
     const resolvedKey = this.textures.exists(key) ? key : buildingKey(building.team, building.kind);
     if (!this.textures.exists(resolvedKey)) return null;
@@ -4644,6 +4648,7 @@ export class MapScene extends Phaser.Scene {
       'btn-central-archery': { kind: 'archery', description: tr(`Treina arqueiros; adiciona ${BALANCE.buildings.archery.militaryCapacity} vagas militares.`, `Trains archers; adds ${BALANCE.buildings.archery.militaryCapacity} military slots.`) },
       'btn-central-stable': { kind: 'stable', description: tr(`Treina cavaleiros e batedores; adiciona ${BALANCE.buildings.stable.militaryCapacity} vagas militares.`, `Trains knights and scouts; adds ${BALANCE.buildings.stable.militaryCapacity} military slots.`) },
       'btn-central-barricade': { kind: 'barricade', description: tr('Defesa fixa que bloqueia passagem.', 'Fixed defense that blocks passage.') },
+      'btn-central-lookout': { kind: 'lookout', description: tr(`Só dá visão (${BALANCE.buildings.lookout.vision} casas); não ataca. Frágil: proteja-o. Máx. ${BALANCE.buildings.lookout.maxPerTeam}.`, `Vision only (${BALANCE.buildings.lookout.vision} tiles); does not attack. Fragile: protect it. Max ${BALANCE.buildings.lookout.maxPerTeam}.`) },
       'btn-central-tower': { kind: 'tower', description: tr(`Revela ${BALANCE.buildings.tower.vision} casas de visão e detecta batedores; não ataca.`, `Reveals ${BALANCE.buildings.tower.vision} tiles of vision and detects scouts; does not attack.`) },
       'btn-build-house': { kind: 'house', description: tr(`Treina operários; adiciona ${BALANCE.buildings.house.civilianCapacity} vagas civis.`, `Trains workers; adds ${BALANCE.buildings.house.civilianCapacity} civilian slots.`) },
       'btn-build-barracks': { kind: 'barracks', description: tr(`Treina tropas; adiciona ${BALANCE.buildings.barracks.militaryCapacity} vagas militares.`, `Trains troops; adds ${BALANCE.buildings.barracks.militaryCapacity} military slots.`) },
