@@ -35,7 +35,7 @@ O ZIP tem 410 PNGs utilizáveis, além de arquivos `.aseprite` e metadados do ma
 | Casa | House1 | Mesmo princípio, footprint lógico 2×2. |
 | Quartel | Barracks | Mesmo princípio, footprint lógico 3×3. |
 | Campo de Tiro | Archery | Mesmo princípio, footprint lógico 3×3. |
-| Estábulo | Barracks (provisório) | O pacote não tem estábulo; reaproveita o quartel até haver arte própria. |
+| Estábulo | Archery (adaptado) | O pacote não tem estábulo: usa o galpão do Campo de Tiro sem os alvos, com feno no vão (`stableArt.ts`); sem o pacote, cai num celeiro pintado em código. |
 | Torre | Tower | Mesmo princípio, footprint lógico 2×2. |
 | Barricada | Wood Resource composto em runtime; Rock2 como fallback | Segmento visual 1×1; o pack livre não contém arte dedicada de cerca/paliçada. |
 

@@ -1,5 +1,9 @@
 /**
- * O estábulo, composto em tempo de execução em <canvas> (nenhum PNG derivado é versionado):
+ * O estábulo: o galpão aberto do Campo de Tiro do pacote Tiny Swords, sem os alvos e com fardos de
+ * feno no vão (`paintPackStable`). Sem o pacote, cai no celeiro pintado em <canvas> abaixo, que
+ * também serve de marcador próprio:
+ *
+ * O celeiro de fallback, composto em tempo de execução em <canvas> (nenhum PNG derivado é versionado):
  * celeiro de madeira com telhado de couro quente, cercado com cavalos ao lado e um estandarte
  * de cavalaria na cor do time. Não depende do pacote Tiny Swords, então também serve de marcador
  * próprio quando o pacote não está instalado. A silhueta (cerca + cavalo + flâmula) o distingue
@@ -7,12 +11,13 @@
  */
 import type Phaser from 'phaser';
 import type { Team } from '../map/MapGrid';
+import { buildingKey } from './VisualRegistry';
 
 type RGB = readonly [number, number, number];
 type Pt = readonly [number, number];
 
 /** Same 3:4 ratio as the 36x48 world display of a 3x3 building. */
-export const STABLE_CANVAS = { width: 144, height: 192 } as const;
+export const STABLE_CANVAS = { width: 192, height: 256 } as const;
 
 const INK: RGB = [38, 26, 24];
 const CLOTH: Record<Team, readonly [RGB, RGB]> = {
@@ -59,6 +64,46 @@ function horse(ctx: CanvasRenderingContext2D, x: number, y: number, coat: RGB): 
 
 /** Paints the stable for one team; also the whole art of the HUD icon. */
 export function paintStable(ctx: CanvasRenderingContext2D, team: Team): void {
+  ctx.save();
+  ctx.scale(STABLE_CANVAS.width / 144, STABLE_CANVAS.height / 192);
+  paintFallbackStable(ctx, team);
+  ctx.restore();
+}
+
+const PACK = { dark: '#2c242e', post: '#6c5140', floor: '#463830', outline: '#161c2e', hay: '#bda759', hayLight: '#e1dca3', strap: '#977639' } as const;
+
+/** A hay bale, outlined like the pack's own art. */
+function bale(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
+  const round = (inset: number, color: string) => {
+    ctx.beginPath();
+    ctx.roundRect(x + inset, y + inset, w - inset * 2, h - inset * 2, 4 - inset);
+    ctx.fillStyle = color;
+    ctx.fill();
+  };
+  round(0, PACK.outline);
+  round(2, PACK.hay);
+  ctx.fillStyle = PACK.hayLight;
+  for (let i = 0; i < 12; i += 1) ctx.fillRect(x + 5 + ((i * 7) % (w - 12)), y + 4 + ((i * 5) % (h - 8)), 5, 1);
+  ctx.fillStyle = PACK.strap;
+  for (const bx of [w / 3, (2 * w) / 3]) ctx.fillRect(Math.round(x + bx - 1), y + 2, 2, h - 4);
+}
+
+/** Paints the stable from the pack's Archery sheet (192x256): targets out, a dark stall and hay in. */
+export function paintPackStable(ctx: CanvasRenderingContext2D, archery: CanvasImageSource): void {
+  ctx.imageSmoothingEnabled = false;
+  ctx.clearRect(0, 0, STABLE_CANVAS.width, STABLE_CANVAS.height);
+  ctx.drawImage(archery, 0, 0);
+  ctx.fillStyle = PACK.dark;
+  ctx.fillRect(24, 121, 77, 48);
+  ctx.fillStyle = PACK.post;
+  for (const x of [30, 62, 96]) ctx.fillRect(x, 121, 4, 47);
+  ctx.fillStyle = PACK.floor;
+  ctx.fillRect(24, 164, 77, 6);
+  bale(ctx, 34, 134, 30, 22);
+  bale(ctx, 66, 138, 30, 22);
+}
+
+function paintFallbackStable(ctx: CanvasRenderingContext2D, team: Team): void {
   const [cloth, clothLight] = CLOTH[team];
   ctx.imageSmoothingEnabled = false;
   ctx.clearRect(0, 0, STABLE_CANVAS.width, STABLE_CANVAS.height);
@@ -120,7 +165,9 @@ export function stableTexture(scene: Phaser.Scene, team: Team): string {
   const canvas = document.createElement('canvas');
   canvas.width = STABLE_CANVAS.width;
   canvas.height = STABLE_CANVAS.height;
-  paintStable(canvas.getContext('2d')!, team);
+  const archeryKey = buildingKey(team, 'archery');
+  if (scene.textures.exists(archeryKey)) paintPackStable(canvas.getContext('2d')!, scene.textures.get(archeryKey).getSourceImage() as CanvasImageSource);
+  else paintStable(canvas.getContext('2d')!, team);
   scene.textures.addCanvas(key, canvas);
   return key;
 }
