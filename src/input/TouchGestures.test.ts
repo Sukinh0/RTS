@@ -37,6 +37,27 @@ describe('TouchGestures', () => {
     expect(log).toEqual([]);
   });
 
+  it('recovers from a finger whose lift never arrived', () => {
+    const { touch, log } = setup();
+    touch.down(1, 10, 10);
+    touch.down(2, 40, 40);
+    // The system cancelled both touches: no up events, the screen reports nothing down.
+    touch.sync(new Set());
+    expect(touch.fingerCount).toBe(0);
+    touch.down(1, 50, 50);
+    touch.up(1, 50, 50);
+    expect(log).toEqual(['press2@50,50', 'release2@50,50']);
+  });
+
+  it('a single survivor of a pinch does not tap or pan', () => {
+    const { touch, log } = setup();
+    touch.down(1, 10, 10);
+    touch.down(2, 40, 40);
+    touch.sync(new Set([2]));
+    touch.up(2, 40, 40);
+    expect(log).toEqual([]);
+  });
+
   it('pans on drag and never orders', () => {
     const { touch, log } = setup();
     touch.down(1, 0, 0);
