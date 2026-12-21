@@ -185,7 +185,7 @@ export async function applyHudArt(root: HTMLElement, base: string): Promise<void
       if (!root.style.getPropertyValue(`--art-${name}`).startsWith('var(--art-')) {
         set(`--art-${name}`, baseValue);
       }
-      for (const race of ['raffitz', 'tengui', 'puggnas'] as const) {
+      for (const race of ['raffitz', 'tengui'] as const) {
         for (const team of ['blue', 'red'] as const) {
           const prefix = `${team}-`;
           if (!name.startsWith(prefix)) continue;
@@ -218,7 +218,7 @@ export async function applyHudArt(root: HTMLElement, base: string): Promise<void
   root.classList.add('has-hud-art');
 }
 
-const ALL_RACE_HUD_KINDS = Array.from(new Set([...raceLookKinds('raffitz'), ...raceLookKinds('tengui'), ...raceLookKinds('puggnas')]));
+const ALL_RACE_HUD_KINDS = Array.from(new Set([...raceLookKinds('raffitz'), ...raceLookKinds('tengui')]));
 
 /** Points a team's HUD unit icons at the chosen race's painted variants (or restores the pack defaults). */
 export function applyRaceHudArt(root: HTMLElement, side: 'blue' | 'red', race: Race | null): void {
