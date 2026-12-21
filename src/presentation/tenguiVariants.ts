@@ -240,11 +240,11 @@ interface LupineHeadOptions {
 function paintLupineHead(
   frame: PixelFrame,
   cx: number,
-  cy: number,
+  rawCy: number,
   cloth: RGB,
   clothDark: RGB,
   {
-    scale: s = 1,
+    scale = 1,
     scarfMode = 'short',
     earTilt = 0,
     browGuard = false,
@@ -252,124 +252,125 @@ function paintLupineHead(
     collar = true,
   }: LupineHeadOptions = {},
 ): void {
+  const s = scale * 1.26;
+  const cy = rawCy - 4;
   if (scarfMode === 'short') {
     paintBehindPoly(
       frame,
-      [[cx - 11 * s, cy + 8 * s], [cx - 22 * s, cy + 10 * s], [cx - 24 * s, cy + 16 * s], [cx - 15 * s, cy + 17 * s], [cx - 9 * s, cy + 13 * s]],
-      [[cx - 13 * s, cy + 13 * s], [cx - 23 * s, cy + 14 * s], [cx - 15 * s, cy + 17 * s], [cx - 10 * s, cy + 14 * s]],
+      [[cx - 10 * s, cy + 7 * s], [cx - 21 * s, cy + 9 * s], [cx - 23 * s, cy + 15 * s], [cx - 14 * s, cy + 16 * s], [cx - 8 * s, cy + 12 * s]],
+      [[cx - 12 * s, cy + 12 * s], [cx - 22 * s, cy + 13 * s], [cx - 14 * s, cy + 16 * s], [cx - 9 * s, cy + 13 * s]],
       cloth,
       clothDark,
     );
   } else if (scarfMode === 'forward_scout') {
     shape(frame, [
-      [cx + 8 * s, cy + 12 * s], [cx + 26 * s, cy + 9 * s], [cx + 23 * s, cy + 15 * s],
-      [cx + 28 * s, cy + 19 * s], [cx + 18 * s, cy + 21 * s], [cx + 7 * s, cy + 17 * s],
+      [cx + 6 * s, cy + 10 * s], [cx + 24 * s, cy + 7 * s], [cx + 21 * s, cy + 13 * s],
+      [cx + 26 * s, cy + 16 * s], [cx + 16 * s, cy + 18 * s], [cx + 6 * s, cy + 14 * s],
     ], cloth, { outline: 2 });
     shape(frame, [
-      [cx + 10 * s, cy + 16 * s], [cx + 26 * s, cy + 18 * s], [cx + 18 * s, cy + 21 * s], [cx + 8 * s, cy + 17 * s],
+      [cx + 8 * s, cy + 13 * s], [cx + 24 * s, cy + 15 * s], [cx + 16 * s, cy + 18 * s], [cx + 7 * s, cy + 14 * s],
     ], clothDark, { outline: 0 });
   } else if (scarfMode === 'cape') {
     paintBehindPoly(
       frame,
-      [[cx - 8 * s, cy + 9 * s], [cx - 26 * s, cy + 14 * s], [cx - 32 * s, cy + 29 * s], [cx - 20 * s, cy + 32 * s], [cx - 8 * s, cy + 24 * s]],
-      [[cx - 26 * s, cy + 24 * s], [cx - 32 * s, cy + 29 * s], [cx - 20 * s, cy + 32 * s], [cx - 12 * s, cy + 26 * s]],
+      [[cx - 7 * s, cy + 8 * s], [cx - 23 * s, cy + 13 * s], [cx - 28 * s, cy + 25 * s], [cx - 18 * s, cy + 28 * s], [cx - 7 * s, cy + 21 * s]],
+      [[cx - 23 * s, cy + 21 * s], [cx - 28 * s, cy + 25 * s], [cx - 18 * s, cy + 28 * s], [cx - 11 * s, cy + 23 * s]],
       FUR_SHADE,
       cloth,
     );
   }
 
   const t = earTilt * s;
-  shape(frame, [[cx - 16 * s, cy], [cx - 20 * s + t, cy - 23 * s], [cx - 4 * s, cy - 10 * s]], FUR, { outline: 2 });
-  shape(frame, [[cx - 14 * s, cy - 5 * s], [cx - 17 * s + t * 0.8, cy - 17 * s], [cx - 8 * s, cy - 9 * s]], INNER_EAR, { outline: 0 });
+  shape(frame, [[cx - 15 * s, cy], [cx - 18.5 * s + t, cy - 21 * s], [cx - 3.5 * s, cy - 9.5 * s]], FUR, { outline: 2 });
+  shape(frame, [[cx - 13 * s, cy - 4.5 * s], [cx - 16 * s + t * 0.8, cy - 15.5 * s], [cx - 7 * s, cy - 8.5 * s]], INNER_EAR, { outline: 0 });
 
-  shape(frame, [[cx + 2 * s, cy - 10 * s], [cx + 17 * s + t, cy - 24 * s], [cx + 15 * s, cy]], FUR, { outline: 2 });
-  shape(frame, [[cx + 6.5 * s, cy - 9 * s], [cx + 14 * s + t * 0.8, cy - 18 * s], [cx + 12.5 * s, cy - 5 * s]], INNER_EAR, { outline: 0 });
+  shape(frame, [[cx + 2 * s, cy - 9.5 * s], [cx + 16 * s + t, cy - 22 * s], [cx + 14 * s, cy]], FUR, { outline: 2 });
+  shape(frame, [[cx + 6 * s, cy - 8.5 * s], [cx + 13.5 * s + t * 0.8, cy - 16.5 * s], [cx + 11.5 * s, cy - 4.5 * s]], INNER_EAR, { outline: 0 });
 
   // Upper wolf skull & swept dark fur ruff
   shape(frame, [
-    [cx - 16 * s, cy - 3 * s], [cx - 12 * s, cy - 12 * s], [cx + 8 * s, cy - 12 * s],
-    [cx + 15 * s, cy - 4 * s], [cx + 16 * s, cy + 4 * s], [cx - 14 * s, cy + 9 * s],
-    [cx - 21 * s, cy + 5 * s], [cx - 17 * s, cy + 1 * s], [cx - 22 * s, cy - 1 * s],
+    [cx - 15 * s, cy - 3 * s], [cx - 11 * s, cy - 11.5 * s], [cx + 7.5 * s, cy - 11.5 * s],
+    [cx + 14 * s, cy - 4 * s], [cx + 15 * s, cy + 4 * s], [cx - 13 * s, cy + 9 * s],
+    [cx - 20 * s, cy + 5 * s], [cx - 16 * s, cy + 1 * s], [cx - 20.5 * s, cy - 1 * s],
   ], FUR, { outline: 2 });
-  shape(frame, disc(cx - 1 * s, cy - 8.5 * s, 8 * s, 2.5 * s), FUR_LIGHT, { outline: 0 });
+  shape(frame, disc(cx - 1 * s, cy - 8 * s, 7.8 * s, 2.5 * s), FUR_LIGHT, { outline: 0 });
 
   // Animalistic ash-lavender cheek ruff & projecting 3/4 wolf snout
   shape(frame, [
-    [cx - 14 * s, cy + 3 * s],
-    [cx - 19 * s, cy + 7 * s],
-    [cx - 12 * s, cy + 11 * s],
-    [cx + 8 * s, cy + 12 * s],
-    [cx + 18 * s, cy + 9 * s],
-    [cx + 20 * s, cy + 4 * s],
-    [cx + 13 * s, cy + 1 * s],
-    [cx - 6 * s, cy + 2 * s],
+    [cx - 13 * s, cy + 2 * s],
+    [cx - 18 * s, cy + 6.5 * s],
+    [cx - 11 * s, cy + 11 * s],
+    [cx + 8 * s, cy + 11.5 * s],
+    [cx + 17.5 * s, cy + 8.5 * s],
+    [cx + 19.5 * s, cy + 3.5 * s],
+    [cx + 12.5 * s, cy + 0.5 * s],
+    [cx - 5 * s, cy + 1.5 * s],
   ], MUZZLE, { outline: 2 });
   shape(frame, [
-    [cx - 6 * s, cy + 4 * s], [cx + 13 * s, cy + 2.5 * s],
-    [cx + 18.5 * s, cy + 4.5 * s], [cx + 16 * s, cy + 8 * s], [cx + 1 * s, cy + 8.5 * s],
+    [cx - 5 * s, cy + 3 * s], [cx + 12.5 * s, cy + 2 * s],
+    [cx + 18 * s, cy + 4 * s], [cx + 15.5 * s, cy + 7.5 * s], [cx + 1 * s, cy + 8 * s],
   ], MUZZLE_LIGHT, { outline: 0 });
   shape(frame, [
-    [cx - 17 * s, cy + 7 * s], [cx - 6 * s, cy + 8.5 * s],
-    [cx + 15 * s, cy + 9 * s], [cx + 9 * s, cy + 11.5 * s], [cx - 11 * s, cy + 11 * s],
+    [cx - 16 * s, cy + 6.5 * s], [cx - 5 * s, cy + 8 * s],
+    [cx + 14.5 * s, cy + 8.5 * s], [cx + 8.5 * s, cy + 11 * s], [cx - 10 * s, cy + 10.5 * s],
   ], MUZZLE_SHADE, { outline: 0 });
 
   // Fierce lupine V-bridge & angled wolf brow
   shape(frame, [
-    [cx - 14 * s, cy - 3 * s], [cx + 14 * s, cy - 3 * s], [cx + 15 * s, cy + 2 * s],
-    [cx + 10 * s, cy + 3.5 * s], [cx + 5 * s, cy + 1 * s], [cx + 2 * s, cy + 5 * s],
-    [cx - 1 * s, cy + 4 * s], [cx - 7 * s, cy + 1.5 * s], [cx - 13 * s, cy + 4.5 * s],
+    [cx - 13 * s, cy - 3 * s], [cx + 13 * s, cy - 3 * s], [cx + 14 * s, cy + 1.5 * s],
+    [cx + 9.5 * s, cy + 2.8 * s], [cx + 4.5 * s, cy + 0.5 * s], [cx + 2 * s, cy + 4 * s],
+    [cx - 1 * s, cy + 3.2 * s], [cx - 6.5 * s, cy + 1 * s], [cx - 12 * s, cy + 3.8 * s],
   ], FUR, { outline: 0 });
   shape(frame, [
-    [cx - 12 * s, cy + 1 * s], [cx + 13 * s, cy + 0.5 * s],
-    [cx + 9 * s, cy + 3 * s], [cx + 1 * s, cy + 4.5 * s], [cx - 10 * s, cy + 3.5 * s],
+    [cx - 11 * s, cy + 0.5 * s], [cx + 12 * s, cy],
+    [cx + 8.5 * s, cy + 2.2 * s], [cx + 1 * s, cy + 3.5 * s], [cx - 9.5 * s, cy + 2.8 * s],
   ], FUR_SHADE, { outline: 0 });
 
   // Black wolf nose at protruding snout tip + subtle lupine jaw cleft
   shape(frame, [
-    [cx + 16 * s, cy + 2.5 * s], [cx + 20.5 * s, cy + 3.5 * s],
-    [cx + 19 * s, cy + 6.5 * s], [cx + 16 * s, cy + 5.5 * s],
+    [cx + 15.5 * s, cy + 2 * s], [cx + 20 * s, cy + 3 * s],
+    [cx + 18.5 * s, cy + 6 * s], [cx + 15.5 * s, cy + 5 * s],
   ], INK, { outline: 0 });
-  for (const [mx, my] of [[Math.round(cx + 11 * s), Math.round(cy + 9 * s)], [Math.round(cx + 12 * s), Math.round(cy + 9 * s)], [Math.round(cx + 13 * s), Math.round(cy + 8.5 * s)]] as const) {
+  for (const [mx, my] of [[Math.round(cx + 10.5 * s), Math.round(cy + 8.5 * s)], [Math.round(cx + 12 * s), Math.round(cy + 8.5 * s)], [Math.round(cx + 13 * s), Math.round(cy + 8 * s)]] as const) {
     setPixel(frame, mx, my, INK);
   }
 
-  // Sharp wolf eyes (dark iris + bright lupine corner glint)
-  const glint: RGB = [248, 244, 255];
-  for (const [ex, ey] of [[Math.round(cx - 3 * s), Math.round(cy + 3 * s)], [Math.round(cx + 7 * s), Math.round(cy + 2.5 * s)]] as const) {
-    const span = Math.max(2, Math.round(3 * s));
-    for (let dy = 0; dy < span; dy += 1) {
-      for (let dx = 0; dx < span; dx += 1) setPixel(frame, ex + dx, ey + dy, INK);
+  // Enlarged wolf eyes with crisp white sclera + bold dark pupil for 1x map readability
+  const sclera: RGB = [248, 244, 255];
+  for (const [ex, ey] of [[Math.round(cx - 3.5 * s), Math.round(cy + 2.2 * s)], [Math.round(cx + 6.5 * s), Math.round(cy + 1.8 * s)]] as const) {
+    for (let dy = 0; dy < 4; dy += 1) {
+      for (let dx = -1; dx < 3; dx += 1) setPixel(frame, ex + dx, ey + dy, sclera);
+      for (let dx = 1; dx < 4; dx += 1) setPixel(frame, ex + dx, ey + dy, INK);
     }
-    setPixel(frame, ex - 1, ey + 1, glint);
-    setPixel(frame, ex, ey, glint);
+    setPixel(frame, ex + 1, ey + 1, sclera);
   }
 
   if (browGuard) {
     shape(frame, [
-      [cx - 13 * s, cy - 3 * s], [cx + 13 * s, cy - 3 * s],
-      [cx + 13.5 * s, cy - 0.2 * s], [cx - 13.5 * s, cy - 0.2 * s],
+      [cx - 12.5 * s, cy - 3.2 * s], [cx + 12.5 * s, cy - 3.2 * s],
+      [cx + 13 * s, cy - 0.5 * s], [cx - 13 * s, cy - 0.5 * s],
     ], MOON_STEEL[1], { outline: 1 });
     shape(frame, [
-      [cx - 3 * s, cy - 2.6 * s], [cx + 8 * s, cy - 2.6 * s],
-      [cx + 8 * s, cy - 0.8 * s], [cx - 3 * s, cy - 0.8 * s],
+      [cx - 3 * s, cy - 2.8 * s], [cx + 7.5 * s, cy - 2.8 * s],
+      [cx + 7.5 * s, cy - 1 * s], [cx - 3 * s, cy - 1 * s],
     ], MOON_STEEL[0], { outline: 0 });
   }
 
   if (championCrest) {
     shape(frame, [
-      [cx - 12.5 * s, cy - 3.2 * s], [cx + 13 * s, cy - 3.2 * s],
-      [cx + 13 * s, cy - 0.4 * s], [cx - 12.5 * s, cy - 0.4 * s],
+      [cx - 12 * s, cy - 3.4 * s], [cx + 12.5 * s, cy - 3.4 * s],
+      [cx + 12.5 * s, cy - 0.6 * s], [cx - 12 * s, cy - 0.6 * s],
     ], MOON_STEEL[1], { outline: 1 });
     shape(frame, [
-      [cx, cy - 8 * s], [cx + 4.5 * s, cy - 11 * s],
-      [cx + 3.5 * s, cy - 6 * s], [cx + 6.5 * s, cy - 4 * s], [cx + 1.5 * s, cy - 3 * s],
+      [cx, cy - 8 * s], [cx + 4 * s, cy - 11 * s],
+      [cx + 3 * s, cy - 6 * s], [cx + 6 * s, cy - 4 * s], [cx + 1.5 * s, cy - 3 * s],
     ], TAIL_TIP, { outline: 1 });
   }
 
   if (collar) {
     shape(frame, [
-      [cx - 12 * s, cy + 11.5 * s], [cx - 1 * s, cy + 13.5 * s], [cx + 11 * s, cy + 11.5 * s],
-      [cx + 12 * s, cy + 15.5 * s], [cx - 1 * s, cy + 17.5 * s], [cx - 13 * s, cy + 15.5 * s],
+      [cx - 11 * s, cy + 10.5 * s], [cx - 1 * s, cy + 12.5 * s], [cx + 10 * s, cy + 10.5 * s],
+      [cx + 11 * s, cy + 14 * s], [cx - 1 * s, cy + 16 * s], [cx - 12 * s, cy + 14 * s],
     ], cloth, { outline: 1 });
   }
 }
