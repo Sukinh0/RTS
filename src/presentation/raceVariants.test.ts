@@ -4,6 +4,7 @@ import {
   paintPuggnas, paintRaffitz, paintTengui,
   PUGGNAS_KINDS, RAFFITZ_KINDS, TENGUI_KINDS,
 } from './raceVariants';
+import { PUGGNAS_PALETTE_CHARS, PUGGNAS_SPRITES } from './puggnasSpriteData';
 import type { PixelFrame } from './unitVariants';
 
 const SKIN = [239, 225, 171] as const;
@@ -148,5 +149,31 @@ describe('Puggnas troop art', () => {
       expect(paintPuggnas(kind, empty, 'idle')).toBe(false);
     }
     expect(empty.data.every((value) => value === 0)).toBe(true);
+  });
+
+  it('has unambiguous RLE palette chars and exact w*h pixel count for all 42 entries', () => {
+    expect(PUGGNAS_PALETTE_CHARS).not.toMatch(/[0-9~.]/);
+    const entries = Object.entries(PUGGNAS_SPRITES);
+    expect(entries).toHaveLength(42);
+    for (const [key, entry] of entries) {
+      let cursor = 0;
+      let i = 0;
+      while (i < entry.rle.length) {
+        let count = 1;
+        if (entry.rle[i] === '~') {
+          i += 1;
+          let num = 0;
+          while (i < entry.rle.length && entry.rle[i] >= '0' && entry.rle[i] <= '9') {
+            num = num * 10 + Number(entry.rle[i]);
+            i += 1;
+          }
+          count = num;
+        }
+        i += 1;
+        cursor += count;
+      }
+      expect(cursor, key).toBe(entry.w * entry.h);
+      expect(i, key).toBe(entry.rle.length);
+    }
   });
 });
