@@ -140,7 +140,14 @@ se chamam "Você" e "Inimigo", porque o time azul usa a arte amarela.
 - As quatro tropas comuns (soldado, escudeiro, arqueiro e batedor) ganham a mesma pegada do Emboscador, pintadas por código sobre o Tiny Swords (nada derivado é versionado): pelo cinza-esverdeado, focinho com presas, orelhas rasgadas, óculos e cauda rosa.
 - Soldado e escudeiro usam a cabeça do Emboscador sob um capacete de ferro amassado, com o penacho na cor do time; arqueiro e batedor, sob capuz de couro.
 - Armas ficam enferrujadas; escudo, tecido e lenço mantêm a cor do time.
-- Só aparece quando o jogador escolhe Raffitz; as outras raças seguem com o visual do pacote até ganharem o seu.
+- Aparece para qualquer equipe que jogue de Raffitz.
+
+## Exército Tengui
+
+- Toda a linha regular (`soldado`, `escudeiro`, `arqueiro`, `lanceiro`, `cavaleiro`, `batedor` e `operário`) é pintada por código em `src/presentation/tenguiVariants.ts` sobre as folhas do Tiny Swords, sem versionar PNGs derivados.
+- Todos compartilham a anatomia lupina do Cânone V1: pelagem violeta-noturna, orelhas pontudas atentas, focinho projetado e suíças em cinza-lavanda claro com nariz lupino preto, cauda de lobo com ponta clara lunar, olhos focados (sem o amarelo da hipnose, exclusivo do Hipnotizador) e mantos leves na cor do time.
+- O **Escudeiro** assume postura ereta e equilibrada atrás de um escudo torre vertical com aro e bossa de aço lunar; o **Batedor** substitui a lança por um mastro alto com bandeira bipartida da lua crescente na cor do time e cachecol ao vento (separando a leitura do **Lanceiro**, de lança com guarda de aço lunar); o **Cavaleiro** veste diadema crescente, capa longa violeta-escura e insígnia lunar no escudo; e o **Operário** usa túnica leve de trabalho e picareta de aço lunar.
+- Aparece tanto para o jogador quanto para o oponente (online ou IA) que jogue de Tengui, incluindo os ícones e retratos do HUD.
 
 ## Painel de comandos (embaixo)
 

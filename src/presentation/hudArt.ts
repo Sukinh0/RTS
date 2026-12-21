@@ -4,9 +4,11 @@
  * peças são costuradas e os quadros recortados em um canvas, e o resultado vira variável CSS.
  * Sem o pacote (ou se um arquivo faltar), o CSS usa as cores e os símbolos de reserva.
  */
-import { paintPackStable, stableIconUrl, STABLE_CANVAS } from './stableArt';
+import type { Race } from '../core/races/races';
 import { lookoutIconUrl } from './lookoutArt';
-import { paintUnitFrame, type UniqueKind } from './unitVariants';
+import { hasRaceVariant, paintRaceFrame, raceLookKinds } from './raceVariants';
+import { paintPackStable, stableIconUrl, STABLE_CANVAS } from './stableArt';
+import { paintUnitFrame, type PixelFrame, type UniqueKind } from './unitVariants';
 
 export type Run = readonly [start: number, length: number];
 
@@ -114,14 +116,18 @@ function canvasOf(width: number, height: number): [HTMLCanvasElement, CanvasRend
   return [canvas, context];
 }
 
-function cropped(image: HTMLImageElement, frame?: number, variant?: UniqueKind): HTMLCanvasElement {
+function cropped(
+  image: HTMLImageElement,
+  frame?: number,
+  painter?: (pixelFrame: PixelFrame) => void,
+): HTMLCanvasElement {
   const width = frame ?? image.width;
   const height = frame ?? image.height;
   const [source, context] = canvasOf(width, height);
   context.drawImage(image, 0, 0, width, height, 0, 0, width, height);
-  if (variant) {
+  if (painter) {
     const pixels = context.getImageData(0, 0, width, height);
-    paintUnitFrame(variant, { data: pixels.data, stride: width, left: 0, size: width });
+    painter({ data: pixels.data, stride: width, left: 0, size: width });
     context.putImageData(pixels, 0, 0);
   }
   const data = context.getImageData(0, 0, width, height).data;
@@ -173,7 +179,22 @@ export async function applyHudArt(root: HTMLElement, base: string): Promise<void
       root.classList.add(`has-panel-${name}`);
     })),
     ...Object.entries(hudIconSources()).map(([name, crop]) => attempt(async () => {
-      set(`--art-${name}`, `url("${cropped(await loadImage(url(crop.file)), crop.frame, crop.variant).toDataURL()}")`);
+      const image = await loadImage(url(crop.file));
+      const baseValue = `url("${cropped(image, crop.frame, crop.variant ? (pf) => paintUnitFrame(crop.variant!, pf) : undefined).toDataURL()}")`;
+      set(`--art-base-${name}`, baseValue);
+      if (!root.style.getPropertyValue(`--art-${name}`).startsWith('var(--art-')) {
+        set(`--art-${name}`, baseValue);
+      }
+      for (const race of ['raffitz', 'tengui'] as const) {
+        for (const team of ['blue', 'red'] as const) {
+          const prefix = `${team}-`;
+          if (!name.startsWith(prefix)) continue;
+          const kind = name.slice(prefix.length);
+          if (!hasRaceVariant(race, kind)) continue;
+          const raceValue = `url("${cropped(image, crop.frame, (pf) => paintRaceFrame(race, kind, pf)).toDataURL()}")`;
+          set(`--art-${race}-${name}`, raceValue);
+        }
+      }
     })),
     ...Object.entries(CURSORS).map(([name, cursor]) => attempt(async () => {
       const art = cropped(await loadImage(url(cursor.file)));
@@ -195,4 +216,20 @@ export async function applyHudArt(root: HTMLElement, base: string): Promise<void
   set('--art-blue-lookout', `url("${lookoutIconUrl('blue')}")`);
   set('--art-red-lookout', `url("${lookoutIconUrl('red')}")`);
   root.classList.add('has-hud-art');
+}
+
+const ALL_RACE_HUD_KINDS = Array.from(new Set([...raceLookKinds('raffitz'), ...raceLookKinds('tengui')]));
+
+/** Points a team's HUD unit icons at the chosen race's painted variants (or restores the pack defaults). */
+export function applyRaceHudArt(root: HTMLElement, side: 'blue' | 'red', race: Race | null): void {
+  for (const kind of ALL_RACE_HUD_KINDS) {
+    const key = `--art-${side}-${kind}`;
+    if (race && hasRaceVariant(race, kind)) {
+      root.style.setProperty(key, `var(--art-${race}-${side}-${kind}, var(--art-base-${side}-${kind}))`);
+    } else {
+      const base = root.style.getPropertyValue(`--art-base-${side}-${kind}`);
+      if (base) root.style.setProperty(key, base);
+      else root.style.removeProperty(key);
+    }
+  }
 }

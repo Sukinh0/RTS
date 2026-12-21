@@ -61,11 +61,12 @@ import {
   type FormationUnitInfo,
 } from '../core/formations/FormationGeometry';
 import { computeLineCells } from '../core/construction/LineGeometry';
-import {
-  availableUnitKey, registerRaceVariants, registerUnitVariants, variantKey, BUILDING_VISUALS, buildingKey, FX_LIMITS, FX_VISUALS, frameCount,
+import { availableUnitKey, registerRaceVariants, registerUnitVariants, variantKey, BUILDING_VISUALS, buildingKey, FX_LIMITS, FX_VISUALS, frameCount,
   preloadTinySwords, RESOURCE_VISUALS, UNIT_VISUALS, WORLD_LAYER_DEPTHS,
   WORLD_VISUAL_METRICS, ySortedWorldDepth, barricadeTextureKey, builderUnitSheetKey, type UnitVisualState,
 } from './VisualRegistry';
+import { applyRaceHudArt } from './hudArt';
+import { hasRaceVariant } from './raceVariants';
 
 import { meadowNoise, paintMeadowCell, paintMineGround, plateauFrame } from './TerrainDecor';
 import { ContourLayer } from './TerrainContour';
@@ -504,6 +505,7 @@ export class MapScene extends Phaser.Scene {
     // Normal and relentless opponents play a race too, drawn from the match's seed.
     const foeRace = assignRaces(this.simulation.seed)[this.foe];
     this.simulation.setRace(this.foe, foeRace);
+    registerRaceVariants(this, foeRace);
     if (level === 'normal') {
       this.simulation.enableFabio(this.foe);
       this.showOpponentBadge(tr(`Adversário: Normal ("Fabio", ${RACE_NAMES[foeRace]})`, `Opponent: Normal ("Fabio", ${RACE_NAMES[foeRace]})`));
@@ -556,6 +558,7 @@ export class MapScene extends Phaser.Scene {
       this.applyDifficulty(this.startingDifficulty());
       this.simulation.setRace(this.side, race);
       registerRaceVariants(this, race);
+      applyRaceHudArt(document.documentElement, this.side, race);
       // The game hides still units in forests; training and headless matches keep the old rules.
       this.simulation.forestCover.enabled = true;
       this.simulation.platoons.enabled = true;
@@ -3340,12 +3343,14 @@ export class MapScene extends Phaser.Scene {
       this.attackVisualStartedAt.delete(unit.id);
       this.attackVisualUntil.delete(unit.id);
     }
-    // A worker swaps to the builder's hat sheet only while it raises or repairs; the normal sheet returns after.
-    const wearsBuilderHat = unit.kind === 'builder' || (unit.kind === 'worker' && state === 'build');
+    // A worker swaps to the builder's hat sheet only while it raises or repairs (unless its race paints its own worker).
+    const unitRace = raceOf(this.simulation.races, unit.team);
+    const wearsBuilderHat = !hasRaceVariant(unitRace, unit.kind)
+      && (unit.kind === 'builder' || (unit.kind === 'worker' && state === 'build'));
     const builderKey = wearsBuilderHat ? builderUnitSheetKey(unit.team, state) : null;
     const hatOn = !!builderKey && this.textures.exists(builderKey);
     const key = hatOn
-      ? builderKey : availableUnitKey(this, unit.team, unit.kind, state, raceOf(this.simulation.races, unit.team));
+      ? builderKey : availableUnitKey(this, unit.team, unit.kind, state, unitRace);
     if (!key) return null;
     const visual = UNIT_VISUALS[unit.kind];
     let sprite = this.entitySprites.get(unit.id);
@@ -4586,11 +4591,16 @@ export class MapScene extends Phaser.Scene {
     if (!portrait) return;
     portrait.hidden = !first;
     if (!first) return;
-    if (portrait.dataset.art !== `${first.team}-${first.kind}`) {
-      portrait.dataset.art = `${first.team}-${first.kind}`;
+    const entityRace = first.category === 'unit' ? raceOf(this.simulation.races, first.team) : null;
+    const artTag = `${entityRace ?? 'base'}-${first.team}-${first.kind}`;
+    if (portrait.dataset.art !== artTag) {
+      portrait.dataset.art = artTag;
       portrait.dataset.glyph = LABELS[first.kind].charAt(0);
       portrait.dataset.team = first.team;
-      portrait.style.setProperty('--art', `var(--art-${first.team}-${first.kind})`);
+      const artVar = entityRace && hasRaceVariant(entityRace, first.kind)
+        ? `var(--art-${entityRace}-${first.team}-${first.kind}, var(--art-${first.team}-${first.kind}))`
+        : `var(--art-${first.team}-${first.kind})`;
+      portrait.style.setProperty('--art', artVar);
     }
     const ratio = Math.max(0, Math.min(1, first.hp / first.maxHp));
     portrait.style.setProperty('--hp', `${Math.round(ratio * 100)}%`);

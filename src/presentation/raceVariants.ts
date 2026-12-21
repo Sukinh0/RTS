@@ -1,16 +1,35 @@
 /**
- * Aparência das tropas comuns de cada raça, pintada sobre as folhas do Tiny Swords ao carregar.
+ * Aparência das tropas de cada raça, pintada sobre as folhas do Tiny Swords ao carregar.
  * Como em unitVariants.ts, nada derivado é gravado: só este código, e a cor do time é mantida
- * (escudo, tecido e lenço seguem azul ou vermelho).
+ * (escudo, tecido, manto e bandeira seguem azul/ouro ou vermelho/carmesim).
  */
+import type { Race } from '../core/races/races';
 import {
   CLOTH, colourRegions, paintAmbusher, recolor, rect, shape, SKIN,
   type Box, type PixelFrame, type RGB,
 } from './unitVariants';
+import {
+  isTenguiKind, paintedTenguiSheet, paintTengui, TENGUI_KINDS,
+  type TenguiLookKind,
+} from './tenguiVariants';
+
+export { isTenguiKind, paintedTenguiSheet, paintTengui, TENGUI_KINDS, type TenguiLookKind };
 
 export type RaceLookKind = 'soldier' | 'shieldbearer' | 'archer' | 'scout';
 export const RAFFITZ_KINDS: readonly RaceLookKind[] = ['soldier', 'shieldbearer', 'archer', 'scout'];
 export const isRaffitzKind = (kind: string): kind is RaceLookKind => (RAFFITZ_KINDS as readonly string[]).includes(kind);
+
+export function raceLookKinds(race: Race | null): readonly (RaceLookKind | TenguiLookKind)[] {
+  if (race === 'raffitz') return RAFFITZ_KINDS;
+  if (race === 'tengui') return TENGUI_KINDS;
+  return [];
+}
+
+export function hasRaceVariant(race: Race | null, kind: string): boolean {
+  if (race === 'raffitz') return isRaffitzKind(kind);
+  if (race === 'tengui') return isTenguiKind(kind);
+  return false;
+}
 
 const IRON: RGB = [150, 128, 112];
 const IRON_SHADE: RGB = [104, 86, 78];
@@ -58,4 +77,21 @@ export function paintedRaffitzSheet(kind: RaceLookKind, source: CanvasImageSourc
   }
   context.putImageData(image, 0, 0);
   return canvas;
+}
+
+export function paintRaceFrame(race: Race, kind: string, frame: PixelFrame): boolean {
+  if (race === 'raffitz' && isRaffitzKind(kind)) return paintRaffitz(kind, frame);
+  if (race === 'tengui' && isTenguiKind(kind)) return paintTengui(kind, frame);
+  return false;
+}
+
+export function paintedRaceSheet(
+  race: Race,
+  kind: RaceLookKind | TenguiLookKind,
+  source: CanvasImageSource & { width: number; height: number },
+  frameSize: number,
+): HTMLCanvasElement | null {
+  if (race === 'raffitz' && isRaffitzKind(kind)) return paintedRaffitzSheet(kind, source, frameSize);
+  if (race === 'tengui' && isTenguiKind(kind)) return paintedTenguiSheet(kind, source, frameSize);
+  return null;
 }
