@@ -384,7 +384,7 @@ export function registerRaceVariants(scene: Phaser.Scene, race: Race | null): vo
         if (scene.textures.exists(target) || !scene.textures.exists(base)) continue;
         const size = sheet.frameSize ?? 192;
         const source = scene.textures.get(base).getSourceImage() as HTMLImageElement;
-        const painted = paintedRaceSheet(race, kind, source, size);
+        const painted = paintedRaceSheet(race, kind, source, size, state);
         if (!painted) continue;
         const texture = scene.textures.addCanvas(target, painted);
         for (let frame = 0; texture && frame < sheet.frames; frame += 1) texture.add(frame, 0, frame * size, 0, size, size);

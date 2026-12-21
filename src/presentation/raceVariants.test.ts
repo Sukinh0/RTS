@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
-  hasRaceVariant, isRaffitzKind, isTenguiKind, paintRaffitz, paintTengui,
-  RAFFITZ_KINDS, TENGUI_KINDS,
+  hasRaceVariant, isPuggnasKind, isRaffitzKind, isTenguiKind,
+  paintPuggnas, paintRaffitz, paintTengui,
+  PUGGNAS_KINDS, RAFFITZ_KINDS, TENGUI_KINDS,
 } from './raceVariants';
 import type { PixelFrame } from './unitVariants';
 
@@ -67,7 +68,7 @@ describe('Tengui troop art', () => {
     }
     expect(isTenguiKind('hypnotist')).toBe(false);
     expect(hasRaceVariant('tengui', 'hypnotist')).toBe(false);
-    expect(hasRaceVariant('puggnas', 'soldier')).toBe(false);
+    expect(hasRaceVariant(null, 'soldier')).toBe(false);
   });
 
   it('differentiates soldier, shieldbearer, knight, archer, worker, and lancer vs flag-bearing scout', () => {
@@ -97,6 +98,54 @@ describe('Tengui troop art', () => {
     const empty: PixelFrame = { data: new Uint8ClampedArray(SIZE * SIZE * 4), stride: SIZE, left: 0, size: SIZE };
     for (const kind of TENGUI_KINDS) {
       expect(paintTengui(kind, empty)).toBe(false);
+    }
+    expect(empty.data.every((value) => value === 0)).toBe(true);
+  });
+});
+
+describe('Puggnas troop art', () => {
+  it('covers all seven regular Puggnas units including mounted knight and excludes strategist', () => {
+    expect([...PUGGNAS_KINDS].sort()).toEqual([
+      'archer', 'knight', 'lancer', 'scout', 'shieldbearer', 'soldier', 'worker',
+    ]);
+    for (const kind of PUGGNAS_KINDS) {
+      expect(isPuggnasKind(kind)).toBe(true);
+      expect(hasRaceVariant('puggnas', kind)).toBe(true);
+    }
+    expect(isPuggnasKind('strategist')).toBe(false);
+    expect(hasRaceVariant('puggnas', 'strategist')).toBe(false);
+  });
+
+  it('differentiates all 5 192px classes and lancer vs flag-bearing scout, across idle/move/attack', () => {
+    const regular192 = (['soldier', 'shieldbearer', 'knight', 'archer', 'worker'] as const).map((kind) => {
+      const frame = frameWithHead(SIZE);
+      expect(paintPuggnas(kind, frame, 'idle')).toBe(true);
+      return Buffer.from(frame.data).toString('base64');
+    });
+    expect(new Set(regular192).size).toBe(5);
+
+    const lancerIdle = frameWithHead(LANCER_SIZE, false, true);
+    const scoutIdle = frameWithHead(LANCER_SIZE, false, true);
+    const soldierMove = frameWithHead(SIZE);
+    const soldierAtk = frameWithHead(SIZE);
+    expect(paintPuggnas('lancer', lancerIdle, 'idle')).toBe(true);
+    expect(paintPuggnas('scout', scoutIdle, 'idle')).toBe(true);
+    expect(paintPuggnas('soldier', soldierMove, 'move')).toBe(true);
+    expect(paintPuggnas('soldier', soldierAtk, 'attack')).toBe(true);
+    expect(Buffer.from(lancerIdle.data).equals(Buffer.from(scoutIdle.data))).toBe(false);
+    expect(Buffer.from(soldierMove.data).equals(Buffer.from(soldierAtk.data))).toBe(false);
+  });
+
+  it('adapts to Blue and Red teams and leaves an empty frame untouched', () => {
+    const blueKnight = frameWithHead(SIZE, false);
+    const redKnight = frameWithHead(SIZE, true);
+    expect(paintPuggnas('knight', blueKnight, 'move', 1)).toBe(true);
+    expect(paintPuggnas('knight', redKnight, 'move', 1)).toBe(true);
+    expect(Buffer.from(blueKnight.data).equals(Buffer.from(redKnight.data))).toBe(false);
+
+    const empty: PixelFrame = { data: new Uint8ClampedArray(SIZE * SIZE * 4), stride: SIZE, left: 0, size: SIZE };
+    for (const kind of PUGGNAS_KINDS) {
+      expect(paintPuggnas(kind, empty, 'idle')).toBe(false);
     }
     expect(empty.data.every((value) => value === 0)).toBe(true);
   });

@@ -149,6 +149,13 @@ se chamam "Você" e "Inimigo", porque o time azul usa a arte amarela.
 - O **Escudeiro** assume postura ereta e equilibrada atrás de um escudo torre vertical com aro e bossa de aço lunar; o **Batedor** substitui a lança por um mastro alto com bandeira bipartida da lua crescente na cor do time e cachecol ao vento (separando a leitura do **Lanceiro**, de lança com guarda de aço lunar); o **Cavaleiro** veste diadema crescente, capa longa violeta-escura e insígnia lunar no escudo; e o **Operário** usa túnica leve de trabalho e picareta de aço lunar.
 - Aparece tanto para o jogador quanto para o oponente (online ou IA) que jogue de Tengui, incluindo os ícones e retratos do HUD.
 
+## Exército Puggnas
+
+- Toda a linha regular (`soldado`, `escudeiro`, `arqueiro`, `lanceiro`, `cavaleiro`, `batedor` e `operário`) usa o conjunto pixel-art indexado em `src/presentation/puggnasSpriteData.ts` e renderizado por `src/presentation/puggnasVariants.ts` nos estados parado, movimento e ataque para ambos os times, sem versionar PNGs derivados.
+- Todos seguem o Cânone V1: pele marrom-bronzeada escura, cabelos loiros dourados, olhos verdes esmeralda, detalhes em verde Puggnas e dourado, mantendo a cor do time.
+- O **Cavaleiro** aparece montado em corcel de guerra castanho com chanfro de aço, manta na cor do time, diadema dourado, capa verde e escudo com o Olho Verde; o **Escudeiro** empunha escudo torre vertical do Olho Verde; o **Lanceiro** usa elmo aberto e alabarda; e o **Batedor** carrega o estandarte do Olho Verde.
+- Aparece tanto para o jogador quanto para o oponente (online ou IA) que jogue de Puggnas, incluindo os ícones e retratos do HUD.
+
 ## Painel de comandos (embaixo)
 
 - Construir fica só na base: operário e construtor não têm mais Casa, Quartel, Barricada ou Torre. Clicar no operário mostra a dica "Para construir, clique na base"; os botões da base mostram custo e tooltip.
