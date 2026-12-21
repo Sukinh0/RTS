@@ -112,6 +112,29 @@ export class TouchGestures {
     }
   }
 
+  /** How many fingers it believes are on the screen. */
+  get fingerCount(): number { return this.fingers.size; }
+
+  /**
+   * Forgets every finger. iOS cancels touches (edge swipes, notifications, system gestures)
+   * without a lift event, and a finger that never lifts would turn every later single touch
+   * into half a pinch: the camera zooms and nothing can be selected.
+   */
+  reset(): void {
+    this.stopHold();
+    if (this.state === 'pan' || this.state === 'box' || this.state === 'line') this.host.abort();
+    this.fingers.clear();
+    this.state = 'idle';
+  }
+
+  /** Drops the fingers the screen no longer reports as down. */
+  sync(activeIds: ReadonlySet<number>): void {
+    if (this.fingers.size === 0) return;
+    for (const id of [...this.fingers.keys()]) if (!activeIds.has(id)) this.fingers.delete(id);
+    if (this.fingers.size === 0) this.reset();
+    else if (this.fingers.size === 1 && this.state === 'pinch') this.state = 'done';
+  }
+
   dispose(): void {
     this.stopHold();
     this.fingers.clear();

@@ -4800,6 +4800,27 @@ export class MapScene extends Phaser.Scene {
       pinch: (scale, fromX, fromY, toX, toY) => this.pinchCamera(scale, fromX, fromY, toX, toY),
     });
     this.input.addPointer(1);
+    const downIds = () => new Set(this.input.manager.pointers.filter((p) => p.wasTouch && p.isDown).map((p) => p.id));
+    // Phaser resets a cancelled touch without telling us, so the gesture tracker is checked against it every frame.
+    this.events.on(Phaser.Scenes.Events.UPDATE, () => touch.sync(downIds()));
+    const { signal } = this.domListeners;
+    const forget = () => {
+      touch.reset();
+      for (const p of this.input.manager.pointers) if (p.wasTouch && p.isDown) { p.isDown = false; p.primaryDown = false; p.buttons = 0; p.active = false; }
+    };
+    // And when the last finger leaves, whatever was left over is cleared once Phaser has handled the lift.
+    let touchEpoch = 0;
+    window.addEventListener('touchstart', () => { touchEpoch += 1; }, { capture: true, passive: true, signal });
+    const settled = (event: TouchEvent) => {
+      if (event.touches.length !== 0) return;
+      const epoch = touchEpoch;
+      // A new touch in the meantime is a live gesture, not a leftover.
+      window.setTimeout(() => { if (epoch === touchEpoch && touch.fingerCount > 0) forget(); }, 600);
+    };
+    window.addEventListener('touchend', settled, { passive: true, signal });
+    window.addEventListener('touchcancel', settled, { passive: true, signal });
+    window.addEventListener('blur', forget, { signal });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) forget(); }, { signal });
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
       if (!p.wasTouch) return onDown(p);
       this.soundSystem.unlock();
