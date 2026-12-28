@@ -4,7 +4,7 @@ import { languagePicker } from './languagePicker';
 import { raceEmblem } from './raceEmblems';
 import { RACE_SHEETS } from './racePicker';
 import { loadMatch } from './savedMatch';
-import { newRoomCode, roomAddress, wantedRoom } from './versus';
+import { newRoomCode, parseRoomCode, roomAddress } from './versus';
 
 export type MenuPage = 'home' | 'friend' | 'races' | 'help' | 'credits';
 
@@ -128,11 +128,21 @@ export function openMainMenu(onPlay: () => void): () => void {
       input.placeholder = tr('Código da sala', 'Room code');
       input.setAttribute('aria-label', tr('Código da sala', 'Room code'));
       input.autocomplete = 'off';
-      input.maxLength = 32;
+      input.autocapitalize = 'off';
+      input.spellcheck = false;
+      input.setAttribute('autocorrect', 'off');
+      input.enterKeyHint = 'go';
+      // An invitation link pasted whole is longer than a code.
+      input.maxLength = 200;
+      // The game listens to the keyboard on the whole window and cancels the keys of the camera (W, A, S, D,
+      // arrows) and uses others as commands. A field must keep its keys to itself; only Esc goes on, to go back.
+      for (const type of ['keydown', 'keyup', 'keypress'] as const) {
+        input.addEventListener(type, (event) => { if (event.key !== 'Escape') event.stopPropagation(); });
+      }
       add(form, 'button', 'menu-button', tr('Entrar', 'Join')).id = 'btn-room-join';
       form.addEventListener('submit', (event) => {
         event.preventDefault();
-        const code = wantedRoom(`?sala=${encodeURIComponent(input.value)}`);
+        const code = parseRoomCode(input.value);
         if (code) enter(code, 'red');
       });
     } else if (page === 'races') {

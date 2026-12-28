@@ -7,6 +7,20 @@ export function wantedRoom(search: string): string | null {
   return code ? code : null;
 }
 
+/**
+ * The room code in whatever was typed or pasted: the code alone, with spaces or capitals, or the whole
+ * invitation link. Null when there is nothing that could be a code.
+ */
+export function parseRoomCode(text: string): string | null {
+  const linked = /[?&]sala=([^&#\s]+)/i.exec(text);
+  let raw = text;
+  if (linked) {
+    try { raw = decodeURIComponent(linked[1]); } catch { raw = linked[1]; }
+  }
+  const code = raw.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 32);
+  return code || null;
+}
+
 // Without letters and figures that are easily taken for one another.
 const CODE_LETTERS = 'abcdefghjkmnpqrstuvwxyz23456789';
 

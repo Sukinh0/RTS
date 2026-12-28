@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { newRoomCode, roomAddress, roomSeed, wantedRoom } from './versus';
+import { newRoomCode, parseRoomCode, roomAddress, roomSeed, wantedRoom } from './versus';
 
 describe('room addresses', () => {
   it('makes a short code that reads back from the address', () => {
@@ -14,5 +14,15 @@ describe('room addresses', () => {
   it('draws the same map for both sides of a room', () => {
     expect(roomSeed('abc234')).toBe(roomSeed(wantedRoom('?sala=ABC234')!));
     expect(wantedRoom('?sala=%20')).toBeNull();
+  });
+});
+
+describe('typing a room code', () => {
+  it('accepts the code, however it was written, or the whole invitation', () => {
+    expect(parseRoomCode(' ABC 234 ')).toBe('abc234');
+    expect(parseRoomCode('abc-234')).toBe('abc234');
+    expect(parseRoomCode('https://ermalem.kndevs.tech/?sala=Abc234&lado=vermelho')).toBe('abc234');
+    expect(parseRoomCode('Entra aqui: https://x.y/?lado=vermelho&sala=abc234 valeu')).toBe('abc234');
+    expect(parseRoomCode('  ')).toBeNull();
   });
 });
