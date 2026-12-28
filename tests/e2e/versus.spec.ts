@@ -128,3 +128,22 @@ test('both players close the game and take the match up again from the menu', as
   await expect(blueAgain.locator('#versus-status')).toBeHidden();
   await other.close();
 });
+
+test('every letter of a room code can be typed in the join field', async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, 'webdriver', { get: () => false }));
+  await page.goto('/');
+  await page.locator('#btn-menu-friend').click();
+  const field = page.locator('#room-code');
+  await field.click();
+  // Keys the game uses for the camera and commands, then the rest of the alphabet of the codes.
+  await page.keyboard.type('wasdqeabcdefghjkmnpqrstuvwxyz23456789 .,m');
+  await expect(field).toHaveValue('wasdqeabcdefghjkmnpqrstuvwxyz23456789 .,m');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('Backspace');
+  // The arrow moved the cursor before the last letter: Backspace takes the comma, the camera does not move.
+  await expect(field).toHaveValue('wasdqeabcdefghjkmnpqrstuvwxyz23456789 .m');
+  await field.fill('');
+  await field.pressSequentially('Abc 234');
+  await page.keyboard.press('Enter');
+  await page.waitForURL(/\?sala=abc234&lado=vermelho$/);
+});
